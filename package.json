@@ -1,0 +1,59 @@
+{
+  "name": "pocraft",
+  "productName": "PoCraft",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local crafting and profitability planner for Path of Exile 2",
+  "author": "PoCraft",
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build --base=./",
+    "start": "npm run build && node scripts/start.cjs",
+    "test": "node --import tsx tests/core.test.ts",
+    "test:ui": "npm run build && node tests/ui.mjs",
+    "package": "npm run build && electron-builder --publish never --win --x64",
+    "package:linux": "npm run build && sh scripts/package-linux.sh",
+    "package:win": "npm run package"
+  },
+  "build": {
+    "appId": "local.pocraft.desktop",
+    "artifactName": "PoCraft-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "desktop/*.cjs",
+      "DATA_SOURCES.md",
+      "README.md"
+    ],
+    "win": {
+      "target": [
+        "zip"
+      ],
+      "icon": "public/icon.png",
+      "signExecutable": false
+    }
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.2.5",
+    "@fontsource/source-serif-4": "^5.2.5",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "electron": "43.10.1",
+    "electron-builder": "26.18.0",
+    "lucide-react": "^0.544.0",
+    "playwright-core": "1.61.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8"
+  }
+}

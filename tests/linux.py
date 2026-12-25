@@ -1,0 +1,37 @@
+"""Launch the actual GTK host with an isolated state directory and exercise its JS bridge."""
+import os
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+
+temp = tempfile.TemporaryDirectory()
+for key in ["XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME"]:
+    os.environ[key] = temp.name + "/" + key
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from desktop import linux as app
+
+state = {"success":False}
+def check():
+    def on_result(web, task, _data):
+        value = web.evaluate_javascript_finish(task)
+        if value.to_boolean():
+            state["success"] = True
+            app.Gtk.main_quit()
+    app.view.evaluate_javascript("""
+      (() => {
+        let save = Array.from(document.querySelectorAll('button')).find(node => node.innerText.includes('Save plan'))
+        if (!save || save.disabled || !document.body.innerText.includes('+25.50 ex')) return false
+        if (!window.attemptedSave) { window.attemptedSave=true; save.click(); return false }
+        return document.body.innerText.includes('Plan saved locally')
+      })()
+    """, -1, None, None, None, on_result, None)
+    return True
+
+app.GLib.timeout_add(350, check)
+app.GLib.timeout_add_seconds(18, app.Gtk.main_quit)
+app.run()
+assert state["success"], "Linux host did not load, calculate and save the sample"
+with sqlite3.connect(app.storage / 'pocraft.sqlite') as db:
+    assert 'Vaal Greaves' in db.execute("SELECT value FROM state WHERE key='plans'").fetchone()[0]
+print("Native GTK/WebKit launch, item calculation and SQLite save passed")

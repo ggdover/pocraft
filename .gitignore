@@ -11,3 +11,5 @@ coverage/
 .codex/
 .agents/
 .aws/
+
+__pycache__/

@@ -6,7 +6,7 @@ import {
   ChevronDown,
   CircleHelp,
   ChartCandlestick,
-  Earth,
+  Settings2,
   Hammer,
   Ellipsis,
   LockKeyhole,
@@ -17,13 +17,36 @@ import {
 } from 'lucide-react'
 import { parseItem } from './item'
 import { targets, quote } from './engine'
-import { EX, inEx, equipmentOnly, rate, units, type Unit, type Settings } from './market'
-import { Dialog, Import, SearchDialog, type SearchProps } from './controls'
+import {
+  EX,
+  compareLinks,
+  seasonalLeague,
+  scoutLeagues,
+  weightsLink,
+  tradeLink,
+  inEx,
+  equipmentOnly,
+  rate,
+  units,
+  type Unit,
+  type Settings,
+} from './market'
+import { Dialog, Amount, Import, SearchDialog, type SearchProps } from './controls'
 import { Art, ItemDetails, Orb } from './inventory'
 import { Help, Odds } from './details'
-import { Choice, Configure, Info, PriceDialog } from './options'
+import { CostTargets, Choice, Configure, Info, PriceDialog } from './options'
 import { MetricHelp } from './MetricInfo'
-import { economics, fresh, routes, tierPlan, type Plan, type Saved, type Step } from './routes'
+import {
+  rankedRoutes,
+  changeLeague,
+  fresh,
+  routes,
+  tierPlan,
+  type Plan,
+  type Saved,
+  type Route,
+  type Step,
+} from './routes'
 import { successfulItem } from './outcome'
 import { samples } from './samples'
 import { desktop } from './bridge'
@@ -31,7 +54,7 @@ import './fontin.css'
 import { SpecialDialog } from './Special'
 import { breakdown } from './breakdown'
 import './style.css'
-import { Market, Exchange, useExchange } from './Exchange'
+import { Market, Exchange, useExchange, native } from './Exchange'
 
 type Board = { bases: Plan[]; index: number }
 type Panel =
@@ -74,11 +97,12 @@ const SidebarItem = memo(function SidebarItem({ raw }: { raw: string }) {
 
 function Planner() {
   const [settings, setSettings] = useState<Settings>(() =>
-    read('settings', { league: 'Standard', client: '', contact: '' }),
+    read('settings', { league: native ? seasonalLeague : 'Standard', client: '', contact: '' }),
   )
-  const feed = useExchange(settings)
   const [unit, setUnit] = useState<Unit>(() => read('displayUnit', 'ex'))
   const [board, setBoard] = useState<Board>()
+  const feed = useExchange(settings, !!board)
+  const links = compareLinks(settings.league)
   const [library, setLibrary] = useState<Saved[]>([])
   const [sort, setSort] = useState('Crafting steps')
   const [panel, show] = useState<Panel>('')
@@ -88,7 +112,12 @@ function Planner() {
   const [deleting, remove] = useState<number>()
   const [detail, inspect] = useState('')
   const [startAtPrices, setStartAtPrices] = useState(false)
-  const [odds, showOdds] = useState<Step>()
+  const [odds, setOdds] = useState<Step>()
+  const [sequence, setSequence] = useState<Route>()
+  function showOdds(step?: Step, row?: Route) {
+    setSequence(row)
+    setOdds(step)
+  }
   const [failure, setFailure] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const [initial] = useState(() => start(settings.league))
@@ -121,17 +150,15 @@ function Planner() {
     () => ({ ...plan.amounts, [EX]: '1', ...feed.snapshot?.prices }),
     [plan.amounts, feed.snapshot],
   )
-  const ranked =
-    sort === 'Crafting steps'
-      ? rows
-      : [...rows].sort((a, b) => {
-          if (sort === 'Hit chance') return b.success - a.success
-          const l = economics(a, amounts),
-            r = economics(b, amounts)
-          if (sort === 'Total material cost')
-            return (l.cost ?? Infinity) / a.success - (r.cost ?? Infinity) / b.success
-          return (r.ev?.profit ?? -Infinity) - (l.ev?.profit ?? -Infinity)
-        })
+  const [compare, setCompare] = useState(false)
+  const focus = compare && options.length > 0
+  const ranked = useMemo(
+    () => rankedRoutes(rows, amounts, focus ? 'Average cost' : sort, focus && !plan.finish),
+    [rows, amounts, focus, sort, plan.finish],
+  )
+  useEffect(() => {
+    list.current?.scrollTo(0, 0)
+  }, [focus, plan.family, plan.min, plan.finish, plan.omens])
   const chosen = rows.find(
     (r) => r.id === detail || (r.steps.length === 1 && r.steps[0].method.code === detail),
   )
@@ -175,9 +202,26 @@ function Planner() {
       dialog()
     } else add(next)
   }
-  function applyMarket(s: Settings) {
-    if (active && s.league !== settings.league) update({ league: s.league, amounts: {}, sample: false })
+  function setMarket(s: Settings) {
+    if (active && s.league !== settings.league)
+      setBoard({ index, bases: bases.map((b, i) => (i === index ? changeLeague(b, s.league) : b)) })
     setSettings(s)
+  }
+  function launch(url: string, trade = false) {
+    desktop(trade ? 'trade' : 'external', url).catch(() =>
+      setMessage('Could not open this page in your browser.'),
+    )
+  }
+  function openTrade(row?: (typeof rows)[number]) {
+    const [goal, ...extra] = row?.steps ?? []
+    const omitted =
+      item.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
+      row?.steps.some(({ target: t }) => (t.alternatives ?? [t.tier]).some((tier) => !tier.stat))
+    if (omitted) setMessage('Some modifiers lack trade IDs. Check the filters on the trade site.')
+    launch(tradeLink(item, settings.league, row?.rarity ?? item.rarity, goal?.target, goal?.min, extra), true)
+  }
+  function applyMarket(s: Settings) {
+    setMarket(s)
     dialog('exchange')
   }
   useEffect(() => {
@@ -282,19 +326,42 @@ function Planner() {
           <img width={34} height={34} src="./brand.svg" alt="" />
           PoCraft
         </div>
+        <div className="row marketLinks">
+          <button onClick={() => launch(links.ninja)} title="Compare currency prices on poe.ninja">
+            poe.ninja <ArrowUpRight />
+          </button>
+          <button onClick={() => launch(links.scout)} title="Compare currency prices on PoE2 Scout">
+            PoE2 Scout <ArrowUpRight />
+          </button>
+        </div>
         <button className="push" title="Saved plans" onClick={() => dialog('saved')}>
           <Bookmark />
           Saved plans
         </button>
+        <select
+          className="leaguePick"
+          aria-label="League for selected base"
+          title="League for selected base"
+          value={settings.league}
+          onChange={(e) => setMarket({ ...settings, league: e.target.value })}
+        >
+          {[
+            ...new Set([
+              ...scoutLeagues,
+              settings.league,
+              ...(feed.book?.snapshots.map((s) => s.league) ?? []),
+            ]),
+          ].map((l) => (
+            <option key={l}>{l}</option>
+          ))}
+        </select>
         <button
-          className="league"
+          className="icon"
           aria-label="Market settings"
           title="Market settings"
           onClick={() => dialog('settings')}
         >
-          <Earth />
-          {settings.league}
-          <ChevronDown />
+          <Settings2 />
         </button>
         <button className="icon" aria-label="Help" onClick={() => dialog('help')}>
           <CircleHelp />
@@ -304,6 +371,16 @@ function Planner() {
         <div className="shelfTitle row">
           <h2>Item bases</h2>
           <span className="count">{bases.length}</span>
+          {active && (
+            <button
+              className="text jump push"
+              title="Open the selected base on PoE 2 trade"
+              aria-label="Trade base"
+              onClick={() => openTrade()}
+            >
+              Trade base <ArrowUpRight />
+            </button>
+          )}
         </div>
         <div className="shelf">
           {bases.map((b, i) => (
@@ -389,12 +466,78 @@ function Planner() {
                 <SlidersHorizontal />
               </button>
             </header>
-            <div className="labels">
-              <h2>Crafting steps</h2>
-              <h2 className="resultLabel">
-                Resulting item · Example <span className="newLegend">New modifier</span>
-              </h2>
+            <div className="row quotesBar">
+              <span>Base</span>
+              <Amount
+                label="Base cost"
+                value={plan.amounts.base}
+                unit={plan.amounts.baseUnit}
+                update={(base) => update({ amounts: { ...plan.amounts, base } })}
+                setUnit={(baseUnit) => update({ amounts: { ...plan.amounts, baseUnit } })}
+              />
+              <button
+                className="text jump"
+                title="View this base’s modifier pool on PoE2DB"
+                aria-label="PoE2DB weights"
+                onClick={() => launch(weightsLink(item))}
+              >
+                PoE2DB <span>weights</span>
+                <ArrowUpRight />
+              </button>
+              <button
+                className={
+                  'text feedTime push ' + (feed.stale || feed.status || !feed.snapshot ? 'goldText' : '')
+                }
+                aria-label="Exchange status"
+                title={feed.status || feed.label}
+                onClick={() => dialog('exchange')}
+              >
+                <i />
+                {feed.status || feed.label}
+              </button>
             </div>
+            {focus ? (
+              <CostTargets
+                item={item}
+                plan={plan}
+                options={options}
+                update={update}
+                back={() => setCompare(false)}
+              />
+            ) : (
+              <div className="labels">
+                <select
+                  className="quickSort"
+                  aria-label="Order crafts"
+                  title="Order crafts"
+                  value={sort}
+                  onChange={(e) => {
+                    setSort(e.target.value)
+                    list.current?.scrollTo(0, 0)
+                  }}
+                >
+                  <option>Crafting steps</option>
+                  <option value="Average cost">
+                    {quote(inEx(amounts, 'base')) === null ? 'Lowest materials' : 'Lowest cost'}
+                  </option>
+                  <option value="Hit chance">Best odds</option>
+                  <option value="Total profit">Highest profit</option>
+                  <option value="Total material cost">Material cost</option>
+                </select>
+                <h2 className="resultLabel">
+                  <span>Resulting item</span> <span className="newLegend">New modifier</span>
+                  {options.length > 0 && (
+                    <button
+                      className="text compareButton"
+                      onClick={() => setCompare(true)}
+                      title="Compare only the selected goal, cheapest first"
+                    >
+                      Compare costs
+                    </button>
+                  )}
+                </h2>
+              </div>
+            )}
             <div className="choices" ref={list}>
               <MetricHelp>
                 {ranked.map((row) => (
@@ -403,6 +546,7 @@ function Planner() {
                     row={row}
                     amounts={amounts}
                     result={results.get(row)!}
+                    trade={() => openTrade(row)}
                     item={item}
                     openOdds={showOdds}
                     unit={unit}
@@ -608,7 +752,11 @@ function Planner() {
       )}
       {odds && (
         <Odds
+          key={odds.method.code + odds.target.family}
+          sequence={sequence}
+          onStep={setOdds}
           plan={odds.method}
+          openWeights={() => launch(weightsLink(item))}
           item={item}
           target={odds.target}
           min={odds.min}

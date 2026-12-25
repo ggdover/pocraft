@@ -1187,3 +1187,99 @@ test('desktop requests identify the app, use the public PoE 2 hour and retain a 
     db.close()
   }
 })
+
+import { scoutDigest, seasonalLeague, weightsLink } from '../src/market'
+import { changeLeague, changeGoal, rankedRoutes } from '../src/routes'
+test('Scout snapshots use the actual pair quantities for the same league, hour and snapshot only', () => {
+  const prefix = 'Metadata/Items/Currency/'
+  const pair = {
+    CurrencyExchangeSnapshotId: 830,
+    Volume: 2,
+    CurrencyOne: { BaseItemTypeId: prefix + EX, Text: 'Exalted Orb' },
+    CurrencyTwo: { BaseItemTypeId: prefix + DIV, Text: 'Divine Orb' },
+    CurrencyOneData: { VolumeTraded: 634 },
+    CurrencyTwoData: { VolumeTraded: 2 },
+  }
+  const data = { summary: { Epoch: 3600, Volume: 2 }, pairs: [pair] }
+  const d = scoutDigest(data, seasonalLeague)
+  assert.equal(d.hour, 3600000)
+  assert.equal(d.source, 'scout')
+  assert.equal(d.snapshots[0].prices[DIV], '317')
+  assert.equal(d.snapshots[0].league, seasonalLeague)
+  assert.throws(() => scoutDigest({ ...data, summary: { Epoch: 3600, Volume: 7 } }, seasonalLeague))
+  assert.throws(() =>
+    scoutDigest({ ...data, pairs: [pair, { ...pair, CurrencyExchangeSnapshotId: 831 }] }, seasonalLeague),
+  )
+  assert.throws(() => scoutDigest(data, 'unlisted league'))
+})
+test('Scout native adapter is league-scoped and never forwards GGG credentials', async () => {
+  const db = new DatabaseSync(':memory:')
+  db.exec('CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  const real = globalThis.fetch
+  const calls: string[] = []
+  try {
+    globalThis.fetch = async (url, options) => {
+      calls.push(String(url))
+      const headers = new Headers(options?.headers)
+      assert.match(headers.get('User-Agent')!, /^PoCraft\//)
+      assert(!JSON.stringify(options).includes('secret.invalid'))
+      assert.equal(options?.redirect, 'error')
+      return new Response(calls.length === 1 ? '{"Epoch":3600}' : '[]')
+    }
+    const arg = { source: 'scout', league: seasonalLeague, contact: 'a@secret.invalid' }
+    await assert.rejects(market(db, { ...arg, league: '../Standard' }))
+    assert.deepEqual(JSON.parse(await market(db, arg)), { summary: { Epoch: 3600 }, pairs: [] })
+    await assert.rejects(market(db, arg), /cooldown/)
+    assert.deepEqual(
+      calls,
+      ['ExchangeSnapshot', 'SnapshotPairs'].map(
+        (p) => 'https://api.poe2scout.com/poe2/Leagues/Conquerors%20of%20Wraeclast/' + p,
+      ),
+    )
+  } finally {
+    globalThis.fetch = real
+    db.close()
+  }
+})
+test('equipment quotes are isolated across league changes and invalidated on a new goal', () => {
+  const plan = { ...samplePlan, amounts: { base: '8', baseUnit: 'div', win: '100' } }
+  const other = changeLeague(plan, seasonalLeague)
+  assert.deepEqual(other.amounts, {})
+  const restored = changeLeague({ ...other, amounts: { base: '15', win: '300' } }, 'Standard')
+  assert.deepEqual(restored.amounts, plan.amounts)
+  const next = { ...restored, ...changeGoal(restored, 'ColdResistance', '36') }
+  const sale = changeLeague(next, seasonalLeague)
+  assert.equal(sale.amounts.base, '15')
+  assert(!sale.amounts.win && !next.amounts.win)
+})
+test('cost comparison includes failed bases, omits unrelated extra goals and leaves missing prices last', () => {
+  const singles = rows.filter((r) => r.steps.length === 1)
+  const amounts = { ...costs, base: '1000', win: '' }
+  const ranked = rankedRoutes(rows, amounts, 'Average cost', true)
+  assert.equal(ranked.length, singles.length)
+  assert.equal(ranked[0].success, 1)
+  const totals = ranked.map((r) => breakdown(r, amounts).spent!)
+  assert.deepEqual(
+    totals,
+    [...totals].sort((a, b) => a - b),
+  )
+  const code = ranked[0].materials[0].code
+  const unknown = rankedRoutes(rows, { ...amounts, [code]: '' }, 'Average cost', true)
+  assert.equal(unknown.at(-1)!.materials[0].code, code)
+})
+test('level floor comparison holds side, existing affixes and target constant', () => {
+  const first = targets(boots)[0]
+  const all = routes(boots, first, 100, false, true, false, 'AnyT1Resistance', true).rows
+  const pair = all
+    .filter((r) => r.steps[0].method.fixed && !r.steps[1].method.omen)
+    .map((r) => r.steps[1].method)
+  assert.equal(pair.length, 3)
+  assert.equal(pair[1].beforeFloor?.tiers, 106)
+  near(pair[1].beforeFloor!.chance!, pair[0].success)
+  assert.equal(pair[1].rolls.length, 61)
+  near(pair[1].success, 2250 / 50050)
+  assert(pair[1].success > pair[0].success)
+  assert.equal(weightsLink(boots), 'https://poe2db.tw/us/Boots_str#ModifiersCalc')
+  for (const name of Object.keys(bases)) assert(permitted.test(weightsLink({ base: name })))
+  assert(!permitted.test('https://poe2db.tw/us/Boots_str#untrusted'))
+})

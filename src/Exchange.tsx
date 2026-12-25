@@ -3,7 +3,19 @@ import { ArrowUpRight, FileUp, Settings2 } from 'lucide-react'
 import { desktop } from './bridge'
 import { Dialog } from './controls'
 import { currencyArt } from './art'
-import { CHAOS, DIV, EX, HOUR, compareLinks, digest, latestHour, type Digest, type Settings } from './market'
+import {
+  CHAOS,
+  DIV,
+  EX,
+  HOUR,
+  compareLinks,
+  scoutDigest,
+  scoutLeagues,
+  digest,
+  latestHour,
+  type Digest,
+  type Settings,
+} from './market'
 import namesData from './data/exchangeNames.json'
 
 const names: Record<string, string> = namesData
@@ -16,9 +28,15 @@ const stamp = (time: number) =>
     minute: '2-digit',
   })
 const key = 'exchangeDigest'
-function cached(): Digest | undefined {
+// Scout’s exchange worker starts fetching five minutes after the hour.
+const scoutDelay = 5 * 60 * 1000
+export const native = !!(window.pocraft || window.webkit?.messageHandlers?.pocraft)
+export function provider(settings: Settings): Digest['source'] {
+  return settings.source ?? (settings.auto ? 'api' : settings.auto === false || !native ? 'file' : 'scout')
+}
+function cached(storageKey: string): Digest | undefined {
   try {
-    const data: Digest = JSON.parse(localStorage.getItem(key) || 'null')
+    const data: Digest = JSON.parse(localStorage.getItem(storageKey) || 'null')
     if (
       Array.isArray(data?.snapshots) &&
       data.snapshots.every((s) => s.prices && s.volume && s.via && s.hour === data.hour)
@@ -29,54 +47,88 @@ function cached(): Digest | undefined {
   }
 }
 
-export function useExchange(settings: Settings) {
-  const [book, setBook] = useState(cached)
+export function useExchange(settings: Settings, ready: boolean) {
+  const source = provider(settings)
+  const league = settings.league
+  const scout = source === 'scout'
+  const scope = scout ? league : ''
+  const storageKey = scout ? key + ':' + scope : key
+  const [books, setBooks] = useState<Record<string, Digest | undefined>>(() =>
+    Object.fromEntries([key, ...scoutLeagues.map((l) => key + ':' + l)].map((k) => [k, cached(k)])),
+  )
+  const book = books[storageKey]
   const [status, setStatus] = useState('')
-  const [paused, pause] = useState(false)
   const [hour, setHour] = useState(latestHour)
-  const attempted = useRef<number | undefined>(undefined)
+  const [nextCheck, setNextCheck] = useState(0)
+  const attempts = useRef(new Map<string, { hour: number; next: number; count: number }>())
   const accept = useCallback((data: Digest) => {
+    const storage = data.source === 'scout' ? key + ':' + data.snapshots[0].league : key
     try {
-      localStorage.setItem(key, JSON.stringify(data))
+      localStorage.setItem(storage, JSON.stringify(data))
       setStatus('')
     } catch {
       setStatus('Storage full. Quotes available for this session only.')
     }
-    setBook(data)
+    setBooks((old) => ({ ...old, [storage]: data }))
   }, [])
   useEffect(() => {
-    // Local checks also handle waking a suspended laptop. Only one request
-    // is made per completed hour. Both native hosts enforce this separately.
+    // Re-enable a rejected source after the user updates its settings.
+    for (const [id, a] of attempts.current) if (a.next === Infinity) attempts.current.delete(id)
+  }, [source, settings.client, settings.contact])
+  useEffect(() => {
+    if (!ready) return
     let alive = true
-    if (!settings.auto) {
-      pause(false)
-      setStatus('')
-    }
-    const tick = () => {
+    const id = scout ? storageKey : 'api'
+    const auto = source !== 'file'
+    const supported = !scout || scoutLeagues.includes(scope)
+    setStatus(supported ? '' : 'Choose a supported league or import GGG JSON.')
+    function tick() {
       const now = Date.now(),
         target = latestHour(now)
       setHour(target)
-      if (
-        !settings.auto ||
-        paused ||
-        !valid(settings) ||
-        attempted.current === target ||
-        book?.hour === target ||
-        now < target + HOUR + 10000
-      )
+      if (!auto || !supported || (!scout && !valid(settings))) return
+      const last = attempts.current.get(id)
+      if (last?.next === Infinity) return
+      const count = last?.hour === target ? last.count : 0
+      const opens = target + HOUR + 10000 + (scout ? scoutDelay : 0)
+      // A cold start can use the previous hour immediately. With a recent
+      // cache, wait for the provider's publication window before polling.
+      const first = scout && (!book || book.hour < target - HOUR) ? now : opens
+      const due =
+        book?.hour === target || count >= (scout ? 4 : 1) ? opens + HOUR : count && last ? last.next : first
+      if (now < due) {
+        setNextCheck(due)
         return
-      attempted.current = target
-      setStatus('Updating from GGG…')
-      desktop('market', { client: settings.client, contact: settings.contact })
+      }
+      const request = { hour: target, count: count + 1, next: now + scoutDelay }
+      attempts.current.set(id, request)
+      setStatus(scout ? 'Updating from PoE2 Scout…' : 'Updating from GGG…')
+      const args = scout ? { source, league: scope } : { client: settings.client, contact: settings.contact }
+      desktop('market', args)
         .then((raw) => {
-          if (alive) accept(digest(JSON.parse(raw), 'api', target))
+          const data = scout ? scoutDigest(JSON.parse(raw), scope) : digest(JSON.parse(raw), 'api', target)
+          if (!alive) {
+            // A league switch must not discard a valid response, overwrite the
+            // selected league or change the item currently being edited.
+            if (scout && data.hour >= (book?.hour ?? 0)) {
+              localStorage.setItem(storageKey, JSON.stringify(data))
+              setBooks((old) =>
+                (old[storageKey]?.hour ?? 0) > data.hour ? old : { ...old, [storageKey]: data },
+              )
+            }
+            return
+          }
+          if (data.hour < (book?.hour ?? 0)) throw Error('Keeping the newer cached exchange hour.')
+          accept(data)
         })
         .catch((e) => {
           if (!alive) return
           if (/Exchange responded (400|401|403)\b/.test(e.message)) {
-            pause(true)
+            request.next = Infinity
             setStatus(
-              'GGG rejected the request. Updates paused. Check the client registration before re-enabling.',
+              scout
+                ? 'Scout rejected the request. Updates paused.'
+                : 'GGG rejected the request. Updates paused. Check the client registration before re-enabling.',
             )
           } else setStatus(e.message || 'Exchange unavailable.')
         })
@@ -87,21 +139,23 @@ export function useExchange(settings: Settings) {
       alive = false
       clearInterval(timer)
     }
-  }, [settings.auto, settings.client, settings.contact, book, accept, paused])
-  const snapshot = book?.snapshots.find((s) => s.league === settings.league)
+  }, [ready, scope, source, settings.client, settings.contact, book, accept, storageKey, scout])
+  const snapshot = book?.snapshots.find((s) => s.league === league)
   const stale = !!book && book.hour < hour
+  const name =
+    book?.source === 'scout' ? 'PoE2 Scout' : book?.source === 'file' ? 'Imported GGG JSON' : 'GGG Exchange'
   const label =
     book && !snapshot
-      ? 'No trades for ' + settings.league
+      ? 'No trades for ' + league
       : book
-        ? (book.source === 'file' ? 'Imported GGG JSON' : 'GGG Exchange') +
+        ? name +
           ' · ' +
           stamp(book.hour) +
           ' – ' +
           new Date(book.hour + HOUR).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
           (stale ? ' · Out of date' : '')
         : 'No exchange data'
-  return { book, snapshot, label, stale, status, accept }
+  return { book, snapshot, label, stale, status, accept, source, nextCheck }
 }
 type Feed = ReturnType<typeof useExchange>
 
@@ -127,7 +181,8 @@ export function Market({
     contact: form.contact.trim(),
   }
   const book = pending ?? feed.book
-  const leagues = book?.snapshots.map((s) => s.league) ?? ['Standard', 'Conquerors of Wraeclast']
+  const leagues = Array.from(new Set([...scoutLeagues, ...(book?.snapshots.map((s) => s.league) ?? [])]))
+  const selected = provider(form)
   const update = (k: keyof Settings, v: string | boolean) => set({ ...form, [k]: v })
   async function load(file: File) {
     wait(true)
@@ -137,6 +192,7 @@ export function Market({
       if (file.size > 48000000) throw Error('Digest exceeds 48 MB.')
       const data = digest(JSON.parse(await file.text()))
       if (feed.book && data.hour < feed.book.hour) throw Error('This file is older than the current digest.')
+      update('source', 'file')
       stage(data)
     } catch (e) {
       warn((e as Error).message)
@@ -162,16 +218,34 @@ export function Market({
         </datalist>
       </label>
       {current.league !== settings.league && (
-        <p className="goldText">
-          Changing leagues clears equipment prices for the selected base. Saved plans stay intact.
-        </p>
+        <p className="goldText">Each league keeps separate equipment quotes.</p>
       )}
       <h3 className="ruled">Currency Exchange</h3>
       <p>{feed.label}</p>
-      <p>
-        GGG publishes completed hours only. Import the official JSON file or enable hourly checks while
-        PoCraft is open.
-      </p>
+      <label className="field">
+        Price source
+        <select
+          value={selected}
+          onChange={(e) => {
+            stage(undefined)
+            update('source', e.target.value)
+          }}
+        >
+          <option value="scout">PoE2 Scout · automatic</option>
+          <option value="api">GGG · registered client</option>
+          <option value="file">GGG JSON · offline</option>
+        </select>
+      </label>
+      {selected === 'scout' && (
+        <p>
+          Uses hourly GGG trade volumes supplied by PoE2 Scout. The desktop app sends only the selected league
+          and app version. Item and account details stay local.
+        </p>
+      )}
+      {selected === 'scout' && !scoutLeagues.includes(current.league) && (
+        <p className="goldText">Choose one of {scoutLeagues.join(', ')}.</p>
+      )}
+      <p className="note">GGG publishes completed hours only. Importing a file switches to offline prices.</p>
       <div className="row">
         <button
           onClick={() =>
@@ -200,19 +274,13 @@ export function Market({
       </div>
       {pending && (
         <p className="positive">
-          Ready to import · {stamp(pending.hour)} · {leagues.length} leagues
+          Ready to import · {stamp(pending.hour)} · {pending.snapshots.length} leagues
         </p>
       )}
-      {book && !leagues.includes(current.league) && (
-        <p className="goldText">
-          No trades for this league. Available leagues include {leagues.slice(0, 6).join(', ')}.
-        </p>
+      {selected === 'file' && book && !book.snapshots.some((s) => s.league === current.league) && (
+        <p className="goldText">No trades for this league in the file.</p>
       )}
-      <label className="check">
-        <input type="checkbox" checked={!!form.auto} onChange={(e) => update('auto', e.target.checked)} />
-        Update automatically each hour
-      </label>
-      {form.auto && (
+      {selected === 'api' && (
         <>
           <div className="fields">
             <label className="field">
@@ -246,11 +314,12 @@ export function Market({
             busy ||
             !current.league ||
             (!!pending && !!feed.book && pending.hour < feed.book.hour) ||
-            (!!form.auto && !valid(current))
+            (selected === 'api' && !valid(current)) ||
+            (selected === 'scout' && !scoutLeagues.includes(current.league))
           }
           onClick={() => {
             if (pending) feed.accept(pending)
-            apply(current)
+            apply({ ...current, source: selected, auto: undefined })
           }}
         >
           Save settings
@@ -291,7 +360,7 @@ export function Exchange({
     return codes
       .map((code) => ({
         code,
-        name: displayName(code),
+        name: snapshot!.names?.[code] || displayName(code),
         volume: snapshot!.volume[code],
         price: Number(snapshot!.prices[code]) || 0,
         via: snapshot!.via[code],
@@ -320,8 +389,8 @@ export function Exchange({
           Market settings
         </button>
       </div>
-      {settings.auto && !status && (
-        <small>Hourly updates enabled · Next check around {stamp(latestHour() + 2 * HOUR)}</small>
+      {feed.source !== 'file' && !status && feed.nextCheck > 0 && (
+        <small>Hourly updates enabled · Next check around {stamp(feed.nextCheck)}</small>
       )}
       {(status || error) && (
         <p role="status" className="goldText">

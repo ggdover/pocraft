@@ -1,4 +1,5 @@
 import currencyNames from './data/exchangeNames.json'
+import bases from './data/bases.json'
 import { bounds, type Item, type Mod } from './item'
 import { targetTier, type PriceMap, type Target } from './engine'
 
@@ -30,13 +31,20 @@ export function inEx(values: PriceMap, key: string) {
   const factor = rate(values, unit)
   return factor && values[key]?.trim() ? String(Number(values[key]) * factor) : ''
 }
-export type Settings = { league: string; client: string; contact: string; auto?: boolean }
+export type Settings = {
+  league: string
+  client: string
+  contact: string
+  auto?: boolean
+  source?: Digest['source']
+}
 export type Snapshot = {
   league: string
   hour: number
   prices: PriceMap
   volume: Record<string, number>
   via: PriceMap
+  names?: PriceMap
 }
 export const equipmentKeys = ['base', 'win', 'miss', 'winMagic', 'missMagic']
 
@@ -65,7 +73,7 @@ export function equipmentOnly(values: PriceMap): PriceMap {
 
 export const HOUR = 3600000
 export const latestHour = (now = Date.now()) => Math.floor(now / HOUR) * HOUR - HOUR
-export type Digest = { hour: number; snapshots: Snapshot[]; source: 'file' | 'api' }
+export type Digest = { hour: number; snapshots: Snapshot[]; source: 'file' | 'api' | 'scout' }
 type Market = { league: string; volume_traded: Record<string, number> }
 
 function codeFor(id: string) {
@@ -153,12 +161,71 @@ export function exchange(data: Parameters<typeof digest>[0], league: string) {
   return snapshot
 }
 
+export const seasonalLeague = 'Conquerors of Wraeclast'
+export const scoutLeagues = [seasonalLeague, 'Standard', 'HC ' + seasonalLeague, 'Hardcore']
+type ScoutPair = {
+  CurrencyExchangeSnapshotId: number
+  CurrencyOne: { BaseItemTypeId: string; Text: string }
+  CurrencyTwo: { BaseItemTypeId: string; Text: string }
+  CurrencyOneData: { VolumeTraded: number }
+  CurrencyTwoData: { VolumeTraded: number }
+  Volume: number
+}
+
+// Scout serves the hour and pairs separately. Reject a rollover during the
+// two calls. Its value in reference currency is only a consistency check.
+export function scoutDigest(
+  data: { summary: { Epoch: number; Volume: number }; pairs: ScoutPair[] },
+  league: string,
+): Digest {
+  const { summary, pairs } = data
+  if (
+    !scoutLeagues.includes(league) ||
+    !Number.isSafeInteger(summary?.Epoch) ||
+    !Number.isFinite(summary.Volume) ||
+    !Array.isArray(pairs) ||
+    !Number.isSafeInteger(pairs[0]?.CurrencyExchangeSnapshotId)
+  )
+    throw Error('No valid Scout exchange snapshot for ' + league + '.')
+  let total = 0
+  const names: PriceMap = {}
+  const markets = pairs.map((row) => {
+    if (
+      row.CurrencyExchangeSnapshotId !== pairs[0].CurrencyExchangeSnapshotId ||
+      !Number.isFinite(row.Volume)
+    )
+      throw Error('Scout returned different exchange hours. Waiting for the next update.')
+    total += row.Volume
+    for (const currency of [row.CurrencyOne, row.CurrencyTwo]) {
+      const code = codeFor(currency.BaseItemTypeId)
+      if (code && typeof currency.Text === 'string') names[code] = currency.Text
+    }
+    return {
+      league,
+      volume_traded: {
+        [row.CurrencyOne.BaseItemTypeId]: row.CurrencyOneData.VolumeTraded,
+        [row.CurrencyTwo.BaseItemTypeId]: row.CurrencyTwoData.VolumeTraded,
+      },
+    }
+  })
+  if (Math.abs(summary.Volume - total) > Math.max(0.00001, pairs.length * 1e-8, summary.Volume * 1e-10))
+    throw Error('Scout exchange volumes changed during the update. Waiting for a consistent hour.')
+  const result = digest({ next_change_id: summary.Epoch + 3600, markets }, 'scout')
+  result.snapshots[0].names = names
+  return result
+}
+
+export function weightsLink(item: Pick<Item, 'base'>) {
+  const key = (bases as Record<string, string>)[item.base]
+  return 'https://poe2db.tw/us/' + (key ? key + '#ModifiersCalc' : 'Modifiers')
+}
+
 export function compareLinks(league: string) {
   const slug = league
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '')
     .slice(0, 70)
-  const scout = slug === 'conquerorsofwraeclast' ? 'conquerors' : slug === 'standard' ? 'standard' : ''
+  const scout = ['conquerors', 'standard', 'conquerorshc', 'hardcore'][scoutLeagues.indexOf(league)]
   return {
     ninja: 'https://poe.ninja/poe2/economy' + (slug ? '/' + slug + '/currency' : ''),
     scout: 'https://poe2scout.com/' + (scout ? 'poe2/' + scout + '/economy/currencies/currency' : ''),

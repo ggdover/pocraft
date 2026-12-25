@@ -96,7 +96,15 @@ export function AverageCost({ row, data, amounts, unit, compact }: Metrics & { c
   if (compact)
     return (
       <div className="averageGlance">
-        <span>Avg. cost</span> <b>{cost}</b>
+        {data.spent === null && data.materials !== null && exchange ? (
+          <>
+            <span>Materials</span> <b>{money(data.materials)}</b>
+          </>
+        ) : (
+          <>
+            <span>Avg. cost</span> <b>{cost}</b>
+          </>
+        )}
         {info}
       </div>
     )

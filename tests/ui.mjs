@@ -64,13 +64,11 @@ try {
     AbyssalBenchTicketArmour: 5,
     CurrencyCorrupt: 3,
   })
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'quotes.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(rates)),
-    })
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'quotes.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(rates)),
+  })
   await page.getByText(/Ready to import/).waitFor()
   await click('Save settings')
   await page.locator('.exchangeTable').getByText('Divine Orb', { exact: true }).waitFor()
@@ -87,14 +85,64 @@ try {
   await page.evaluate(() => {
     window.open = (url) => (window.lastURL = url)
   })
-  await click('PoE2 Scout')
+  await page.locator('dialog').getByRole('button', { name: 'PoE2 Scout' }).click()
   assert.match(await page.evaluate(() => window.lastURL), /^https:\/\/poe2scout\.com\//)
-  await click('poe.ninja')
+  await page.locator('dialog').getByRole('button', { name: 'poe.ninja' }).click()
   assert.match(
     await page.evaluate(() => window.lastURL),
     /^https:\/\/poe\.ninja\/poe2\/economy\/standard\/currency$/,
   )
   await escape()
+  // Primary verification links go straight to the reference without opening a dialog.
+  const lastURL = async () => new URL(await page.evaluate(() => window.lastURL))
+  await click('poe.ninja')
+  assert.equal((await lastURL()).pathname, '/poe2/economy/standard/currency')
+  await click('PoE2 Scout')
+  assert.equal((await lastURL()).pathname, '/poe2/standard/economy/currencies/currency')
+  await click('PoE2DB weights')
+  assert.equal((await lastURL()).href, 'https://poe2db.tw/us/Boots_str#ModifiersCalc')
+  await click('Trade base')
+  const baseSearch = JSON.parse((await lastURL()).searchParams.get('q')).query
+  assert.equal(baseSearch.type, 'Vaal Greaves')
+  assert.deepEqual(
+    baseSearch.stats[0].filters.map((f) => f.value.min),
+    [30, 34],
+  )
+  const grouped = page.locator('.craft').filter({ hasText: 'Any T1 resistance' }).first()
+  await grouped.locator('.tradeResult').click()
+  const saleSearch = JSON.parse((await lastURL()).searchParams.get('q')).query
+  assert.equal(saleSearch.filters.type_filters.filters.rarity.option, 'rare')
+  assert.equal(saleSearch.stats[1].type, 'count')
+  assert.deepEqual(
+    saleSearch.stats[1].filters.map((f) => f.value.min),
+    [41, 41, 24],
+  )
+  assert.equal(await page.locator('dialog').count(), 0)
+  assert.match(await grouped.locator('.averageGlance').innerText(), /Materials/)
+  await edit('Base cost').fill('20')
+  assert.match(await grouped.locator('.averageGlance').innerText(), /600.6 ex/)
+  await grouped.locator('.oddsGlance').click()
+  assert.match(await page.locator('.floorComparison').innerText(), /2.48%/)
+  assert.match(await page.locator('.floorComparison').innerText(), /4.5%/)
+  await page.getByRole('checkbox', { name: 'Show all eligible tiers' }).check()
+  assert.equal(await page.locator('dialog .odds tbody tr').count(), 61)
+  await page.locator('dialog .routeOdds button').first().click()
+  assert.match(await page.locator('dialog').innerText(), /guarantees/)
+  await escape()
+  await click('Compare costs')
+  assert.equal(await rows.count(), 4)
+  assert.equal(await rows.first().getAttribute('aria-label'), body)
+  await select('Additional suffix').selectOption('AnyT1Resistance')
+  assert.equal(await rows.count(), 12)
+  await page.getByRole('checkbox', { name: 'Omens' }).check()
+  assert.equal(await rows.count(), 42)
+  await page.getByRole('checkbox', { name: 'Omens' }).uncheck()
+  await select('Additional suffix').selectOption('')
+  await click('‹ All crafts')
+  await select('League for selected base').selectOption('Hardcore')
+  assert.equal(await edit('Base cost').inputValue(), '')
+  await select('League for selected base').selectOption('Standard')
+  assert.equal(await edit('Base cost').inputValue(), '20')
   // Supply equipment quotes only in this isolated test board.
   await page.evaluate(() => {
     const board = JSON.parse(localStorage.bases)
@@ -770,7 +818,7 @@ try {
     }
   })
   await click('Market settings')
-  await page.getByRole('checkbox', { name: /Update automatically/ }).check()
+  await select('Price source').selectOption('api')
   assert(await button('Save settings').isDisabled())
   await edit('Public client ID').fill('offline-test')
   await edit('Developer contact').fill('test@example.invalid')
@@ -789,10 +837,88 @@ try {
   await page.locator('.exchangeTable').getByText('Divine Orb', { exact: true }).waitFor()
   assert.equal(await page.locator('.exchangeTable tbody tr').count(), 2)
   await page.clock.fastForward(3600000)
-  await page.getByText(/GGG rejected/).waitFor()
+  await page
+    .locator('dialog')
+    .getByText(/GGG rejected/)
+    .waitFor()
   await page.clock.fastForward(3600000)
   assert.equal(await page.evaluate(() => window.calls.length), 3)
-  await page.getByText(/Out of date/).waitFor()
+  await page
+    .locator('dialog')
+    .getByText(/Out of date/)
+    .waitFor()
+  // On first launch the desktop bridge should be enough to price the board.
+  // Change leagues while the first request is in flight, then reuse the cache.
+  const auto = await browser.newPage()
+  auto.setDefaultTimeout(5000)
+  auto.on('pageerror', (err) => errors.push(err))
+  await auto.clock.install({ time: new Date('2026-01-03T08:03:00Z') })
+  await auto.addInitScript(() => {
+    window.requests = []
+    window.pocraft = async (op, args) => {
+      if (op === 'loadBases') return 'null'
+      if (op === 'load') return '[]'
+      if (op === 'saveBases') return ''
+      if (op !== 'market') throw Error('Unexpected request')
+      window.requests.push(args)
+      // Simulate a delayed publication on the next scheduled check.
+      const current = Math.floor(Date.now() / 3600000) * 3600 - (window.requests.length === 3 ? 7200 : 3600)
+      const qty = args.league === 'Standard' ? 90 : 40
+      const currency = (code) => ({ BaseItemTypeId: 'Metadata/Items/Currency/' + code, Text: code })
+      const reply = JSON.stringify({
+        summary: { Epoch: current, Volume: 5 },
+        pairs: [
+          {
+            CurrencyExchangeSnapshotId: current,
+            Volume: 5,
+            CurrencyOne: currency('CurrencyAddModToRare'),
+            CurrencyTwo: currency('CurrencyGreaterEssenceLife'),
+            CurrencyOneData: { VolumeTraded: qty },
+            CurrencyTwoData: { VolumeTraded: 10 },
+          },
+        ],
+      })
+      if (window.requests.length === 1)
+        return new Promise((resolve) => {
+          window.publish = () => resolve(reply)
+        })
+      return reply
+    }
+  })
+  await auto.goto(pathToFileURL(resolve('dist/index.html')).href)
+  await auto.waitForFunction(() => !!window.publish)
+  const leaguePick = auto.getByLabel('League for selected base')
+  const seasonal = 'Conquerors of Wraeclast'
+  assert.deepEqual(await auto.evaluate(() => window.requests), [{ source: 'scout', league: seasonal }])
+  await leaguePick.selectOption('Standard')
+  const essencePrice = auto.locator('.stepCost').first()
+  await auto.waitForFunction(() => document.querySelector('.stepCost')?.textContent === '9 ex')
+  await auto.evaluate(() => window.publish())
+  await auto.waitForFunction(() => localStorage.getItem('exchangeDigest:Conquerors of Wraeclast') !== null)
+  assert.equal(await essencePrice.textContent(), '9 ex')
+  await leaguePick.selectOption(seasonal)
+  assert.equal(await essencePrice.textContent(), '4 ex')
+  await auto.clock.fastForward(600000)
+  assert.equal(await auto.evaluate(() => window.requests.length), 2)
+  await auto.clock.fastForward(50 * 60000) // 09:03, before publication
+  assert.equal(await auto.evaluate(() => window.requests.length), 2)
+  await auto.clock.fastForward(3 * 60000)
+  await auto.waitForFunction(() => window.requests.length === 3)
+  await auto.locator('.feedTime').filter({ hasText: 'Out of date' }).waitFor()
+  await auto.clock.fastForward(6 * 60000)
+  await auto.waitForFunction(() => window.requests.length === 4)
+  await auto.waitForFunction(
+    () =>
+      document.querySelector('.feedTime')?.textContent.includes('PoE2 Scout') &&
+      !document.querySelector('.feedTime')?.textContent.includes('Out of date'),
+  )
+  assert.deepEqual(await auto.evaluate(() => window.requests.map((r) => r.league)), [
+    seasonal,
+    'Standard',
+    seasonal,
+    seasonal,
+  ])
+  await auto.close()
   assert.deepEqual(errors, [])
   console.log(
     'Production UI paste, library, steps, pinned explanations, custom odds, quotes, currency and storage passed',

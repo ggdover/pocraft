@@ -6,7 +6,7 @@ import { type PriceMap, type Target, cutoff, suffixTargets } from './engine'
 import { bounds, type Item } from './item'
 import { canReroll, successfulItem } from './outcome'
 import { currencyAmount, rate, searchGoal, units, type Unit } from './market'
-import { economics, resultLine, type Plan, type Route, type Step } from './routes'
+import { changeGoal, economics, resultLine, type Plan, type Route, type Step } from './routes'
 import { amount, AverageCost, CostPanel } from './CostPanel'
 import { breakdown } from './breakdown'
 
@@ -53,6 +53,7 @@ export function Choice({
   unit,
   item,
   result,
+  trade,
   openOdds,
   open,
 }: {
@@ -61,13 +62,31 @@ export function Choice({
   unit: Unit
   item: Item
   result: Item
-  openOdds: (s: Step) => void
+  trade: () => void
+  openOdds: (s: Step, row?: Route) => void
   open: (prices?: boolean) => void
 }) {
   const [expanded, expand] = useState(false)
   const id = useId()
   const data = breakdown(row, amounts)
   const attempts = amount(data.attempts)
+  const factor = rate(amounts, unit)
+  const unknown = row.steps.some((s) => s.method.placeholder)
+  const inspect = row.steps.find((s) => !s.method.fixed) ?? row.steps[0]
+  const oddsTitle = row.steps
+    .map(
+      ({ method: m }) =>
+        m.label +
+        ' · ' +
+        pct(m.success) +
+        (m.floor ? ' · minimum modifier level ' + m.floor : '') +
+        (m.restrict ? ' · ' + m.restrict + ' only' : ''),
+    )
+    .join(' → ')
+  const pendingBase = data.spent === null && data.materials !== null && factor
+  const stepsPrice = (code: string) =>
+    amounts[code] && factor ? currencyAmount(+amounts[code] / factor, unit) : '—'
+
   const effort =
     row.success === 1
       ? 'One fresh base guarantees a success.'
@@ -109,7 +128,15 @@ export function Choice({
             {row.materials.map((method, i) => (
               <Fragment key={i}>
                 {i > 0 && <ArrowRight className="arrow" />}
-                <Material method={method} />
+                <span className="stepCost" title={method.label + ' · ' + stepsPrice(method.code)}>
+                  {method.floor > 0 && !row.steps[0].method.follow && (
+                    <span className="modLevel" title={'Minimum modifier level ' + method.floor}>
+                      Lv {method.floor}+
+                    </span>
+                  )}
+                  <Material method={method} />
+                  <span>{stepsPrice(method.code)}</span>
+                </span>
               </Fragment>
             ))}
           </span>
@@ -126,6 +153,32 @@ export function Choice({
             </span>
           </span>
         </button>
+        <button
+          className="text tradeResult"
+          aria-label={'Trade finished item · ' + row.materials.map((m) => m.label).join(' → ')}
+          title="Open this result on PoE 2 trade"
+          onClick={trade}
+        >
+          Trade <ArrowUpRight />
+        </button>
+        <button
+          className="text oddsGlance"
+          onClick={() => openOdds(inspect, row)}
+          title={oddsTitle}
+          aria-label={'Inspect roll chance · ' + row.materials.map((m) => m.label).join(' → ')}
+        >
+          <b>
+            {unknown ? '≈ ' : ''}
+            {pct(row.success)}
+          </b>{' '}
+          {row.success === 1 ? 'guaranteed' : 'per base'}
+          <ChartNoAxesColumn />
+        </button>
+        {!expanded && pendingBase && (
+          <div className="baseHint">
+            + {attempts} {data.attempts === 1 ? 'base' : 'bases'}
+          </div>
+        )}
         {!expanded && <AverageCost compact row={row} data={data} amounts={amounts} unit={unit} />}
         <button
           className="costToggle"
@@ -150,6 +203,85 @@ export function Choice({
         />
       )}
     </article>
+  )
+}
+
+export function CostTargets({
+  item,
+  plan,
+  options,
+  update,
+  back,
+}: {
+  item: Item
+  plan: Plan
+  options: Target[]
+  update: Update
+  back: () => void
+}) {
+  const target = options.find((t) => t.family === plan.family)
+  const finishes = target && !target.alternatives ? suffixTargets(item, target.tier) : []
+  return (
+    <div className="costTargets">
+      <button className="text" onClick={back}>
+        ‹ All crafts
+      </button>
+      <select
+        aria-label="Cost target"
+        value={plan.family}
+        onChange={(e) => {
+          const t = options.find((t) => t.family === e.target.value)!
+          update(changeGoal(plan, t.family, String(cutoff(t))))
+        }}
+      >
+        {options.map((t) => (
+          <option key={t.family} value={t.family}>
+            {t.label}
+          </option>
+        ))}
+      </select>
+      {target && !target.alternatives && (
+        <select
+          aria-label="Target tier or better"
+          value={plan.min}
+          onChange={(e) => update(changeGoal(plan, plan.family, e.target.value))}
+        >
+          {target.tiers
+            .slice()
+            .reverse()
+            .map((t) => (
+              <option key={t.rank} value={t.low}>
+                T{t.rank} · {t.low}
+                {t.high !== t.low ? '–' + t.high : ''}
+              </option>
+            ))}
+        </select>
+      )}
+      {finishes.length > 0 && (
+        <select
+          aria-label="Additional suffix"
+          value={plan.finish || ''}
+          onChange={(e) => update({ finish: e.target.value || undefined, retry: false })}
+        >
+          <option value="">No extra target</option>
+          {finishes.map((t) => (
+            <option key={t.family} value={t.family}>
+              + {t.label}
+            </option>
+          ))}
+        </select>
+      )}
+      {item.rarity !== 'Normal' && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!plan.omens}
+            onChange={(e) => update({ omens: e.target.checked })}
+          />
+          Omens
+        </label>
+      )}
+    </div>
   )
 }
 
@@ -181,11 +313,7 @@ export function Configure({
   const essence = rows.find((r) => r.steps[0].method.code.startsWith('CurrencyGreaterEssence'))?.steps[0]
     .method
   const range = essence?.fixed && bounds(essence.fixed.text)
-  const setGoal = (family: string, min: string) => {
-    const amounts = { ...plan.amounts }
-    for (const key of ['win', 'winMagic', 'winBeforeTier', 'winMagicBeforeTier']) amounts[key] = ''
-    update({ family, min, amounts, finish: family === plan.family ? plan.finish : undefined })
-  }
+  const setGoal = (family: string, min: string) => update(changeGoal(plan, family, min))
   return (
     <Dialog title="Craft options" close={close}>
       <div className="selectTarget">
@@ -298,9 +426,11 @@ export function Configure({
       <label className="field">
         Sort by
         <select value={sort} onChange={(e) => changeSort(e.target.value)}>
-          {['Crafting steps', 'Total profit', 'Hit chance', 'Total material cost'].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
+          {['Crafting steps', 'Average cost', 'Total profit', 'Hit chance', 'Total material cost'].map(
+            (s) => (
+              <option key={s}>{s}</option>
+            ),
+          )}
         </select>
       </label>
       {item.rarity !== 'Normal' && (

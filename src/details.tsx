@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Dices } from 'lucide-react'
+import type { Route, Step } from './routes'
+import { Dices, ArrowUpRight } from 'lucide-react'
 import { Dialog, pct } from './controls'
 import { Material } from './inventory'
 import { simulate, type Strategy, type Target } from './engine'
@@ -9,25 +10,53 @@ import { weightTotals } from './breakdown'
 
 export function Odds({
   plan,
+  openWeights,
+  sequence,
+  onStep,
   target,
   close,
   item,
   min,
 }: {
   plan: Strategy
+  openWeights: () => void
+  sequence?: Route
+  onStep: (s: Step) => void
   target: Target
   close: () => void
   item: Item
   min: number
 }) {
   const [sim, set] = useState<ReturnType<typeof simulate>>()
-  const relevant = plan.rolls.filter((r) =>
-    target.alternatives ? r.hit > 0 : r.tier.family === target.family,
-  )
+  const [all, setAll] = useState(false)
+  const relevant = all
+    ? plan.rolls
+    : plan.rolls.filter((r) => (target.alternatives ? r.hit > 0 : r.tier.family === target.family))
   const weights = weightTotals(plan)
   const base = relevant.reduce((s, r) => s + r.chance * r.hit, 0)
   return (
     <Dialog title="Why these odds?" close={close} wide>
+      {sequence && sequence.steps.length > 1 && (
+        <div className="routeOdds">
+          <b>
+            {sequence.steps.map((s) => pct(s.method.success)).join(' × ')} ≈ {pct(sequence.success)} per base
+          </b>
+          <div className="row">
+            {sequence.steps.map((s, i) => (
+              <button
+                type="button"
+                aria-pressed={s.method === plan}
+                className="text"
+                key={i}
+                onClick={() => onStep(s)}
+              >
+                <Material method={s.method} size={24} />
+                Step {i + 1}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="row method">
         <Material method={plan} size={46} />
         <div>
@@ -58,16 +87,45 @@ export function Odds({
             : ''}
         </p>
       )}
+      {plan.beforeFloor && (
+        <div className="floorComparison">
+          <span>
+            Without minimum
+            <b>{plan.beforeFloor.chance === null ? 'Unknown' : pct(plan.beforeFloor.chance)}</b>
+            <small>{plan.beforeFloor.tiers} tiers</small>
+          </span>
+          <span>
+            Level {plan.floor}+<b>{pct(base)}</b>
+            <small>{plan.rolls.length} tiers</small>
+          </span>
+          <span>
+            Removed<b>{plan.beforeFloor.tiers - plan.rolls.length}</b>
+            <small>lower tiers</small>
+          </span>
+        </div>
+      )}
       {plan.placeholder && (
         <p className="goldText">
           Exploratory calculation. At least one missing weight uses 1,000 as an assumption.
         </p>
       )}
-      <div className="scroll">
+      <div className="row poolTools">
+        {!plan.fixed && (
+          <label className="check">
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+            Show all eligible tiers
+          </label>
+        )}
+        <button className="text push" onClick={openWeights}>
+          PoE2DB weights <ArrowUpRight />
+        </button>
+      </div>
+      <div className="scroll poolTable" key={String(all)}>
         <table className="odds">
           <thead>
             <tr>
               <th>Affix</th>
+              <th>Level</th>
               <th>Range</th>
               <th>Weight</th>
               <th>Tier chance</th>
@@ -76,15 +134,24 @@ export function Odds({
           </thead>
           <tbody>
             {relevant.map((r, i) => {
-              const range = bounds(r.tier.text)!
+              const range = bounds(r.tier.text)
               return (
                 <tr key={i}>
                   <td>
-                    {target.alternatives
-                      ? r.tier.family.replace('Resistance', '') + ' T1'
-                      : 'T' + rankOf(r.tier, item.pool) + ' · ' + r.tier.name}
+                    {all
+                      ? r.tier.side + ' · ' + r.tier.name
+                      : target.alternatives
+                        ? r.tier.family.replace('Resistance', '') + ' T1'
+                        : 'T' + rankOf(r.tier, item.pool) + ' · ' + r.tier.name}
                   </td>
-                  <td>{range.low === range.high ? range.low : range.low + '–' + range.high}</td>
+                  <td>{r.tier.level}</td>
+                  <td>
+                    {all || !range
+                      ? r.tier.text
+                      : range.low === range.high
+                        ? range.low
+                        : range.low + '–' + range.high}
+                  </td>
                   <td>{plan.fixed ? 'Fixed' : r.tier.weight === 1 ? '1,000*' : r.tier.weight}</td>
                   <td>{pct(r.chance)}</td>
                   <td className={r.hit ? 'positive' : ''}>{r.hit ? 'Yes' : 'No'}</td>
@@ -160,6 +227,17 @@ export function Help({ close }: { close: () => void }) {
         <b>Roll another success</b> to see a different possible result when several rolls qualify. This leaves
         your prices, odds and starting item unchanged.
       </p>
+      <h3>Compare costs</h3>
+      <p>
+        Choose <b>Compare costs</b> and set your target tier. The cheapest priced route appears first. Without
+        a base price, the list compares materials per success. Use <b>Trade base</b> to check listings, then
+        enter the price under <b>Base cost</b> to include every attempt.
+      </p>
+      <p>
+        Click the success percentage to see which tiers can roll and how a material’s minimum modifier level
+        changes the odds. <b>PoE2DB weights</b> opens the pool for this base. Use <b>Trade</b> on the finished
+        item to check the sale price.
+      </p>
       <h3>Read the profit</h3>
       <p>
         <b>Avg. attempts</b> is the average number of fresh bases for one success. Retrying on the same base
@@ -182,8 +260,9 @@ export function Help({ close }: { close: () => void }) {
         still lose currency.
       </p>
       <p>
-        Set equipment prices in Prices. Currency Exchange beside the orb menu shows hourly GGG rates and
-        material quotes. Use Market settings to import a digest or enable updates.
+        PoE2 Scout supplies hourly exchange data automatically. The price bar shows the source and hour. Use{' '}
+        <b>Currency Exchange</b> for all quotes or <b>Market settings</b> to change the source. Equipment
+        prices come from your own quotes.
       </p>
       <h3>Target any T1 suffix in a group</h3>
       <p>
@@ -205,7 +284,7 @@ export function Help({ close }: { close: () => void }) {
         Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.11.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.12.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

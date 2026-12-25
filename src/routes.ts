@@ -23,6 +23,7 @@ export type Plan = {
   finish?: string
   min: string
   amounts: PriceMap
+  leagueQuotes?: Record<string, PriceMap>
   retry: boolean
   approx: boolean
   selected: string
@@ -42,6 +43,33 @@ export type Route = {
   success: number
   saleKey: string
   missKey: string
+}
+
+// A base may be priced in several economies. Never carry a trade quote to
+// another league. Changing the goal clears generic sales in every league.
+export function changeLeague(plan: Plan, league: string): Plan {
+  if (plan.league === league) return plan
+  const quotes = { ...plan.leagueQuotes, [plan.league]: equipmentOnly(plan.amounts) }
+  const amounts = Object.hasOwn(quotes, league) ? quotes[league] : {}
+  delete quotes[league]
+  return { ...plan, league, amounts, leagueQuotes: quotes }
+}
+
+export function changeGoal(plan: Plan, family: string, min: string): Partial<Plan> {
+  function clearSales(values: PriceMap) {
+    const amounts = { ...values }
+    for (const k of ['win', 'winMagic', 'winBeforeTier', 'winMagicBeforeTier']) delete amounts[k]
+    return amounts
+  }
+  return {
+    family,
+    min,
+    amounts: clearSales(plan.amounts),
+    finish: family === plan.family ? plan.finish : undefined,
+    leagueQuotes: Object.fromEntries(
+      Object.entries(plan.leagueQuotes ?? {}).map(([k, v]) => [k, clearSales(v)]),
+    ),
+  }
 }
 
 // Old plans saved raw roll thresholds. Reopen them on the corresponding
@@ -290,6 +318,28 @@ export function economics(r: Route, amounts: PriceMap) {
   if (b === null || w === null || m === null) return { cost, ev: null }
   if (w < b + spent) loss += reach
   return { cost, ev: { ...value(reach, b, cost, w, m), loss: Math.min(loss, 1) } }
+}
+
+// Rank the complete spend per success even before a sale quote exists.
+// Until a base is priced, compare only known material spend and label it as such.
+export function rankedRoutes(rows: Route[], amounts: PriceMap, sort: string, compare = false) {
+  const pool = compare ? rows.filter((r) => r.steps.length === 1) : rows
+  if (sort === 'Crafting steps') return pool
+  const base = sort === 'Average cost' ? (quote(inEx(amounts, 'base')) ?? 0) : 0
+  return pool
+    .map((row) => {
+      if (sort === 'Hit chance') return { row, score: -row.success }
+      const { cost, ev } = economics(row, amounts)
+      const score =
+        sort === 'Total profit'
+          ? -(ev?.profit ?? -Infinity)
+          : cost === null
+            ? Infinity
+            : (base + cost) / row.success
+      return { row, score }
+    })
+    .sort((a, b) => a.score - b.score)
+    .map((r) => r.row)
 }
 
 export function resultLine(step: Step, stage: 'first' | 'retry' | 'all' = 'all') {

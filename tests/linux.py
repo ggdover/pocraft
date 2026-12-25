@@ -1,4 +1,5 @@
 """Launch the actual GTK host with an isolated state directory and exercise its JS bridge."""
+import json
 import os
 import sqlite3
 import sys
@@ -10,6 +11,8 @@ for key in ["XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME"]:
     os.environ[key] = temp.name + "/" + key
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from desktop import linux as app
+# Keep the regular UI test offline even on machines with working networking.
+app.market = lambda path, settings: json.dumps(dict(summary={}, pairs=[]))
 
 state = {"success":False}
 def check():
@@ -108,3 +111,29 @@ with patch.object(exchange, 'build_opener') as make, patch.object(exchange.time,
 with sqlite3.connect(path) as db:
     assert int(db.execute("SELECT value FROM state WHERE key='exchangeAfter'").fetchone()[0]) >= 21601
 print('Linux offline API request and rate-limit test passed')
+
+# Scout reads only public pairs for the selected league. A second connection
+# inherits the first one's cooldown, including a server-wide Retry-After.
+scout = dict(source='scout', league='Conquerors of Wraeclast', client='unused', contact='unused')
+with patch.object(exchange, 'build_opener') as make, patch.object(exchange.time,'time',return_value=20000):
+    summary = MagicMock(status=200, headers={'X-Rate-Limit-IP-State':'1:60:0'})
+    summary.read.return_value = b'{"Epoch":3600}'
+    pairs = MagicMock(status=200, headers={})
+    pairs.read.return_value = b'[]'
+    make.return_value.open.side_effect = [summary, pairs, response]
+    assert json.loads(exchange.market(path, scout)) == {'summary':{'Epoch':3600}, 'pairs':[]}
+    for call, endpoint in zip(make.return_value.open.call_args_list, ['ExchangeSnapshot','SnapshotPairs']):
+        req = call[0][0]
+        assert req.full_url == 'https://api.poe2scout.com/poe2/Leagues/Conquerors%20of%20Wraeclast/'+endpoint
+        assert 'unused' not in req.get_header('User-agent')
+        assert req.get_header('User-agent').startswith('PoCraft/')
+    for league, reason in [(scout['league'],'cooldown'), ('../Other','supported'), ('Standard','429'), ('Hardcore','cooldown')]:
+        try:
+            exchange.market(path, dict(scout,league=league))
+            raise AssertionError('Unexpected Scout reply')
+        except ValueError as exc:
+            assert reason in str(exc)
+    assert make.return_value.open.call_count == 3
+assert exchange.PERMITTED.fullmatch('https://poe2db.tw/us/Boots_str#ModifiersCalc')
+assert not exchange.PERMITTED.fullmatch('https://poe2db.tw/us/Boots_str#untrusted')
+print('Linux automatic pricing, league isolation and cooldown tests passed')

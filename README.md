@@ -1,6 +1,6 @@
 # PoCraft
 
-A local desktop planner for Path of Exile 2. Compare the expected returns of several crafting methods on the same item. The planner runs offline without the game. New currency prices require an hourly GGG digest.
+A desktop crafting calculator for Path of Exile 2. Choose a base and a target tier to compare the average spend per finished item. The desktop app automatically retrieves hourly exchange prices through [PoE2 Scout](https://github.com/poe2scout/poe2scout#api). Odds and cached prices work offline without the game.
 
 ## Run an archive
 
@@ -12,11 +12,23 @@ A local desktop planner for Path of Exile 2. Compare the expected returns of sev
 
 ## Try it without PoE 2
 
-1. Select one of the four bases on the left. Vaal Greaves starts with movement speed and fire resistance. The first target is T3 maximum life (+100–119) or better. Starter items have no prices. Odds and expected attempts work immediately.
-2. Follow the material icons from left to right. Hover over a material for its name. II and III identify Greater and Perfect orbs that share artwork with the regular orb. Each row shows a complete example of a successful craft. Click a row to try another roll, compare trade listings or change its resale quote. Click a step’s probability to inspect the roll table and simulate 100,000 trials.
+1. Choose **Vaal Greaves** and check the league at the top. New installations start in Conquerors of Wraeclast. Existing bases keep their own league. Check the source and hour beside the base price. The starting boots have movement speed and fire resistance.
+2. Select **Compare costs**. Try **Maximum life**, T3 or better, and **Any T1 resistance** as the additional suffix. Toggle **Omens** to compare prefix and suffix restrictions. The list compares routes to the same target, cheapest first. Choose **All crafts** to return to the full list.
 3. Press **Ctrl+V** to review copied English item text, then **Add to list**. You can also use **Add base** to paste or restore a sample. Hover an item in PoE 2 and press Ctrl+C, select an item in Path of Building's Items tab and [press Ctrl+C](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/cce19dded62c037ef570ebbcb7080dc18adb83cb/src/Classes/ItemListControl.lua#L337-L340), or use a trade listing’s item copy control where available. PoCraft only reads the clipboard on request. The menu beside the base name lets you inspect, edit or remove it.
-4. Enter your starting item and resale quotes under **Prices** or click a craft to price its precise outcome. Use the chart beside the currency menu to open **Currency Exchange**. Choose Exalted, Chaos or Divine Orbs for the profit display.
+4. Click **Trade base** and enter a price beside **Base cost**. Each route now includes all the bases required on average. Click **Trade** on a result to compare finished items. Enter a sale quote in the row details to calculate profit. You can compare costs without a sale quote.
 5. The base list, selection and edits save automatically. **Save plan** keeps a separate snapshot. Opening a saved plan adds a working copy to the list. Both are stored in SQLite under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
+
+## Compare materials and odds
+
+The comparison below uses an example base quote of 20 ex and one completed hour of exchange data. Until you enter a base price, the list ranks material cost per success and shows how many fresh bases to add. Incomplete material quotes sort last. A dash means a price is missing.
+
+![Average cost for the same target with and without Omens](docs/compare-costs.png)
+
+Read the icons from left to right. II and III identify Greater and Perfect orbs. Click the percentage per base to inspect each step. The odds table shows the eligible weight, the weight of the qualifying tiers and the effect of minimum modifier level. **Show all eligible tiers** includes competing rolls. **PoE2DB weights** opens the selected base’s modifier pool. The calculation uses a bundled snapshot of community weights. Unverified estimates are marked.
+
+For the starting Vaal Greaves, after Greater Essence of the Body, the ordinary Exalted Orb has 106 eligible tiers. The Greater Exalted Orb’s level 35 minimum removes 45 of them. The modeled chance of an eligible T1 resistance increases from 2.48% to 4.50%. The more expensive orb can save enough bases to cost less overall. Change the base quote to see the ranking update.
+
+![How a Greater Exalted Orb changes the pool](docs/level-odds.png)
 
 ## Reading the item cards
 
@@ -87,16 +99,18 @@ Displayed figures are rounded. Calculations use full precision. A dash means a r
 
 - For multi-step results, stop after the first miss. The cost of the next material is weighted by the chance of reaching it. Misses share a recovery quote. Successful crafts that share a rarity and set of target thresholds can use the same quote. When comparing Magic and Rare single-roll results, you can enter separate resale quotes.
 - **Craft options** lets you change the first target, minimum tier and sort order. The planner suggests up to two further modifiers after a hit, prioritizing movement speed and resistances when available. The list is a selection of possible sequences. Choosing **Retry on a miss** instead models at most one follow-up when the first roll leaves room for the original target.
-- Each base has its own league and quotes. Changing the selected base’s league clears its prices. Use the arrows in craft details to review prefilled official searches and enter conservative resale values. Verify filters before relying on listings. Miss searches are broad and can include successes.
+- Switching leagues saves the current equipment quotes for that base and restores those for the destination league. Use the arrows in craft details to review prefilled official searches and enter conservative resale values. Verify filters before relying on listings. Miss searches are broad and can include successes.
+
 ## Currency Exchange
 
-Open the chart next to the currency menu. Search by name or exchange ID and sort by volume, price or name. The comparison buttons open [PoE2 Scout](https://poe2scout.com/) and [poe.ninja](https://poe.ninja/poe2/economy) in your browser. Check the league and time range there. Neither site supplies PoCraft's prices.
+The **poe.ninja** and **PoE2 Scout** buttons open the selected league’s currency pages directly. Use the chart next to the currency menu to search or sort all traded items in PoCraft. Check the hour and league when comparing prices. Other sites may use different windows or conversions.
 
-- **Manual import** works without configuring a client in PoCraft. In **Market settings**, choose **Open GGG JSON**, save the official response, then choose **Import market JSON** and **Save settings**. Check the listed hour and exact league. The app validates the structure, but it cannot authenticate a file. Use the original response from GGG.
-- **Hourly updates** require a public client registered specifically for PoCraft under [GGG's developer policy](https://www.pathofexile.com/developer/docs). Enable updates and enter the public ID and developer contact locally. Never supply a secret, cookie or access token. The public exchange endpoint uses the identifying User-Agent. No game account login is needed. GGG currently says it cannot process new applications.
-- While open, PoCraft checks for the latest completed UTC hour on startup and shortly after each hour. A SQLite guard limits automated requests to one per UTC hour across restarts. The app honors longer server delays, pauses on rejected credentials and labels a cached digest when it is old. GGG's [historical exchange feed](https://www.pathofexile.com/developer/docs/reference#currencyexchange) excludes the hour in progress.
+- **PoE2 Scout · automatic** is the desktop default. PoCraft requests the selected league’s latest completed hour immediately on first launch. With a recent cache, it checks shortly after the [Scout worker’s five-minute publication delay](https://github.com/poe2scout/poe2scout/blob/main/net/Poe2scout.CurrencyExchange.Worker/CurrencyExchangeWorker.cs) each hour. The exchange table shows the next scheduled check. If publication is delayed or a request fails, it retries up to three times at five-minute intervals. The desktop client identifies itself and sends the league. Items, quotes and GGG client details stay local. The supported leagues are Conquerors of Wraeclast, Standard and their Hardcore equivalents.
+- **GGG · registered client** requires a public client registered specifically for PoCraft under [GGG's developer policy](https://www.pathofexile.com/developer/docs). Enter only the public ID and developer contact. Never supply a secret, cookie or access token. A SQLite guard limits this source to one request per UTC hour across restarts.
+- **GGG JSON · offline** uses an imported digest. Choose **Open GGG JSON** in **Market settings**, save the official response, then choose **Import market JSON** and **Save settings**. Check the hour and exact league. The app validates the structure but cannot authenticate a file. Importing disables automatic updates.
+- The app preserves an existing explicit choice of offline or registered updates. You can switch to automatic Scout pricing in **Market settings**. Each automatic source honors server delays and marks old quotes as out of date. [GGG's historical feed](https://www.pathofexile.com/developer/docs/reference#currencyexchange) excludes the hour in progress. Display times are local.
 - For each item, PoCraft divides the Exalted Orbs traded by the units of the item traded in that pair. For example, 634 ex exchanged for 2 div gives 317 ex per div. When that pair is absent it can use a direct Divine or Chaos pair and the corresponding direct rate to ex in the same league and hour. The table labels those conversions. Volume counts units across all pairs. A dash means no supported conversion.
-- A digest replaces the previous set of prices together. All bases and saved plans use the matching league from this digest. Only equipment quotes and their original units stay with a plan. The exchange has no equipment listings. The app never submits automatic trade searches, controls the game or buys items.
+- All exchange prices in a calculation come from one league and hour. Each Scout league has a separate cache. Only equipment quotes and their original units stay with a plan. The exchange has no equipment listings. The app never submits automatic trade searches, controls the game or buys items.
 - On upgrade, old currency overrides and recognized starter defaults are excluded from calculations. A manually entered price identical to an old starter default on a starter item may need re-entry. Check equipment quotes after upgrading.
 
 ## Special crafts and Omens

@@ -26,7 +26,52 @@ function delay(headers, now) {
   }
   return until
 }
-async function market(db, { client, contact }) {
+const scoutLeagues = new Set([
+  'Standard',
+  'Hardcore',
+  'Conquerors of Wraeclast',
+  'HC Conquerors of Wraeclast',
+])
+
+async function request(db, url, agent, key) {
+  const response = await fetch(url, {
+    redirect: 'error',
+    headers: { 'User-Agent': agent },
+    signal: AbortSignal.timeout(25000),
+  })
+  const until = delay(response.headers, Date.now())
+  if (until)
+    db.prepare(
+      `INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value
+    WHERE CAST(value AS INTEGER)<?`,
+    ).run(key, String(until), until)
+  if (!response.ok) throw Error('Exchange responded ' + response.status)
+  return response.text()
+}
+
+async function scout(db, league) {
+  if (!scoutLeagues.has(league)) throw Error('Choose a supported PoE2 Scout league.')
+  const now = Date.now()
+  const key = 'scoutAfter'
+  const gate = db
+    .prepare(
+      `INSERT INTO state SELECT ?,? WHERE NOT EXISTS
+    (SELECT 1 FROM state WHERE key=? AND CAST(value AS INTEGER)>?)
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(value AS INTEGER)<=?`,
+    )
+    .run('scout:' + league, String(now + 300000), key, now, now)
+  if (!gate.changes) throw Error('Scout cooldown. Waiting to retry.')
+  const url = 'https://api.poe2scout.com/poe2/Leagues/' + encodeURIComponent(league) + '/'
+  const get = (path) => request(db, url + path, 'PoCraft/' + version + ' (desktop currency planner)', key)
+  const summary = await get('ExchangeSnapshot')
+  if (Number(db.prepare('SELECT value FROM state WHERE key=?').get(key)?.value) > Date.now())
+    throw Error('Scout cooldown. Waiting to retry.')
+  const pairs = await get('SnapshotPairs')
+  return '{"summary":' + summary + ',"pairs":' + pairs + '}'
+}
+
+async function market(db, { client = '', contact = '', source = 'api', league = '' }) {
+  if (source === 'scout') return scout(db, league)
   if (
     !/^[a-zA-Z0-9._-]{1,80}$/.test(client) ||
     !/^[\w.+@-]{3,120}$/.test(contact) ||
@@ -35,20 +80,13 @@ async function market(db, { client, contact }) {
   )
     throw Error('Check the developer ID and contact.')
   const hour = reserve(db, Date.now())
-  const response = await fetch('https://web.poecdn.com/api/currency-exchange/poe2/' + hour, {
-    redirect: 'error',
-    headers: { 'User-Agent': 'OAuth ' + client + '/' + version + ' (contact: ' + contact + ')' },
-    signal: AbortSignal.timeout(20000),
-  })
-  const until = delay(response.headers, Date.now())
-  if (until)
-    db.prepare("UPDATE state SET value=? WHERE key='exchangeAfter' AND CAST(value AS INTEGER)<?").run(
-      String(until),
-      until,
-    )
-  if (!response.ok) throw Error('Exchange responded ' + response.status)
-  return response.text()
+  return request(
+    db,
+    'https://web.poecdn.com/api/currency-exchange/poe2/' + hour,
+    'OAuth ' + client + '/' + version + ' (contact: ' + contact + ')',
+    'exchangeAfter',
+  )
 }
 const permitted =
-  /^https:\/\/(?:poe\.ninja\/poe2\/economy(?:\/[a-z0-9]{1,70}\/currency)?|poe2scout\.com\/(?:poe2\/(?:standard|conquerors)\/economy\/currencies\/currency)?|web\.poecdn\.com\/api\/currency-exchange\/poe2\/\d{10})$/
+  /^https:\/\/(?:poe2db\.tw\/us\/[A-Za-z0-9_]{1,90}(?:#ModifiersCalc)?|poe\.ninja\/poe2\/economy(?:\/[a-z0-9]{1,70}\/currency)?|poe2scout\.com\/(?:poe2\/(?:standard|hardcore|conquerors|conquerorshc)\/economy\/currencies\/currency)?|web\.poecdn\.com\/api\/currency-exchange\/poe2\/\d{10})$/
 module.exports = { market, permitted, delay, reserve }

@@ -2114,3 +2114,379 @@ dialog:has(.specialGrid) {
     width: 10px;
   }
 }
+
+/* Compact source and pricing controls stay in view when scrolling the routes. */
+nav {
+  gap: 16px;
+}
+.marketLinks {
+  margin-left: 20px;
+  gap: 21px;
+}
+.marketLinks button,
+button.jump {
+  color: #d5c19d;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.marketLinks svg,
+.jump svg,
+.tradeResult svg {
+  width: 14px;
+  height: 14px;
+}
+.leaguePick {
+  width: auto;
+  max-width: 230px;
+  font: 15px var(--serif);
+  color: var(--text);
+  background: #101113;
+  border-color: #393c40;
+  height: 34px;
+  padding: 0 6px;
+}
+.bar {
+  min-height: 69px;
+}
+.quotesBar {
+  margin: 0 var(--gutter) 11px;
+  gap: 10px;
+  color: var(--second);
+  font-size: 15px;
+}
+.quotesBar .jump {
+  margin-left: 7px;
+}
+.quotesBar .amount {
+  width: 118px;
+}
+.quotesBar .amount input {
+  height: 30px;
+}
+button.feedTime {
+  font-family: Fontin, serif;
+  color: #b1bbbf;
+  font-size: 14px;
+  min-width: 0;
+  white-space: normal;
+  text-align: right;
+  justify-content: flex-end;
+  line-height: 1.15;
+}
+.feedTime i {
+  width: 6px;
+  height: 6px;
+  border-radius: 100%;
+  background: var(--green);
+  flex: none;
+}
+.feedTime.goldText i {
+  background: var(--gold);
+}
+.labels {
+  padding-bottom: 7px;
+  align-items: center;
+}
+.quickSort {
+  width: max-content;
+  max-width: 100%;
+  background: transparent;
+  color: #c7b797;
+  font: 15px var(--serif);
+  border-color: transparent;
+  padding: 0 5px 0 12px;
+  height: 27px;
+}
+.quickSort:hover {
+  border-color: #554933;
+}
+.quickSort option {
+  background: #171819;
+}
+.choice .steps {
+  padding-block: 42px 102px;
+  min-height: 202px;
+}
+.choice .steps small {
+  top: 8px;
+  line-height: 16px;
+}
+.stepCost {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+}
+.stepCost > span:last-child {
+  white-space: nowrap;
+  font:
+    14px Fontin,
+    serif;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #cabfae;
+}
+button.oddsGlance {
+  position: absolute;
+  left: 1px;
+  bottom: 47px;
+  width: calc(var(--split) - 2px);
+  font: 15px var(--serif);
+  color: var(--second);
+  height: 24px;
+}
+button.oddsGlance b {
+  color: #81dccc;
+  font: 17px var(--serif);
+}
+button.oddsGlance svg {
+  width: 14px;
+  color: #81dccc;
+}
+.averageGlance {
+  bottom: 14px;
+}
+.averageGlance b {
+  color: #f9d091;
+  font-size: 20px;
+}
+.baseHint {
+  position: absolute;
+  bottom: 5px;
+  width: var(--split);
+  font:
+    14px/1.1 Fontin,
+    serif;
+  color: #b4b1a9;
+  text-align: center;
+  pointer-events: none;
+}
+.baseHint + .averageGlance {
+  bottom: 21px;
+}
+button.tradeResult {
+  position: absolute;
+  top: 8px;
+  left: calc(var(--split) + 2px);
+  width: clamp(68px, 7.5vw, 125px);
+  color: #e5c187;
+  gap: 2px;
+  height: 22px;
+  font: 14px var(--serif);
+}
+.choice .itemArt {
+  padding-top: 31px;
+}
+.floorComparison {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 11px 6px;
+  margin: 12px 0;
+  background: #111417;
+  border: 1px solid #393635;
+  border-radius: 6px;
+  color: #c6c3be;
+  text-align: center;
+  font-size: 14px;
+}
+.floorComparison span + span {
+  border-left: 1px solid #38393a;
+}
+.floorComparison b {
+  display: block;
+  font: 21px var(--serif);
+  color: var(--gold);
+}
+.floorComparison span:nth-child(2) b {
+  color: var(--new-mod);
+}
+.poolTools {
+  margin: 10px 0;
+}
+.poolTools .check {
+  margin: 0;
+}
+.poolTable {
+  max-height: 34vh;
+}
+.poolTable th {
+  position: sticky;
+  top: 0;
+  background: #171819;
+}
+.poolTable td {
+  white-space: normal;
+}
+.routeOdds {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  color: #ddcaa7;
+  font-size: 14px;
+  gap: 8px;
+}
+.routeOdds button {
+  opacity: 0.72;
+}
+.routeOdds button[aria-pressed='true'] {
+  opacity: 1;
+  border-bottom: 1px solid var(--gold);
+}
+@media (max-width: 1210px) {
+  .stepCost > span:last-child {
+    font-size: 12px;
+  }
+  .longSteps .stepCost > span:last-child {
+    font-size: 11px;
+  }
+  .quotesBar .jump span {
+    display: none;
+  }
+}
+@media (max-width: 1040px) {
+  nav {
+    gap: 10px;
+    padding-inline: 14px;
+  }
+  .marketLinks {
+    margin-left: 6px;
+    gap: 12px;
+  }
+  .leaguePick {
+    max-width: 185px;
+  }
+  button.tradeResult {
+    font-size: 13px;
+    width: 52px;
+  }
+  button.tradeResult svg {
+    width: 12px;
+  }
+  .averageGlance b {
+    font-size: 17px;
+  }
+  .quotesBar {
+    gap: 7px;
+  }
+  .quotesBar .amount {
+    width: 106px;
+  }
+  .choice .steps {
+    min-height: 187px;
+    padding-block: 42px 99px;
+  }
+  button.feedTime {
+    font-size: 13px;
+    max-width: 235px;
+  }
+  .stepCost > span:last-child {
+    font-size: 11px;
+  }
+  .longSteps .stepCost > span:last-child {
+    font-size: 10px;
+  }
+  button.oddsGlance {
+    font-size: 14px;
+  }
+}
+.leaguePick,
+.quickSort,
+.costTargets select,
+.quotesBar .amount select {
+  appearance: auto;
+  -webkit-appearance: menulist;
+}
+.quotesBar .amount select {
+  width: 53px;
+  padding: 0 2px;
+}
+.quickSort {
+  padding-left: 0;
+}
+.labels h2.resultLabel {
+  padding: 0 5px 0 16px;
+  justify-content: space-between;
+  gap: 6px;
+  white-space: nowrap;
+}
+button.compareButton {
+  font: 15px var(--serif);
+  border: 1px solid #665138;
+  padding: 4px 11px;
+  border-radius: 4px;
+  background: #282117;
+}
+.stepCost .modLevel {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  width: 100%;
+  text-align: center;
+  white-space: nowrap;
+  color: #c6bbab;
+  font:
+    12px Fontin,
+    serif;
+}
+.choice .steps:has(.modLevel) {
+  padding-top: 51px;
+}
+.costTargets {
+  display: flex;
+  align-items: center;
+  margin: 0 var(--gutter) 8px;
+  gap: 10px;
+}
+.costTargets .check {
+  margin: 0;
+  font: 14px var(--serif);
+}
+.costTargets select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  font: 14px var(--serif);
+  padding: 0 6px;
+}
+.costTargets select:first-of-type {
+  flex: 1.55;
+}
+.costTargets select:last-of-type {
+  flex: 1.5;
+}
+.costTargets button.text {
+  white-space: nowrap;
+}
+@media (max-width: 1110px) {
+  .labels h2.resultLabel .newLegend {
+    display: none;
+  }
+  .costTargets {
+    gap: 5px;
+  }
+  .costTargets select {
+    font-size: 13px;
+    padding: 0 3px;
+  }
+  .leaguePick {
+    font-size: 13px;
+    max-width: 205px;
+  }
+}
+@media (max-width: 900px) {
+  .costTargets .check {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .costTargets select {
+    font-size: 12px;
+  }
+  .costTargets select:last-of-type {
+    flex: 1.25;
+  }
+  nav {
+    gap: 7px;
+  }
+}

@@ -28,6 +28,7 @@ export type Strategy = Method & {
   second: number
   follow?: Method
   placeholder: boolean
+  beforeFloor?: { tiers: number; chance: number | null }
 }
 export function eligible(pool: Tier[], existing: Tier[], level: number, magic: boolean, floor: number) {
   if (level < floor) return []
@@ -243,8 +244,22 @@ export function strategies(
       missing = true
       continue
     }
+    // Keep all other restrictions identical to isolate the level floor's
+    // effect. This is the first roll only, before any optional retry.
+    let beforeFloor: Strategy['beforeFloor']
+    if (method.floor) {
+      const pool = eligible(item.pool, current, item.level, method.result === 'Magic', 0).filter(
+        (t) => !method.restrict || method.restrict === t.side,
+      )
+      const sum = (rows: Tier[]) => rows.reduce((n, t) => n + spawnWeight(t), 0)
+      beforeFloor = {
+        tiers: pool.length,
+        chance: pool.some((t) => t.weight <= 1) ? null : sum(pool.filter(qualifies)) / sum(pool),
+      }
+    }
     plans.push({
       ...method,
+      beforeFloor,
       rolls,
       success: Math.min(1, success),
       second,

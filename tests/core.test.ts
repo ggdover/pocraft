@@ -4,9 +4,9 @@ import { successfulItem, canReroll } from '../src/outcome'
 import { breakdown, weightTotals } from '../src/breakdown'
 import { samples } from '../src/samples'
 import { parseItem, type Tier } from '../src/item'
-import { cutoff, eligible, price, rollFraction, simulate, strategies, targets, value } from '../src/engine'
+import { cutoff, eligible, price, targetTier, simulate, strategies, targets, value } from '../src/engine'
 import { exchange, tradeLink, EX, DIV, CHAOS, normalized, inEx, rate } from '../src/market'
-import { economics, fresh, routes, withExamples, resultLine } from '../src/routes'
+import { economics, fresh, tierPlan, routes, withExamples, resultLine } from '../src/routes'
 import pools from '../src/data/pools.json'
 import tiers from '../src/data/tiers.json'
 import { currencyArt, itemArt } from '../src/art'
@@ -142,12 +142,13 @@ test('only enabled numeric targets with a valid default', () => {
   assert.equal(targets(boots)[0].family, life)
   for (const i of [boots, gloves, ring, plain]) for (const t of targets(i)) assert(cutoff(t) <= t.max)
 })
-test('guaranteed essence family still has value roll odds', () => {
+test('the essence grants the entire life tier, even with a legacy minimum inside it', () => {
   assert.equal(essence.label, 'Greater Essence of the Body')
-  assert.equal(essence.success, 0.5)
-  near(rollFraction(essence.fixed!, 119), 0.05)
-  assert.equal(rollFraction(essence.fixed!, 120), 0)
-  assert.equal(rollFraction(essence.fixed!, 100), 1)
+  for (const n of [100, 110, 115, 119]) {
+    const plan = strategies(boots, life, n).plans.find((p) => p.fixed)
+    assert.equal(plan?.success, 1)
+  }
+  assert(!strategies(boots, life, 120).plans.some((p) => p.fixed))
 })
 test('level floor alters probabilities and preserves normalization', () => {
   for (const p of options)
@@ -171,12 +172,12 @@ test('synthetic two-step pool charges second currency only on eligible paths', (
   const pool = [make('Desired', 100, 'Prefix'), make('Other', 300, 'Suffix')]
   const [p] = strategies({ ...boots, mods: [], pool }, 'Desired', 2, true).plans
   near(p.second, 0.75)
-  near(p.success, 0.5)
+  near(p.success, 1)
   assert(!p.rolls[0].next)
   const econ = price(p, { base: '1', win: '10', miss: '0', [p.code]: '1', [p.follow!.code]: '4' })
   near(econ.cost!, 4)
-  near(econ.ev!.profit, 0)
-  near(econ.ev!.loss, 0.5)
+  near(econ.ev!.profit, 5)
+  near(econ.ev!.loss, 0)
 })
 test('a miss that fills the last prefix prevents retry', () => {
   const pool = boots.pool.filter((t) => ['BaseLocalDefences', 'IncreasedLife'].includes(t.family))
@@ -192,15 +193,16 @@ test('100,000 trials converge to analytical two-step odds', () => {
   near(sim.followups / sim.attempts, p.second, 0.005)
 })
 test('phone handoff economics: better hit rate can still lose money', () => {
-  near(value(0.05, 20, 1, 100, 18).profit, 1.1)
-  near(value(0.1053, 20, 7, 100, 18).profit, -0.3654)
+  near(value(0.05, 20, 1, 100, 18).profit, 22)
+  near(value(0.1053, 20, 7, 100, 18).profit, -0.3654 / 0.1053)
   near(value(0.05, 20, 1, 100, 18).bid, 21.1)
 })
 test('missing quotes stay unknown, zero recovery is valid, negative costs invalid', () => {
   const q = { base: '20', win: '80', miss: '0', [essence.code]: '4' }
-  assert.equal(price(essence, { ...q, miss: '' }).ev, null)
+  near(price(essence, { ...q, miss: '' }).ev!.profit, 56)
+  assert.equal(price(regal, { ...q, recover: 'yes', miss: '', [regal.code]: '1' }).ev, null)
   assert.equal(price(essence, { ...q, [essence.code]: '-1' }).ev, null)
-  near(price(essence, q).ev!.profit, 16)
+  near(price(essence, q).ev!.profit, 56)
 })
 test('trade URL includes encoded league, existing modifier filters and target', () => {
   const url = new URL(tradeLink(boots, 'Test / &', 'Rare', targets(boots)[0], 110))
@@ -210,7 +212,10 @@ test('trade URL includes encoded league, existing modifier filters and target', 
   assert.equal(query.type, 'Vaal Greaves')
   assert.equal(query.filters.type_filters.filters.rarity.option, 'rare')
   assert.equal(query.stats[0].filters.length, 3)
-  assert.equal(query.stats[0].filters[2].value.min, 110)
+  const mins = (q: typeof query) => q.stats[0].filters.map((f: { value: { min: number } }) => f.value.min)
+  assert.deepEqual(mins(query), [30, 31, 100])
+  const start = new URL(tradeLink(boots, 'Standard', 'Magic'))
+  assert.deepEqual(mins(JSON.parse(start.searchParams.get('q')!).query), [30, 34])
 })
 test('exchange volumes normalized to ex, no league mixing', () => {
   const prefix = 'Metadata/Items/Currency/'
@@ -226,10 +231,29 @@ test('exchange volumes normalized to ex, no league mixing', () => {
   assert.equal(snap.hour, 3600000)
   assert.throws(() => exchange(data, 'Wrong'))
 })
-test('decimal thresholds work without floating point bias', () => {
-  const t = { ...regal.rolls[0].tier, text: '(1.1-1.5) Life Regeneration per second' }
-  near(rollFraction(t, 1.3), 0.6)
+test('a decimal threshold selects the whole matching tier', () => {
+  const target = targets(boots).find((t) => t.family === 'LifeRegeneration')!
+  assert.equal(targetTier(target, 22.75)?.low, 18.1)
 })
+test('T2 lightning accepts 36–40 and better, and searches from 36 for all of them', () => {
+  const target = targets(boots).find((t) => t.family === 'LightningResistance')!
+  assert.deepEqual(targetTier(target, 38), { rank: 2, low: 36, high: 40 })
+  for (const n of [36, 38, 40]) {
+    const [row] = routes(boots, target, n, false, false, false).rows.filter((r) => r.steps.length === 1)
+    assert.equal(row.steps[0].min, 36)
+    assert.deepEqual(
+      row.steps[0].method.rolls
+        .filter((r) => r.hit)
+        .map((r) => r.tier.text)
+        .sort(),
+      ['+(36-40)% to Lightning Resistance', '+(41-45)% to Lightning Resistance'],
+    )
+    const url = new URL(tradeLink(boots, 'Standard', 'Rare', target, n))
+    assert.equal(JSON.parse(url.searchParams.get('q')!).query.stats[0].filters.at(-1).value.min, 36)
+    assert.equal(successfulItem(boots, row).mods.at(-1)?.number, 36)
+  }
+})
+
 test('a quote in Divines needs a known rate and converts once', () => {
   const listing = parseItem(gloves.raw.replace('4 exalted', '0.5 divine'))
   const raw = { base: listing.price!, baseUnit: listing.unit, win: '10', miss: '2' }
@@ -268,7 +292,7 @@ test('samples offer distinct, feasible sequences and respect slot and family lim
       }
     }
   }
-  assert.equal(resultLine(chain.steps[0]), '+110–119 to maximum Life')
+  assert.equal(resultLine(chain.steps[0]), 'T3 · +100–119 to maximum Life')
   assert.equal(rows.filter((r) => r.steps.length === 1).length, options.length)
 })
 
@@ -279,10 +303,11 @@ test('three-step profit charges each material only when reached and weights miss
   const { cost, ev } = economics(chain, costs)
   near(chain.success, p)
   near(cost!, expectedCost)
-  near(ev!.profit, 2400 * p + 19 * (1 - p) - 20 - expectedCost)
+  near(ev!.profit, 2400 - (20 + expectedCost) / p)
+  near(economics(chain, { ...costs, recover: 'yes' }).ev!.profit, ev!.profit + 19 * (1 / p - 1))
   near(ev!.loss, 1 - p)
-  // 25 covers the first miss (20 + 4), but not subsequent misses.
-  near(economics(chain, { ...costs, miss: '25' }).ev!.loss, a - p)
+  // 28 covers the second step (20 + 4 + 3), but not the final step.
+  near(economics(chain, { ...costs, recover: 'yes', miss: '28' }).ev!.loss, a * b - p)
   assert.equal(economics(chain, { ...costs, [chain.saleKey]: '' }).ev, null)
   assert.equal(economics(chain, { ...costs, [chain.materials[2].code]: '' }).cost, null)
 })
@@ -434,8 +459,8 @@ test('the completed item keeps all original details and adds concrete rolls with
     assert.deepEqual(result[key], boots[key])
   assert.deepEqual(result.mods.slice(0, 2), boots.mods)
   assert.equal(result.mods.length, 5)
-  assert.equal(result.mods[2].text, '+115 to maximum Life')
-  assert.equal(result.mods[2].display, '+115(100-119) to maximum Life')
+  assert.equal(result.mods[2].text, '+100 to maximum Life')
+  assert.equal(result.mods[2].display, '+100(100-119) to maximum Life')
   assert.equal(result.mods[2].rank, 3)
   assert.equal(result.mods[2].rankSource, 'catalog')
   assert.deepEqual(
@@ -487,26 +512,28 @@ test('the displayed retry includes its eligible first miss and never adds a phan
   assert.notEqual(miss.tier!.family, life)
   assert(method.rolls.find((r) => r.tier === miss.tier)?.next?.some((r) => r.tier === hit.tier && r.hit > 0))
   assert.equal(hit.tier!.family, life)
-  assert(hit.number! >= 110)
+  assert(hit.number! >= 100)
   const direct = successfulItem(boots, row, 1)
   assert.equal(direct.mods.length, boots.mods.length + 1)
   assert.equal(direct.mods.at(-1)?.tier?.family, life)
   assert.deepEqual(successfulItem(boots, row, 1), direct)
 })
 
-test('decimal thresholds, fixed rolls and one qualifying value within a tier', () => {
+test('decimal and integer previews use every roll in the tier, except fixed rolls', () => {
   const decimal = singleResult(boots, 'LifeRegeneration', 22.75)
   const values = new Set<number>()
   for (let seed = 1; seed < 60; seed++) {
     const value = successfulItem(boots, decimal, seed).mods.at(-1)!.number!
     values.add(value)
   }
-  assert.deepEqual([...values].sort(), [22.8, 22.9, 23])
+  assert(values.size > 10)
+  assert(Math.min(...values) >= 18.1 && Math.min(...values) < 22.8)
+  assert(Math.max(...values) <= 23)
   const fixed = routes(boots, targets(boots)[0], 119, false, false, false).rows.find(
     (r) => r.steps.length === 1 && r.steps[0].method.fixed,
   )!
-  assert.equal(canReroll(fixed), false)
-  assert.equal(successfulItem(boots, fixed).mods.at(-1)!.display, '+119(100-119) to maximum Life')
+  assert.equal(canReroll(fixed), true)
+  assert.equal(successfulItem(boots, fixed).mods.at(-1)!.display, '+100(100-119) to maximum Life')
   const normal = parseItem('Rarity: Normal\nVaal Greaves\nItem Level: 82')
   const movement = singleResult(normal, 'MovementVelocity', 35)
   assert.equal(canReroll(movement), false)
@@ -515,11 +542,11 @@ test('decimal thresholds, fixed rolls and one qualifying value within a tier', (
 
 test('equipment projections recalculate defences, level and attribute requirements and preserve unrelated stats', () => {
   const flat = successfulItem(boots, singleResult(boots, 'BaseLocalDefences'))
-  assert.deepEqual(flat.stats, ['Armour: 443', 'Sockets: S S'])
+  assert.deepEqual(flat.stats, ['Armour: 396', 'Sockets: S S'])
   const reduced = successfulItem(boots, singleResult(boots, 'LocalAttributeRequirements', 35))
   assert.equal(reduced.requires, 'Level 75, 65 Str')
   const scaled = successfulItem(gloves, singleResult(gloves, 'DefencesPercent'))
-  assert.deepEqual(scaled.stats, ['Armour: 125', 'Evasion Rating: 114'])
+  assert.deepEqual(scaled.stats, ['Armour: 123', 'Evasion Rating: 111'])
   assert.equal(scaled.requires, 'Level 52, 32 Str, 32 Dex')
   assert.equal(scaled.baseRequires, false)
   const speed = successfulItem(gloves, singleResult(gloves, 'IncreasedAttackSpeed'))
@@ -529,13 +556,13 @@ test('equipment projections recalculate defences, level and attribute requiremen
 test('quality, flat damage, attack speed and critical chance update only the affected weapon properties', () => {
   const bow = parseItem('Rarity: Normal\nShortbow\nItem Level: 82\nQuality: +20%')
   const phys = successfulItem(bow, singleResult(bow, 'LocalPhysicalDamagePercent'))
-  assert.deepEqual(phys.stats, ['Quality: +20%', 'Physical Damage: 22-44'])
+  assert.deepEqual(phys.stats, ['Quality: +20%', 'Physical Damage: 21-43'])
   assert(!phys.baseStats.some((s) => s.startsWith('Physical Damage')))
   assert.equal(phys.requires, 'Level 60, 12 Dex')
   const speed = successfulItem(bow, singleResult(bow, 'IncreasedAttackSpeed'))
-  assert(speed.stats.includes('Attacks per Second: 1.48'))
+  assert(speed.stats.includes('Attacks per Second: 1.46'))
   const crit = successfulItem(bow, singleResult(bow, 'CriticalStrikeChanceIncrease'))
-  assert(crit.stats.includes('Critical Hit Chance: 8.10%'))
+  assert(crit.stats.includes('Critical Hit Chance: 7.85%'))
   const copied = parseItem(
     'Rarity: Magic\nShortbow\nItem Level: 82\nQuality: +20%\nPhysical Damage: 11-23\nAdds 2 to 5 Physical Damage',
   )
@@ -583,16 +610,19 @@ test('one-in-twenty resistance finish needs an average of twenty bases, essences
   assert.equal(report.batch, 20)
   near(report.batchChance, 1 - Math.pow(0.95, 20))
   near(report.spent!, 540)
-  near(report.recovered!, 361)
-  near(report.netCost!, 179)
-  near(report.profit!, 241)
-  near(report.perAttempt!, 12.05)
+  near(report.recovered!, 0)
+  near(report.netCost!, 540)
+  near(report.profit!, -120)
+  const recovered = breakdown(row, { ...costs, [row.saleKey]: '420', recover: 'yes', miss: '19' })
+  near(recovered.recovered!, 361)
+  near(recovered.netCost!, 179)
+  near(recovered.profit!, 241)
 })
 
 test('the sample T1 pool excludes fire and cannot promote a lower tier when item level drops', () => {
   const row = resistanceRoute(boots)!
   const [first, finish] = row.steps
-  assert.deepEqual(weightTotals(first.method), { total: 20, qualifying: 20 })
+  assert.deepEqual(weightTotals(first.method), { total: 1, qualifying: 1 })
   assert.deepEqual(weightTotals(finish.method), { total: 50050, qualifying: 2250 })
   assert.deepEqual(
     finish.target.alternatives!.map((t) => t.family),
@@ -622,21 +652,68 @@ test('the sample T1 pool excludes fire and cannot promote a lower tier when item
   assert(resistanceRoute(missing, 100, true)!.steps[1].method.placeholder)
 })
 
-test('a roll floor on a guaranteed affix doubles the bases but leaves the number of Exalts unchanged', () => {
+test('all legacy thresholds within the life tier share odds and costs', () => {
   const all = resistanceRoute(boots)!
-  const half = resistanceRoute(boots, 110)!
+  const middle = resistanceRoute(boots, 110)!
+  assert.equal(all.id, middle.id)
   const a = breakdown(all, withExamples(samplePlan, [all]))
-  const b = breakdown(half, withExamples(samplePlan, [half]))
-  assert.deepEqual(weightTotals(half.steps[0].method), { total: 20, qualifying: 10 })
-  near(b.attempts, 2 * a.attempts)
-  near(b.inputs[1].quantity, 2 * a.inputs[1].quantity)
-  near(b.inputs[2].quantity, a.inputs[2].quantity)
-  assert.equal(b.inputs[2].reach, 0.5)
+  const b = breakdown(middle, withExamples(samplePlan, [middle]))
+  assert.deepEqual(weightTotals(middle.steps[0].method), { total: 1, qualifying: 1 })
+  near(b.attempts, a.attempts)
+  assert.equal(b.inputs[2].reach, 1)
+  near(b.profit!, a.profit!)
   near(b.profit!, b.sale! - b.netCost!)
-  near(b.perAttempt!, b.profit! / b.attempts)
 })
 
-test('each breakdown reconciles with the per-attempt price for every chain and retry', () => {
+test('old saved plans keep selection and costs and flag narrower quotes for review', () => {
+  const current = rows[0]
+  const old = {
+    ...samplePlan,
+    sample: false,
+    min: '110',
+    selected: current.id.replace('Life-100', 'Life-110').replace('ColdResistance-36', 'ColdResistance-30'),
+  }
+  const updated = tierPlan(old)
+  assert.equal(updated.min, '100')
+  assert.equal(updated.selected, current.id)
+  assert.equal(updated.amounts.win, '')
+  assert.equal(updated.amounts.winBeforeTier, '80 ex at 110')
+  assert.equal(updated.amounts.base, old.amounts.base)
+  assert.equal(updated.amounts.miss, old.amounts.miss)
+  assert.deepEqual(tierPlan(updated), updated)
+})
+
+test('a stronger orb and its weaker retry price the lowest possible successful tier', () => {
+  const perfect = (retry: boolean) =>
+    routes(boots, targets(boots)[0], 100, retry, false, false).rows.find(
+      (r) => r.steps.length === 1 && r.materials[0].label === 'Perfect Regal Orb',
+    )!
+  const direct = perfect(false)
+  const retry = perfect(true)
+  assert.equal(direct.steps[0].min, 120)
+  assert.equal(retry.steps[0].min, 100)
+  assert.notEqual(direct.saleKey, retry.saleKey)
+  assert.equal(resultLine(retry.steps[0], 'first'), 'T2 or better · +120–159 to maximum Life')
+  assert.equal(resultLine(retry.steps[0], 'retry'), 'T3 or better · +100–159 to maximum Life')
+  assert.equal(resultLine(retry.steps[0]), resultLine(retry.steps[0], 'retry'))
+  for (const row of [direct, retry]) {
+    const [step] = row.steps
+    const url = new URL(tradeLink(boots, 'Standard', row.rarity, step.target, step.min))
+    assert.equal(JSON.parse(url.searchParams.get('q')!).query.stats[0].filters.at(-1).value.min, step.min)
+    assert.equal(successfulItem(boots, row).mods.at(-1)?.number, step.min)
+  }
+})
+test('unavailable tiers stay numbered by the full pool and fixed rolls keep their exact search floor', () => {
+  const lower = { ...boots, level: 70, mods: [] }
+  const lightning = targets(lower).find((t) => t.family === 'LightningResistance')!
+  assert(!lightning.tiers.some((t) => t.rank === 1))
+  assert.equal(lightning.tiers.at(-1)!.rank, 3)
+  const nextLevel = targets({ ...lower, level: 71 }).find((t) => t.family === 'LightningResistance')!
+  assert.equal(nextLevel.tiers.at(-1)!.rank, 2)
+  const movement = targets(lower).find((t) => t.family === 'MovementVelocity')!
+  assert.deepEqual(targetTier(movement, 29), { rank: 2, low: 30, high: 30 })
+})
+test('each breakdown reconciles with one sale and total costs for every chain and retry', () => {
   for (const row of [...rows, ...routes(boots, targets(boots)[0], 110, true, false, false).rows]) {
     const report = breakdown(row, costs)
     const { inputs, attempts, misses } = report
@@ -646,8 +723,9 @@ test('each breakdown reconciles with the per-attempt price for every chain and r
       inputs.reduce((sum, x) => sum + x.total!, 0),
       report.spent!,
     )
-    near(report.profit!, report.sale! + misses * 19 - report.spent!)
-    near(report.perAttempt!, economics(row, costs).ev!.profit)
+    near(report.profit!, report.sale! - report.spent!)
+    near(breakdown(row, { ...costs, recover: 'yes' }).profit!, report.profit! + misses * 19)
+    near(report.profit!, economics(row, costs).ev!.profit)
     const m = row.steps[0].method
     if (m.follow) {
       near(inputs[2].quantity, attempts * m.second)
@@ -673,7 +751,7 @@ test('costs remain available without resale quotes and missing inputs never beco
   assert.equal(free.batchChance, 1)
   const noSale = breakdown(chain, { ...costs, [chain.saleKey]: '' })
   assert(noSale.netCost! > 0)
-  assert.equal(noSale.perAttempt, null)
+  assert.equal(noSale.profit, null)
   const gap = breakdown(chain, { ...costs, [chain.materials[1].code]: '' })
   assert(gap.inputs[0].total! > 0)
   assert.equal(gap.inputs[2].total, null)

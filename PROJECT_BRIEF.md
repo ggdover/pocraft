@@ -4,6 +4,10 @@ The planner should answer one question for a pasted item. **Should I sell it as 
 
 This brief summarizes the December 24 phone conversation “Research PoE 2 Trade APIs”, including the v1.1 weighting update and the Linux handoff. The earlier ideas about watching individual listings and catching mispriced uniques were exploratory. The user switched to a local crafting planner.
 
+## Subsequent desktop requirements
+
+As of v0.7.0 the planner counts every value in the selected tier or better. Finished item searches start at the weakest qualifying rolls. The displayed profit is the value of one finished sale less all expected base and material costs until that success. Failed item resale is optional and defaults to zero. See the [current calculations](README.md#cost-per-successful-craft). The phone examples below describe the earlier model.
+
 ## What the user asked for
 
 1. Copy an item in PoE 2 with Ctrl+C and paste the game's clipboard text into the planner. Start from the actual item, including valuable existing modifiers. Support a broad range of bases and explain any unsupported cases.

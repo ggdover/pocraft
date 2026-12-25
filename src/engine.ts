@@ -7,7 +7,7 @@ export type Target = {
   label: string
   min: number
   max: number
-  step: number
+  tiers: { rank: number; low: number; high: number }[]
   tier: Tier
   alternatives?: Tier[]
 }
@@ -18,7 +18,7 @@ export type Method = {
   fixed?: Tier
   result: 'Magic' | 'Rare'
 }
-export type Roll = { tier: Tier; chance: number; hit: number; next?: Roll[] }
+export type Roll = { tier: Tier; chance: number; hit: 0 | 1; next?: Roll[] }
 export type Strategy = Method & {
   rolls: Roll[]
   success: number
@@ -82,7 +82,8 @@ export function targets(item: Item): Target[] {
     const tier = tiers[0]
     const simple = shape(tier.text)
     if (simple.split('#').length !== 2 || !tiers.every((t) => shape(t.text) === simple)) continue
-    const ranges = tiers.map((t) => bounds(t.text)!)
+    const ranges = tiers.map((t) => ({ ...bounds(t.text)!, rank: rankOf(t, item.pool) }))
+    if (ranges.some((r) => r.rank == null)) continue
     const label =
       names[family] || simple.replace(/^\+?#%?\s*(to )?/, '').replace(/^./, (s) => s.toUpperCase())
     result.push({
@@ -90,27 +91,23 @@ export function targets(item: Item): Target[] {
       label,
       min: Math.min(...ranges.map((r) => r.low)),
       max: Math.max(...ranges.map((r) => r.high)),
-      step: Math.min(...ranges.map((r) => r.step)),
+      tiers: ranges.map(({ rank, low, high }) => ({ rank: rank!, low, high })).sort((a, b) => a.low - b.low),
       tier,
     })
   }
   const rank = (f: string) => (names[f] ? Object.keys(names).indexOf(f) : 100)
   return result.sort((a, b) => rank(a.family) - rank(b.family) || a.label.localeCompare(b.label))
 }
-export function cutoff(t: Target) {
-  return t.family === 'IncreasedLife'
-    ? Math.min(110, t.max)
-    : t.family === 'MovementVelocity'
-      ? Math.min(30, t.max)
-      : Math.ceil(t.max * 0.8)
+// Numeric minima from earlier plans select the entire tier they fall in.
+// If the old threshold was in a gap, keep the first tier above that gap.
+export function targetTier(t: Target, min: number) {
+  return t.tiers.find((range) => range.high >= min)
 }
-export function rollFraction(tier: Tier, minimum: number) {
-  const range = bounds(tier.text)
-  if (!range) return 0
-  const { low, high, step } = range
-  const total = Math.round((high - low) / step) + 1
-  const fail = Math.ceil((minimum - low) / step - 1e-8)
-  return Math.max(0, Math.min(1, (total - fail) / total))
+
+export function cutoff(t: Target) {
+  const desired =
+    t.family === 'IncreasedLife' ? 100 : t.family === 'MovementVelocity' ? 30 : Math.ceil(t.max * 0.8)
+  return targetTier(t, Math.min(desired, t.max))?.low ?? t.min
 }
 
 function variants(label: string, id: string, magic = false): Method[] {
@@ -128,7 +125,7 @@ const transmute = variants('Orb of Transmutation', 'UpgradeToMagic', true)
 
 export const spawnWeight = (tier: Tier) => (tier.weight > 1 ? tier.weight : 1000)
 
-function weightedPool(pool: Tier[], hit: (tier: Tier) => number) {
+function weightedPool(pool: Tier[], hit: (tier: Tier) => 0 | 1): Roll[] {
   const total = pool.reduce((sum, tier) => sum + spawnWeight(tier), 0)
   return pool.map((tier) => ({ tier, chance: spawnWeight(tier) / total, hit: hit(tier) }))
 }
@@ -155,7 +152,7 @@ export function resistanceFinish(item: Item, approximate: boolean) {
     tier: alternatives[0],
     min: Math.min(...ranges.map((r) => r.low)),
     max: Math.max(...ranges.map((r) => r.high)),
-    step: 1,
+    tiers: [],
   }
   const success = rolls.reduce((sum, r) => sum + r.chance * r.hit, 0)
   return { target, min: target.min, method: { ...method, rolls, placeholder, success, second: 0 } }
@@ -180,13 +177,14 @@ export function strategies(item: Item, family: string, min: number, retry = fals
   let missing = false
   if (!family || item.blocked) return { plans, missing }
   const current = existing(item)
+  const qualifies = (t: Tier) => t.family === family && (bounds(t.text)?.high ?? -Infinity) >= min
   for (const method of possible(item, family)) {
     let placeholder = false
     const roll = (m: Method, prior: Tier[]): Roll[] => {
       const pool = m.fixed ? [m.fixed] : eligible(item.pool, prior, item.level, m.result === 'Magic', m.floor)
-      if (!pool.some((t) => t.family === family && rollFraction(t, min) > 0)) return []
+      if (!pool.some(qualifies)) return []
       if (!m.fixed && pool.some((t) => t.weight <= 1)) placeholder = true
-      return weightedPool(pool, (t) => (t.family === family ? rollFraction(t, min) : 0))
+      return weightedPool(pool, (t) => (qualifies(t) ? 1 : 0))
     }
     const rolls = roll(method, current)
     if (!rolls.length) continue
@@ -197,7 +195,7 @@ export function strategies(item: Item, family: string, min: number, retry = fals
     for (const r of rolls) {
       success += r.chance * r.hit
       if (!retry || r.tier.family === family) continue
-      // Only a new family or slot changes eligibility. A low target roll blocks another try.
+      // Landing a weaker tier of the same family blocks another try.
       const k = r.tier.family
       if (!memo.has(k)) memo.set(k, roll(follow, [...current, r.tier]))
       r.next = memo.get(k)
@@ -226,9 +224,13 @@ export function quote(s: string | undefined) {
   return s?.trim() && Number.isFinite(+s) && +s >= 0 ? +s : null
 }
 export function value(p: number, base: number, cost: number, win: number, miss: number) {
-  const revenue = p * win + (1 - p) * miss
-  const profit = revenue - base - cost
-  return { revenue, profit, roi: base + cost > 0 ? profit / (base + cost) : null, bid: revenue - cost }
+  // Repeat with fresh bases until one sale. Material cost already accounts
+  // for how often each stage is reached on a single base.
+  const attempts = 1 / p
+  const revenue = win + (attempts - 1) * miss
+  const spent = (base + cost) * attempts
+  const profit = revenue - spent
+  return { revenue, profit, roi: spent > 0 ? profit / spent : null, bid: revenue * p - cost }
 }
 export function price(plan: Strategy, amounts: PriceMap) {
   const { success, second, code, follow } = plan
@@ -237,7 +239,7 @@ export function price(plan: Strategy, amounts: PriceMap) {
   const cost = first === null || extra === null ? null : first + second * extra
   const base = quote(amounts.base),
     win = quote(amounts.win),
-    miss = success === 1 ? 0 : quote(amounts.miss)
+    miss = success === 1 || amounts.recover !== 'yes' ? 0 : quote(amounts.miss)
   if (base === null || cost === null || win === null || miss === null) return { cost, ev: null }
   const firstHits = plan.rolls.reduce((sum, r) => sum + r.chance * r.hit, 0)
   const secondHits = success - firstHits
@@ -258,10 +260,10 @@ export function simulate(plan: Strategy, attempts = 100000, random = Math.random
     followups = 0
   for (let i = 0; i < attempts; i++) {
     const r = pick(plan.rolls)
-    if (random() < r.hit) hits++
+    if (r.hit) hits++
     else if (r.next?.length) {
       followups++
-      if (random() < pick(r.next).hit) hits++
+      if (pick(r.next).hit) hits++
     }
   }
   return { hits, followups, attempts }

@@ -5,6 +5,7 @@ import {
   quote,
   resistanceFinish,
   strategies,
+  targetTier,
   targets,
   value,
   type Method,
@@ -12,7 +13,7 @@ import {
   type Strategy,
   type Target,
 } from './engine'
-import { bounds, parseItem, type Item } from './item'
+import { bounds, parseItem, type Item, type Tier } from './item'
 import { CHAOS, DIV, EX, inEx, type Goal, type Snapshot } from './market'
 
 export type Plan = {
@@ -40,6 +41,32 @@ export type Route = {
   missKey: string
 }
 
+// Old plans saved raw roll thresholds. Reopen them on the corresponding
+// whole tier without transferring a stricter sale quote to a broader search.
+export function tierPlan(plan: Plan): Plan {
+  const item = parseItem(plan.raw)
+  const target = targets(item).find((t) => t.family === plan.family)
+  if (!target) return plan
+  const min = (plan.min !== '' ? targetTier(target, +plan.min)?.low : undefined) ?? cutoff(target)
+  const amounts = { ...plan.amounts }
+  if (!plan.sample && min < +plan.min) {
+    for (const key of ['win', 'winMagic']) {
+      if (amounts[key]) {
+        amounts[key + 'BeforeTier'] = amounts[key] + ' ' + (amounts[key + 'Unit'] || 'ex') + ' at ' + plan.min
+        amounts[key] = ''
+      }
+    }
+  }
+  let selected = plan.selected
+  if (selected) {
+    const signature = (id: string) => id.replace(/-[\d.]+(?=_|$)/g, '')
+    const { rows } = routes(item, target, min, plan.retry, plan.approx, amounts.separate === 'yes')
+    if (!rows.some((r) => r.id === selected))
+      selected = rows.find((r) => signature(r.id) === signature(selected))?.id ?? selected
+  }
+  return { ...plan, selected, amounts, min: String(min) }
+}
+
 export function fresh(raw: string, sample: boolean, league: string, snapshot?: Snapshot): Plan {
   const item = parseItem(raw)
   const target = targets(item)[0]
@@ -62,12 +89,34 @@ export function fresh(raw: string, sample: boolean, league: string, snapshot?: S
   }
 }
 
-function route(steps: Step[], separate: boolean): Route {
+function winningTiers(method: Strategy, stage: 'first' | 'retry' | 'all') {
+  const pools = new Set<typeof method.rolls>()
+  if (stage !== 'retry') pools.add(method.rolls)
+  if (method.follow && stage !== 'first') {
+    for (const roll of method.rolls) if (roll.next) pools.add(roll.next)
+  }
+  const tiers = new Set<Tier>()
+  for (const pool of pools) {
+    for (const roll of pool) if (roll.hit) tiers.add(roll.tier)
+  }
+  return [...tiers]
+}
+
+// A currency floor or a fixed essence can guarantee a better tier than
+// requested. Price the weakest possible success, including any retry path.
+function pricedStep(step: Step): Step {
+  if (step.target.alternatives) return step
+  const low = Math.min(...winningTiers(step.method, 'all').map((t) => bounds(t.text)!.low))
+  return low === step.min ? step : { ...step, min: low }
+}
+
+function route(goals: Step[], separate: boolean): Route {
+  const steps = goals.map(pricedStep)
   const rarity = steps[steps.length - 1].method.result
   const materials = steps.flatMap(({ method: m }) => (m.follow ? [m, m.follow] : [m]))
   const outcome = steps.map((s) => s.target.family + '-' + s.min).join('_')
   const saleKey =
-    steps.length === 1
+    steps.length === 1 && steps[0].min === goals[0].min
       ? separate && rarity === 'Magic'
         ? 'winMagic'
         : 'win'
@@ -111,7 +160,7 @@ function nextStep(item: Item, variant: number, approx: boolean) {
     (t): t is Target => !!t,
   )
   for (const target of new Set(choices)) {
-    const min = target.family.endsWith('Resistance') ? Math.min(30, cutoff(target)) : cutoff(target)
+    const min = cutoff(target)
     const { plans } = strategies(item, target.family, min, false, approx)
     const matches = plans.filter((p) => !p.fixed)
     const method = matches[variant] || matches[0] || plans[0]
@@ -128,6 +177,7 @@ export function routes(
   separate: boolean,
 ) {
   if (!target || !Number.isFinite(min) || min < 0 || min > target.max) return { rows: [], missing: false }
+  min = targetTier(target, min)!.low
   const { plans, missing } = strategies(item, target.family, min, retry, approx)
   const singles = plans.map((method) => route([{ method, target, min }], separate))
   if (retry || !plans.length) return { rows: singles, missing }
@@ -148,8 +198,7 @@ export function routes(
     }
     rows.push(single)
   }
-  // Keep the selected minimum on the essence. Only spend the Greater
-  // Exalted Orb on a qualifying result with at least one available T1.
+  // An eligible essence guarantees the entire tier on the first step.
   for (const single of ordered) {
     const first = single.steps[0]
     if (!first.method.fixed || !first.method.code.startsWith('CurrencyGreaterEssence')) continue
@@ -180,7 +229,7 @@ export function economics(r: Route, amounts: PriceMap) {
   if (r.steps.length === 1) return price(r.steps[0].method, { ...amounts, base, win, miss })
   const b = quote(base),
     w = quote(win),
-    m = r.success === 1 ? 0 : quote(miss)
+    m = r.success === 1 || amounts.recover !== 'yes' ? 0 : quote(miss)
   let reach = 1,
     cost = 0,
     spent = 0,
@@ -198,22 +247,22 @@ export function economics(r: Route, amounts: PriceMap) {
   return { cost, ev: { ...value(reach, b, cost, w, m), loss: Math.min(loss, 1) } }
 }
 
-export function resultLine(step: Step) {
+export function resultLine(step: Step, stage: 'first' | 'retry' | 'all' = 'all') {
   if (step.target.alternatives)
     return (
       step.target.label +
       ' · ' +
       step.target.alternatives.map((t) => t.family.replace('Resistance', '')).join(' / ')
     )
-  const tiers = step.method.rolls.filter((r) => r.hit > 0).map((r) => r.tier)
+  const tiers = winningTiers(step.method, stage)
   const ranges = tiers.map((t) => bounds(t.text)!)
-  const low = +Math.max(
-    Math.min(...ranges.map((r) => r.low)),
-    Math.ceil(step.min / step.target.step - 1e-8) * step.target.step,
-  ).toFixed(2)
+  const low = Math.min(...ranges.map((r) => r.low))
   const high = Math.max(...ranges.map((r) => r.high))
-  return tiers[0].text.replace(
-    /\([\d.]+-[\d.]+\)|\d+(?:\.\d+)?/,
-    low === high ? String(low) : low + '–' + high,
+  const rank = targetTier(step.target, low)!.rank
+  const label = 'T' + rank + (tiers.length > 1 ? ' or better' : '')
+  return (
+    label +
+    ' · ' +
+    tiers[0].text.replace(/\([\d.]+-[\d.]+\)|\d+(?:\.\d+)?/, low === high ? String(low) : low + '–' + high)
   )
 }

@@ -3,10 +3,10 @@ import { annotate, bounds, rankOf, type Item, type Mod, type Tier } from './item
 import type { Route, Step } from './routes'
 import { finalProperties } from './properties'
 
-// Use a stable middle example until the user asks for another. Saving the
+// Start at the low end of the tier until the user asks for another. Saving the
 // seed keeps that example identical across dialogs, price changes and reloads.
 function sampler(seed: number) {
-  if (!seed) return () => 0.5
+  if (!seed) return () => 0
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 2 ** 32
@@ -24,14 +24,11 @@ function pick(rolls: Roll[], weight: (r: Roll) => number, fraction: number) {
   throw Error('A craft preview needs at least one qualifying roll.')
 }
 
-function rolledMod(item: Item, tier: Tier, random: () => number, hit = 1): Mod {
-  // A goal has one numeric slot. Only the successful part of that tier
-  // qualifies. An earlier miss may have several independent numeric slots.
+function rolledMod(item: Item, tier: Tier, random: () => number): Mod {
   const text = tier.text.replace(/\([\d.]+-[\d.]+\)/g, (slot) => {
     const { low, high, step } = bounds(slot)!
-    const count = Math.round(((high - low) / step + 1) * hit)
-    const offset = count - 1 - Math.floor(random() * count)
-    return String(+(high - offset * step).toFixed(2))
+    const count = Math.round((high - low) / step) + 1
+    return String(+(low + Math.floor(random() * count) * step).toFixed(2))
   })
   const rank = rankOf(tier, item.pool)
   return {
@@ -50,6 +47,13 @@ function rolledMod(item: Item, tier: Tier, random: () => number, hit = 1): Mod {
 function rollStep(item: Item, { method }: Step, random: () => number, initial: boolean) {
   const { rolls, follow, success } = method
   const direct = rolls.reduce((sum, r) => sum + hitWeight(r), 0)
+  function successMod(pool: Roll[]) {
+    const hits = pool.filter((r) => r.hit)
+    const roll = initial
+      ? hits.reduce((a, b) => (bounds(a.tier.text)!.low <= bounds(b.tier.text)!.low ? a : b))
+      : pick(hits, hitWeight, random())
+    return rolledMod(item, roll.tier, random)
+  }
   // Show the optional step on the initial preview. Subsequent examples
   // include first-roll successes in proportion to their share of all hits.
   if (follow && (initial || random() * success >= direct)) {
@@ -58,11 +62,9 @@ function rollStep(item: Item, { method }: Step, random: () => number, initial: b
       (r) => r.chance * (r.next?.reduce((sum, x) => sum + hitWeight(x), 0) || 0),
       random(),
     )
-    const retry = pick(miss.next!, hitWeight, random())
-    return [rolledMod(item, miss.tier, random), rolledMod(item, retry.tier, random, retry.hit)]
+    return [rolledMod(item, miss.tier, random), successMod(miss.next!)]
   }
-  const roll = pick(rolls, hitWeight, random())
-  return [rolledMod(item, roll.tier, random, roll.hit)]
+  return [successMod(rolls)]
 }
 
 export function canReroll(row: Route) {
@@ -70,8 +72,8 @@ export function canReroll(row: Route) {
     if (method.follow) return true
     const hits = method.rolls.filter((r) => r.hit > 0)
     if (hits.length > 1) return true
-    const { low, high, step } = bounds(hits[0].tier.text)!
-    return Math.round(((high - low) / step + 1) * hits[0].hit) > 1
+    const { low, high } = bounds(hits[0].tier.text)!
+    return high > low
   })
 }
 

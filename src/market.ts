@@ -1,5 +1,5 @@
-import { bounds, type Item } from './item'
-import type { PriceMap, Target } from './engine'
+import { bounds, type Item, type Mod } from './item'
+import { targetTier, type PriceMap, type Target } from './engine'
 
 export const EX = 'CurrencyAddModToRare'
 export const DIV = 'CurrencyModValues'
@@ -69,6 +69,29 @@ export function exchange(data: { markets: Market[]; next_change_id: number }, le
 
 // Construct a user-opened link. No requests to the game's internal trade API.
 export type Goal = { target: Target; min: number }
+// Use the verified first stat range on a retained modifier. Unknown tiers
+// and fixed stats keep the original value. Starting item searches stay exact.
+export function retainedMinimum(mod: Mod) {
+  const range = mod.display?.match(/\d+(?:\.\d+)?(\([\d.]+-[\d.]+\))?/)?.[1]
+  return range ? bounds(range)?.low : mod.number
+}
+
+export function goalMinimum(target: Target, min: number) {
+  return targetTier(target, min)?.low ?? min
+}
+
+export function searchGoal({ target, min }: Goal) {
+  if (target.alternatives)
+    return (
+      'Any T1 · ' +
+      target.alternatives
+        .map((t) => t.family.replace('Resistance', '') + ' ≥ ' + bounds(t.text)!.low + '%')
+        .join(' / ')
+    )
+  const tier = targetTier(target, min)
+  return target.label + (tier ? ' · T' + tier.rank : '') + ' ≥ ' + goalMinimum(target, min)
+}
+
 export function tradeLink(
   item: Item,
   league: string,
@@ -79,11 +102,21 @@ export function tradeLink(
 ) {
   const stats = item.mods.flatMap((m) =>
     m.tier?.stat && m.number !== undefined
-      ? [{ id: 'explicit.stat_' + m.tier.stat, value: { min: m.number }, disabled: false }]
+      ? [
+          {
+            id: 'explicit.stat_' + m.tier.stat,
+            value: { min: target ? retainedMinimum(m) : m.number },
+            disabled: false,
+          },
+        ]
       : [],
   )
   if (target?.tier.stat && min !== undefined)
-    stats.push({ id: 'explicit.stat_' + target.tier.stat, value: { min }, disabled: false })
+    stats.push({
+      id: 'explicit.stat_' + target.tier.stat,
+      value: { min: goalMinimum(target, min) },
+      disabled: false,
+    })
   const groups = []
   for (const g of extra) {
     if (g.target.alternatives) {
@@ -94,7 +127,11 @@ export function tradeLink(
       )
       if (filters.length) groups.push({ type: 'count', value: { min: 1 }, filters })
     } else if (g.target.tier.stat)
-      stats.push({ id: 'explicit.stat_' + g.target.tier.stat, value: { min: g.min }, disabled: false })
+      stats.push({
+        id: 'explicit.stat_' + g.target.tier.stat,
+        value: { min: goalMinimum(g.target, g.min) },
+        disabled: false,
+      })
   }
   const request = {
     query: {

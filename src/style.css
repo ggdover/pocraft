@@ -899,9 +899,11 @@ main {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 9px;
+  flex-wrap: wrap;
   min-height: 38px;
   margin: auto 11px 0;
-  padding: 6px 0 3px;
+  padding: 6px 0 3px 118px;
   border-top: 1px solid #332a1f;
   color: #b7aa92;
   font: 14px/1.2 var(--serif);
@@ -1009,7 +1011,7 @@ main {
 }
 .selectTarget {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 116px;
+  grid-template-columns: minmax(0, 1fr) 158px;
   gap: 16px;
 }
 .field select {
@@ -1632,6 +1634,9 @@ nav button,
   font-size: 13px;
 }
 @media (max-width: 1150px) {
+  .totalLabel {
+    display: none;
+  }
   .costPanel {
     --inset: 11px;
   }

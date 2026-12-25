@@ -3,7 +3,7 @@ import { ArrowUpRight, Check, ChevronRight, ClipboardPaste, Copy, Search, X } fr
 import { desktop } from './bridge'
 import { parseItem, type Item } from './item'
 import { samples } from './samples'
-import { tradeLink, type Settings, type Goal } from './market'
+import { retainedMinimum, searchGoal, tradeLink, type Settings, type Goal } from './market'
 import type { Target } from './engine'
 import { Art, ItemTitle } from './inventory'
 
@@ -243,22 +243,25 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
         {item.mods
           .filter((m) => m.tier)
           .map((m, i) => (
-            <div key={i}>{m.text}</div>
+            <div key={i}>
+              {target && m.number !== undefined
+                ? m.text.replace(/\d+(?:\.\d+)?/, String(retainedMinimum(m)))
+                : m.text}
+            </div>
           ))}
-        {target && (
-          <div className="positive">
-            {target.label} ≥ {min}
-          </div>
-        )}
+        {target && min !== undefined && <div className="positive">{searchGoal({ target, min })}</div>}
         {data.extra?.map((g) => (
           <div key={g.target.family} className="positive">
-            {g.target.label}
-            {g.target.alternatives
-              ? ' · ' + g.target.alternatives.map((t) => t.family.replace('Resistance', '')).join(' / ')
-              : ' ≥ ' + g.min}
+            {searchGoal(g)}
           </div>
         ))}
       </section>
+      {target && (
+        <p className="note">
+          Finished item searches use the lowest known roll of each target tier and retained modifier. Higher
+          rolls and stronger tiers qualify.
+        </p>
+      )}
       {miss && (
         <p>
           This broad search retains the original modifiers. Exclude successful rolls by eye when estimating

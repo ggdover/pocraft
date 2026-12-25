@@ -3,8 +3,8 @@ import { Dices, FileUp, RefreshCw } from 'lucide-react'
 import { Dialog, pct } from './controls'
 import { Material } from './inventory'
 import { simulate, type Strategy, type Target } from './engine'
-import { bounds, type Item } from './item'
-import { exchange, type Settings, type Snapshot } from './market'
+import { bounds, rankOf, type Item } from './item'
+import { exchange, searchGoal, type Settings, type Snapshot } from './market'
 import { desktop } from './bridge'
 import { weightTotals } from './breakdown'
 
@@ -34,16 +34,15 @@ export function Odds({
         <div>
           <b>{plan.label}</b>
           <small>
-            {target.label}
-            {!target.alternatives && ' ≥ ' + min} · Item level {item.level}
+            {searchGoal({ target, min })} · Item level {item.level}
           </small>
         </div>
         <b className="push goldText">{pct(plan.success)}</b>
       </div>
       <p>
         {plan.fixed
-          ? 'The essence guarantees a modifier. Each value inside its range is modeled as equally likely.'
-          : 'Each eligible tier gets a share of the total spawn weight. This model combines available prefixes and suffixes in one pool and assumes uniform rolls within each tier.'}
+          ? 'This essence guarantees a qualifying tier. Every roll in its range succeeds.'
+          : 'Each qualifying tier contributes its entire weight. The pool includes all eligible prefixes and suffixes.'}
       </p>
       {!plan.fixed && (
         <p>
@@ -68,7 +67,7 @@ export function Odds({
               <th>Range</th>
               <th>Weight</th>
               <th>Tier chance</th>
-              <th>Value hits</th>
+              <th>Counts</th>
             </tr>
           </thead>
           <tbody>
@@ -77,41 +76,37 @@ export function Odds({
               return (
                 <tr key={i}>
                   <td>
-                    {target.alternatives ? r.tier.family.replace('Resistance', '') + ' T1' : r.tier.name}
+                    {target.alternatives
+                      ? r.tier.family.replace('Resistance', '') + ' T1'
+                      : 'T' + rankOf(r.tier, item.pool) + ' · ' + r.tier.name}
                   </td>
-                  <td>
-                    {range.low}–{range.high}
-                  </td>
+                  <td>{range.low === range.high ? range.low : range.low + '–' + range.high}</td>
                   <td>{plan.fixed ? 'Fixed' : r.tier.weight === 1 ? '1,000*' : r.tier.weight}</td>
                   <td>{pct(r.chance)}</td>
-                  <td className={r.hit ? 'positive' : ''}>{pct(r.hit)}</td>
+                  <td className={r.hit ? 'positive' : ''}>{r.hit ? 'Yes' : 'No'}</td>
                 </tr>
               )
             })}
           </tbody>
         </table>
       </div>
-      <p>
-        {plan.fixed ? 'Qualifying rolls' : 'Qualifying weight'}{' '}
-        <b>
-          {weights.qualifying.toLocaleString('en-US')} / {weights.total.toLocaleString('en-US')} = {pct(base)}
-        </b>
-        .
-        {!plan.fixed && !target.alternatives && (
-          <>
-            {' '}
-            The first roll has a {pct(relevant.reduce((s, r) => s + r.chance, 0))} chance to hit the family
-            before applying your minimum.
-          </>
-        )}
-        {target.alternatives &&
-          ' Only unblocked T1 resistances at this item level count. The resale price applies to any one of them.'}
-      </p>
+      {!plan.fixed && (
+        <p>
+          Qualifying weight{' '}
+          <b>
+            {weights.qualifying.toLocaleString('en-US')} / {weights.total.toLocaleString('en-US')} ={' '}
+            {pct(base)}
+          </b>{' '}
+          on the first roll.
+          {target.alternatives &&
+            ' Only unblocked T1 resistances at this item level count. The resale price applies to any one of them.'}
+        </p>
+      )}
       {plan.follow && (
         <p>
           Spend one {plan.follow.label} after {pct(plan.second)} of attempts. Its average hit chance is{' '}
           {pct((plan.success - base) / plan.second)} across the remaining pools. This adds{' '}
-          {pct(plan.success - base)} to the overall chance. A low roll of the same family blocks a retry.
+          {pct(plan.success - base)} to the overall chance. A weaker tier of the same family blocks a retry.
         </p>
       )}
       <div className="row actions">
@@ -285,13 +280,13 @@ export function Help({ close }: { close: () => void }) {
         step. These averages assume independent attempts. A run can take more or fewer bases.
       </p>
       <p>
-        An essence guarantees a modifier. Your minimum still decides which rolls qualify. In Craft options,
-        choose <b>Accept all rolls</b> to use the lowest Greater Essence roll as your minimum.
-        <b> Any T1 resistance</b> counts each eligible fire, cold, lightning or chaos suffix once.
+        Choose a minimum tier in Craft options. Every roll in that tier or better counts. Finished item
+        searches start at each tier’s lowest roll. Roll another success changes the preview only.
       </p>
       <p>
-        Green is an expected gain per attempt. Red is a loss. The estimate includes the value recovered on
-        misses and subtracts the starting item and average material cost. Sample prices are illustrative.
+        Total profit is one finished sale minus the average cost of all bases and materials used to get it.
+        Failed items contribute nothing unless you enable their resale in Prices. Sample prices are
+        illustrative. A positive estimate can still lose currency.
       </p>
       <p>
         Set prices and exchange rates in Prices. Use the orb menu to switch currencies and Craft options to
@@ -304,7 +299,7 @@ export function Help({ close }: { close: () => void }) {
         different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.6.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.7.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

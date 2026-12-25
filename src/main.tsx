@@ -20,7 +20,7 @@ import { Dialog, Import, SearchDialog, type SearchProps } from './controls'
 import { Art, ItemDetails, Orb } from './inventory'
 import { Help, Market, Odds } from './details'
 import { Choice, Configure, Info, PriceDialog } from './options'
-import { economics, fresh, routes, withExamples, type Plan, type Saved, type Step } from './routes'
+import { economics, fresh, routes, tierPlan, withExamples, type Plan, type Saved, type Step } from './routes'
 import { successfulItem } from './outcome'
 import { samples } from './samples'
 import { desktop } from './bridge'
@@ -97,7 +97,8 @@ function Planner() {
           if (sort === 'Hit chance') return b.success - a.success
           const l = economics(a, amounts),
             r = economics(b, amounts)
-          if (sort === 'Material cost') return (l.cost ?? Infinity) - (r.cost ?? Infinity)
+          if (sort === 'Total material cost')
+            return (l.cost ?? Infinity) / a.success - (r.cost ?? Infinity) / b.success
           return (r.ev?.profit ?? -Infinity) - (l.ev?.profit ?? -Infinity)
         })
   const chosen = rows.find(
@@ -161,9 +162,9 @@ function Planner() {
   useEffect(() => {
     Promise.all([desktop('loadBases'), desktop('load')])
       .then(([raw, saved]) => {
-        const state = JSON.parse(raw) ?? initial
+        const state: Board = JSON.parse(raw) ?? initial
         setLibrary(JSON.parse(saved))
-        setBoard(state)
+        setBoard({ ...state, bases: state.bases.map(tierPlan) })
       })
       .catch(() => setFailure(true))
   }, [initial])
@@ -314,7 +315,7 @@ function Planner() {
                 <img alt="" width="22" height="22" src="./headers/gold.webp" />
                 {plan.sample ? 'Sample prices' : 'Prices'}
               </button>
-              <label className="unit" title="Show expected profit in">
+              <label className="unit" title="Show total profit in">
                 <Orb unit={unit} size={22} />
                 <select
                   aria-label="Profit currency"
@@ -373,7 +374,7 @@ function Planner() {
                     {item.blocked ||
                       (missing
                         ? 'This pool has missing weights. Enable estimates in Craft options to explore it.'
-                        : 'Choose another target or a lower minimum roll.')}
+                        : 'Choose another modifier or a more common tier.')}
                   </p>
                   <button onClick={() => dialog(item.blocked ? 'edit' : 'configure')}>
                     {item.blocked ? 'Review item text' : 'Craft options'}
@@ -493,9 +494,10 @@ function Planner() {
                 <button
                   className="push"
                   onClick={() => {
-                    add(p)
+                    const copy = tierPlan(p)
+                    add(copy)
                     setStartAtPrices(false)
-                    inspect(p.selected)
+                    inspect(copy.selected)
                   }}
                 >
                   Open

@@ -20,9 +20,9 @@ function oddsLine(row: Route) {
 }
 
 function oddsNote(step: Step) {
+  if (step.method.fixed) return 'Guaranteed'
   const { qualifying, total } = weightTotals(step.method)
-  if (step.method.fixed && qualifying === total) return 'Guaranteed'
-  return amount(qualifying) + ' / ' + amount(total) + (step.method.fixed ? ' rolls' : ' weight')
+  return amount(qualifying) + ' / ' + amount(total) + ' weight'
 }
 
 export function CostPanel({
@@ -110,11 +110,19 @@ export function CostPanel({
                     <div>
                       {method?.label || item.base}
                       <small>
-                        {step
-                          ? retry
-                            ? 'Retry after ' + pct(reach) + ' of attempts'
-                            : resultLine(step)
-                          : item.rarity + ' base · iLvl ' + item.level}
+                        {step ? (
+                          retry ? (
+                            <>
+                              Retry after {pct(reach)} of attempts
+                              <br />
+                              {resultLine(step, 'retry')}
+                            </>
+                          ) : (
+                            resultLine(step, 'first')
+                          )
+                        ) : (
+                          item.rarity + ' base · iLvl ' + item.level
+                        )}
                       </small>
                     </div>
                   </div>
@@ -156,34 +164,36 @@ export function CostPanel({
       <div className="costSummary">
         <div>
           <div>
+            <span>All bases</span>
+            <b>{money(data.inputs[0].total)}</b>
+          </div>
+          <div>
+            <span>All materials</span>
+            <b>{money(data.materials)}</b>
+          </div>
+          <div>
             <span>Total spent</span>
             <b>{money(data.spent)}</b>
-          </div>
-          <div>
-            <span>
-              {data.misses === 0
-                ? 'No misses'
-                : 'Miss sales · ' + amount(data.misses) + ' × ' + money(data.recovery)}
-            </span>
-            <b>{money(data.recovered === null ? null : -data.recovered)}</b>
-          </div>
-          <div>
-            <span>Net cost per success</span>
-            <b>{money(data.netCost)}</b>
           </div>
         </div>
         <div>
           <div>
-            <span>Finished item sale</span>
+            <span>
+              {data.misses === 0
+                ? 'No failed items'
+                : amounts.recover !== 'yes'
+                  ? 'No resale on misses'
+                  : 'Miss sales · ' + amount(data.misses) + ' × ' + money(data.recovery)}
+            </span>
+            <b>{money(data.recovered === null ? null : -data.recovered)}</b>
+          </div>
+          <div>
+            <span>Net cost for one success</span>
+            <b>{money(data.netCost)}</b>
+          </div>
+          <div>
+            <span>One finished item</span>
             <b>{money(data.sale)}</b>
-          </div>
-          <div>
-            <span>Less net cost</span>
-            <b>{money(data.netCost === null ? null : -data.netCost, true)}</b>
-          </div>
-          <div>
-            <span>Profit per success</span>
-            <b className={tone}>{money(data.profit, true)}</b>
           </div>
         </div>
       </div>
@@ -192,13 +202,14 @@ export function CostPanel({
           <Pencil />
           Edit prices
         </button>
-        <span>Profit per attempt</span>
-        {exchange && data.profit !== null && (
+        <span>Total profit</span>
+        {exchange && data.sale !== null && data.netCost !== null && (
           <span className="math">
-            {money(data.profit)} ÷ {amount(data.attempts)} <span className="approx">≈</span>
+            {money(data.sale)} {data.netCost < 0 ? '+' : '−'} {money(Math.abs(data.netCost))}{' '}
+            <span className="approx">≈</span>
           </span>
         )}
-        <strong className={tone}>{money(data.perAttempt, true)}</strong>
+        <strong className={tone}>{money(data.profit, true)}</strong>
       </div>
       <small className="costSource">
         {sample && 'Sample prices · '}

@@ -24,7 +24,7 @@ export function Profit({ net, unit, amounts }: { net?: number; unit: Unit; amoun
   return (
     <strong
       className={'profit ' + (n > 0 ? 'positive' : n < 0 ? 'negative' : '')}
-      title={'Expected profit in ' + units[unit].name + 's'}
+      title={'Expected total profit for one finished item in ' + units[unit].name + 's'}
     >
       {currencyAmount(n, unit, true)}
       <Orb unit={unit} size={24} />
@@ -97,6 +97,7 @@ export function Choice({
           <span className="result">
             <ItemDetails item={result} card />
             <span className="resultFooter">
+              <span className="totalLabel">Total profit</span>
               <Profit net={ev?.profit} amounts={amounts} unit={unit} />
             </span>
           </span>
@@ -150,7 +151,8 @@ export function Configure({
   const range = essence?.fixed && bounds(essence.fixed.text)
   const setGoal = (family: string, min: string) => {
     const amounts = { ...plan.amounts }
-    if (!plan.sample) for (const key of ['win', 'winMagic', 'miss', 'missMagic']) amounts[key] = ''
+    if (!plan.sample)
+      for (const key of ['win', 'winMagic', 'winBeforeTier', 'winMagicBeforeTier']) amounts[key] = ''
     update({ family, min, amounts })
   }
   return (
@@ -174,20 +176,24 @@ export function Configure({
           </select>
         </label>
         <label className="field">
-          Minimum roll
-          <input
-            type="number"
-            disabled={!target}
-            min={0}
-            step={target?.step || 1}
-            max={target?.max}
-            value={plan.min}
-            onChange={(e) => setGoal(plan.family, e.target.value)}
-          />
+          Minimum tier
+          <select disabled={!target} value={plan.min} onChange={(e) => setGoal(plan.family, e.target.value)}>
+            {target?.tiers
+              .slice()
+              .reverse()
+              .map(({ rank, low, high }) => (
+                <option key={rank} value={low}>
+                  T{rank} · {low === high ? low : low + '–' + high}
+                </option>
+              ))}
+          </select>
         </label>
       </div>
       {target && (
-        <p className="note">Maximum roll {target.max}. Changing the goal clears manual resale quotes.</p>
+        <p className="note">
+          Every roll in this tier or better counts. Searches use the lowest possible qualifying roll. Changing
+          the target clears the single-modifier quote.
+        </p>
       )}
       {essence && range && (
         <div className="row quote">
@@ -198,19 +204,13 @@ export function Configure({
               Guaranteed modifier · {range.low}–{range.high}
             </small>
           </div>
-          {+plan.min > range.low ? (
-            <button className="text push" onClick={() => setGoal(plan.family, String(range.low))}>
-              Accept all rolls
-            </button>
-          ) : (
-            <small className="positive push">All rolls qualify</small>
-          )}
+          <small className="positive push">All rolls qualify</small>
         </div>
       )}
       <label className="field">
         Sort by
         <select value={sort} onChange={(e) => changeSort(e.target.value)}>
-          {['Crafting steps', 'Expected profit', 'Hit chance', 'Material cost'].map((s) => (
+          {['Crafting steps', 'Total profit', 'Hit chance', 'Total material cost'].map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>
@@ -261,6 +261,19 @@ function Rates({ amounts, update }: { amounts: PriceMap; update: Update }) {
     </div>
   )
 }
+function Recovery({ amounts, update }: Pick<Prices, 'amounts' | 'update'>) {
+  return (
+    <label className="check">
+      <input
+        type="checkbox"
+        checked={amounts.recover === 'yes'}
+        onChange={(e) => update({ amounts: { ...amounts, recover: e.target.checked ? 'yes' : 'no' } })}
+      />
+      Include failed item sales for this base
+    </label>
+  )
+}
+
 export function PriceDialog({
   plan,
   amounts,
@@ -281,11 +294,17 @@ export function PriceDialog({
         {field('base', 'Starting item price', amounts, update, true)}
       </div>
       <div className="row quote">
-        Single modifier resale{field('win', 'Successful craft price', amounts, update, true)}
+        Target tier resale{field('win', 'Successful craft price', amounts, update, true)}
       </div>
-      <div className="row quote">
-        Miss recovery{field('miss', 'Failed craft price', amounts, update, true)}
-      </div>
+      {!amounts.win && amounts.winBeforeTier && (
+        <small>Recheck the full tier. Previous quote was {amounts.winBeforeTier}.</small>
+      )}
+      <Recovery amounts={amounts} update={update} />
+      {amounts.recover === 'yes' && (
+        <div className="row quote">
+          Miss recovery{field('miss', 'Failed craft price', amounts, update, true)}
+        </div>
+      )}
       {rows.some((r) => r.rarity === 'Magic') && rows.some((r) => r.rarity === 'Rare') && (
         <>
           <label className="check">
@@ -301,14 +320,16 @@ export function PriceDialog({
               <div className="row quote">
                 Magic hit{field('winMagic', 'Magic hit price', amounts, update, true)}
               </div>
-              <div className="row quote">
-                Magic miss{field('missMagic', 'Magic miss price', amounts, update, true)}
-              </div>
+              {amounts.recover === 'yes' && (
+                <div className="row quote">
+                  Magic miss{field('missMagic', 'Magic miss price', amounts, update, true)}
+                </div>
+              )}
             </>
           )}
         </>
       )}
-      <small>Click a result to set its multi-step resale price.</small>
+      <small>Open a result to price a multi-step craft or a stronger guaranteed tier.</small>
       <div className="overline ruled">Exchange rates</div>
       <Rates amounts={amounts} update={update} />
       {materials.length > 0 && <div className="overline ruled">Materials</div>}
@@ -379,7 +400,7 @@ export function Info({
     <Dialog title={startAtPrices ? 'Edit craft prices' : 'Craft details'} close={close} wide>
       {startAtPrices ? (
         <p>
-          {item.base} · {row.steps.map(resultLine).join(' → ')}
+          {item.base} · {row.steps.map((s) => resultLine(s)).join(' → ')}
         </p>
       ) : (
         <>
@@ -415,7 +436,8 @@ export function Info({
               <Material method={s.method} size={36} />
               <div>
                 {s.method.label}
-                <small>{resultLine(s)}</small>
+                <small>{resultLine(s, 'first')}</small>
+                {s.method.follow && <small>Retry · {resultLine(s, 'retry')}</small>}
               </div>
               <button
                 className="text push"
@@ -435,13 +457,21 @@ export function Info({
       )}
       <div className="overline ruled">{plan.sample ? 'Sample prices' : 'Market prices'}</div>
       {fields.map(([key, label, mode]) => (
-        <div className="row quote" key={key}>
-          {label}
-          <button className="icon" aria-label={'Search ' + label} onClick={() => search(mode)}>
-            <ArrowUpRight />
-          </button>
-          {field(key, label + ' price', amounts, update, true)}
-        </div>
+        <Fragment key={key}>
+          {mode === 'miss' && row.success < 1 && <Recovery amounts={amounts} update={update} />}
+          {(mode !== 'miss' || (row.success < 1 && amounts.recover === 'yes')) && (
+            <div className="row quote">
+              {label}
+              <button className="icon" aria-label={'Search ' + label} onClick={() => search(mode)}>
+                <ArrowUpRight />
+              </button>
+              {field(key, label + ' price', amounts, update, true)}
+            </div>
+          )}
+          {mode === 'win' && !amounts[key] && amounts[key + 'BeforeTier'] && (
+            <small>Recheck the full tier. Previous quote was {amounts[key + 'BeforeTier']}.</small>
+          )}
+        </Fragment>
       ))}
       {(unit !== 'ex' || fields.some(([k]) => (amounts[k + 'Unit'] || 'ex') !== 'ex')) && (
         <Rates amounts={amounts} update={update} />
@@ -467,10 +497,10 @@ export function Info({
             Hit chance<b>{pct(row.success)}</b>
           </div>
           <div>
-            Average material cost<b>{cost === null ? '—' : decimal(cost) + ' ex'}</b>
+            Total material cost<b>{cost === null ? '—' : decimal(cost / row.success) + ' ex'}</b>
           </div>
           <div>
-            Chance of loss<b>{ev ? pct(ev.loss) : '—'}</b>
+            Loss chance on one base<b>{ev ? pct(ev.loss) : '—'}</b>
           </div>
           <div>
             Break-even base<b>{ev ? decimal(ev.bid) + ' ex' : '—'}</b>
@@ -491,7 +521,7 @@ export function Info({
             Save plan
           </button>
         )}
-        <span className="push">Expected profit</span>
+        <span className="push">Total profit</span>
         <Profit net={ev?.profit} amounts={amounts} unit={unit} />
       </div>
     </Dialog>

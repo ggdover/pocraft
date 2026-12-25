@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, FileUp, Settings2, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, FileUp, Settings2, RefreshCw, Bookmark, CircleHelp, ChevronRight } from 'lucide-react'
 import { desktop } from './bridge'
 import { Dialog } from './controls'
 import { currencyArt } from './art'
@@ -11,6 +11,7 @@ import {
   compareLinks,
   scoutDigest,
   scoutLeagues,
+  tradeTypes,
   digest,
   latestHour,
   type Digest,
@@ -30,7 +31,7 @@ const stamp = (time: number) =>
 const key = 'exchangeDigest'
 // Scout’s exchange worker starts fetching five minutes after the hour.
 const scoutDelay = 5 * 60 * 1000
-export const native = !!(window.pocraft || window.webkit?.messageHandlers?.pocraft)
+const native = !!(window.pocraft || window.webkit?.messageHandlers?.pocraft)
 export function provider(settings: Settings): Digest['source'] {
   return settings.source ?? (settings.auto ? 'api' : settings.auto === false || !native ? 'file' : 'scout')
 }
@@ -99,7 +100,7 @@ export function useExchange(settings: Settings, ready: boolean) {
       if (!online || !supported || (!scout && !valid(settings)) || (settings.manual && !manual)) return
       const last = attempts.current.get(id)
       if (last?.next === Infinity) {
-        if (manual) setNotice('Updates paused. Check Market settings.')
+        if (manual) setNotice('Updates paused. Check Options.')
         return
       }
       const count = last?.hour === target ? last.count : 0
@@ -236,18 +237,25 @@ export function RefreshPrices({ feed, configure }: { feed: Feed; configure: () =
   )
 }
 
-export function Market({
+export function Options({
   settings,
   feed,
   close,
   apply,
+  saved,
+  help,
+  showExchange,
 }: {
+  saved: () => void
+  help: () => void
+  showExchange: boolean
   settings: Settings
   feed: Feed
   close: () => void
   apply: (s: Settings) => void
 }) {
   const [form, set] = useState(settings)
+  const [expanded, expand] = useState(showExchange)
   const [error, warn] = useState('')
   const [busy, wait] = useState(false)
   const [pending, stage] = useState<Digest>()
@@ -258,9 +266,11 @@ export function Market({
     contact: form.contact.trim(),
   }
   const book = pending ?? feed.book
-  const leagues = Array.from(new Set([...scoutLeagues, ...(book?.snapshots.map((s) => s.league) ?? [])]))
+  const leagues = Array.from(
+    new Set([...scoutLeagues, settings.league, ...(book?.snapshots.map((s) => s.league) ?? [])]),
+  )
   const selected = provider(form)
-  const update = (k: keyof Settings, v: string | boolean) => set({ ...form, [k]: v })
+  const update = (k: keyof Settings, v: string | boolean) => set((previous) => ({ ...previous, [k]: v }))
   async function load(file: File) {
     wait(true)
     warn('')
@@ -278,125 +288,161 @@ export function Market({
     }
   }
   return (
-    <Dialog title="Market settings" close={close}>
-      <label className="field">
-        Trade league
-        <input
-          aria-label="Trade league"
-          maxLength={70}
-          list="leagues"
-          value={form.league}
-          onChange={(e) => update('league', e.target.value)}
-        />
-        <datalist id="leagues">
-          {leagues.map((l) => (
-            <option key={l}>{l}</option>
-          ))}
-        </datalist>
-      </label>
-      {current.league !== settings.league && (
-        <p className="goldText">Each league keeps separate equipment quotes.</p>
-      )}
-      <h3 className="ruled">Currency Exchange</h3>
-      <p>{feed.label}</p>
-      <label className="field">
-        Price source
-        <select
-          value={selected}
-          onChange={(e) => {
-            stage(undefined)
-            update('source', e.target.value)
-          }}
-        >
-          <option value="scout">PoE2 Scout · hourly exchange</option>
-          <option value="api">GGG · registered client</option>
-          <option value="file">GGG JSON · offline</option>
-        </select>
-      </label>
-      {selected !== 'file' && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={!form.manual}
-            onChange={(e) => update('manual', !e.target.checked)}
-          />
-          Refresh on startup and each hour
+    <Dialog title="Options" close={close}>
+      <div className="tradePreferences">
+        <label className="field">
+          Trade league
+          <select
+            aria-label="Trade league"
+            value={form.league}
+            onChange={(e) => update('league', e.target.value)}
+          >
+            {leagues.map((l) => (
+              <option key={l}>{l}</option>
+            ))}
+          </select>
         </label>
-      )}
-      {selected === 'scout' && (
-        <p>
-          Uses hourly GGG trade volumes supplied by PoE2 Scout. The desktop app sends only the selected league
-          and app version. Item and account details stay local.
-        </p>
-      )}
-      {selected === 'scout' && !scoutLeagues.includes(current.league) && (
-        <p className="goldText">Choose one of {scoutLeagues.join(', ')}.</p>
-      )}
-      <p className="note">GGG publishes completed hours only. Importing a file switches to offline prices.</p>
-      <div className="row">
-        <button
-          onClick={() =>
-            desktop(
-              'external',
-              'https://web.poecdn.com/api/currency-exchange/poe2/' + latestHour() / 1000,
-            ).catch((e) => warn(e.message))
-          }
-        >
-          Open GGG JSON <ArrowUpRight />
-        </button>
-        <label className="button">
-          <FileUp /> Import market JSON
-          <input
-            hidden
-            disabled={busy}
-            type="file"
-            accept=".json,application/json"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) void load(f)
-              e.target.value = ''
-            }}
-          />
+        <label className="field">
+          Trade type
+          <select
+            aria-label="Trade type"
+            value={form.tradeStatus}
+            onChange={(e) => update('tradeStatus', e.target.value)}
+          >
+            {Object.entries(tradeTypes).map(([id, label]) => (
+              <option value={id} key={id}>
+                {label}
+              </option>
+            ))}
+          </select>
         </label>
       </div>
-      {pending && (
-        <p className="positive">
-          Ready to import · {stamp(pending.hour)} · {pending.snapshots.length} leagues
-        </p>
-      )}
-      {selected === 'file' && book && !book.snapshots.some((s) => s.league === current.league) && (
-        <p className="goldText">No trades for this league in the file.</p>
-      )}
-      {selected === 'api' && (
-        <>
-          <div className="fields">
+      <small className="tradeHint">
+        {current.league !== settings.league
+          ? 'All items will switch leagues. Switch back to restore your prices.'
+          : 'Applies to all bases and finished items.'}
+      </small>
+      <section className="exchangeOptions">
+        <button className="disclosure" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+          <ChevronRight /> Currency Exchange
+          <span className="push">
+            {selected === 'scout' ? 'PoE2 Scout' : selected === 'api' ? 'GGG' : 'Offline'}
+          </span>
+        </button>
+        {expanded && (
+          <div className="sourceSettings">
             <label className="field">
-              Public client ID
-              <input value={form.client} onChange={(e) => update('client', e.target.value)} />
+              Price source
+              <select
+                value={selected}
+                onChange={(e) => {
+                  warn('')
+                  stage(undefined)
+                  update('source', e.target.value)
+                }}
+              >
+                <option value="scout">PoE2 Scout · hourly exchange</option>
+                <option value="api">GGG · registered client</option>
+                <option value="file">GGG JSON · offline</option>
+              </select>
             </label>
-            <label className="field">
-              Developer contact
-              <input
-                value={form.contact}
-                onChange={(e) => update('contact', e.target.value)}
-                placeholder="Email or handle"
-              />
-            </label>
+            {selected !== 'file' && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!form.manual}
+                  onChange={(e) => update('manual', !e.target.checked)}
+                />
+                Refresh on startup and each hour
+              </label>
+            )}
+            {selected === 'scout' && (
+              <p>
+                Uses hourly GGG trade volumes supplied by PoE2 Scout. The desktop app sends only the selected
+                league and app version. Item and account details stay local.
+              </p>
+            )}
+            {selected === 'scout' && !scoutLeagues.includes(current.league) && (
+              <p className="goldText">Choose one of {scoutLeagues.join(', ')}.</p>
+            )}
+            {selected === 'file' && (
+              <>
+                <p className="note">Use the GGG file for a completed exchange hour.</p>
+                <div className="row">
+                  <button
+                    onClick={() =>
+                      desktop(
+                        'external',
+                        'https://web.poecdn.com/api/currency-exchange/poe2/' + latestHour() / 1000,
+                      ).catch((e) => warn(e.message))
+                    }
+                  >
+                    Open GGG JSON <ArrowUpRight />
+                  </button>
+                  <label className="button">
+                    <FileUp /> Import market JSON
+                    <input
+                      hidden
+                      disabled={busy}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (f) void load(f)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                </div>
+                {pending && (
+                  <p className="positive">
+                    Ready to import · {stamp(pending.hour)} · {pending.snapshots.length} leagues
+                  </p>
+                )}
+                {selected === 'file' && book && !book.snapshots.some((s) => s.league === current.league) && (
+                  <p className="goldText">No trades for this league in the file.</p>
+                )}
+              </>
+            )}
+            {selected === 'api' && (
+              <>
+                <div className="fields">
+                  <label className="field">
+                    Public client ID
+                    <input value={form.client} onChange={(e) => update('client', e.target.value)} />
+                  </label>
+                  <label className="field">
+                    Developer contact
+                    <input
+                      value={form.contact}
+                      onChange={(e) => update('contact', e.target.value)}
+                      placeholder="Email or handle"
+                    />
+                  </label>
+                </div>
+                <p className="note">
+                  Use only a GGG public client registered for PoCraft. The ID and contact go in the request
+                  header. Never enter a secret or session cookie.
+                </p>
+              </>
+            )}
           </div>
-          <p className="note">
-            Use only a GGG public client registered for PoCraft. The ID and contact go in the request header.
-            Never enter a secret or session cookie.
-          </p>
-        </>
-      )}
+        )}
+      </section>
       {error && (
         <p role="alert" className="negative">
           {error}
         </p>
       )}
-      <div className="row actions">
+      <div className="row actions optionActions">
+        <button className="text" onClick={saved}>
+          <Bookmark /> Saved plans
+        </button>
+        <button className="text" onClick={help}>
+          <CircleHelp /> Help
+        </button>
         <button
-          className="gold"
+          className="push gold"
           disabled={
             busy ||
             !current.league ||
@@ -476,7 +522,7 @@ export function Exchange({
         </div>
         <button onClick={configure}>
           <Settings2 />
-          Market settings
+          Exchange settings
         </button>
       </div>
       {feed.notice && <small role="status">{feed.notice}</small>}
@@ -561,7 +607,7 @@ export function Exchange({
           <p>
             {feed.book
               ? 'Choose a league present in the digest.'
-              : 'Open Market settings to import a GGG digest or enable hourly updates.'}
+              : 'Open Options to import a GGG digest or enable hourly updates.'}
           </p>
         </div>
       )}

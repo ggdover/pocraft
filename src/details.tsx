@@ -205,6 +205,12 @@ export function Odds({
 export function Help({ close }: { close: () => void }) {
   return (
     <Dialog title="Using PoCraft" close={close}>
+      <h3>Trade searches</h3>
+      <p>
+        Use <b>Options</b> to set the trade league and trade type for every item. The default is Instant
+        Buyout in Conquerors of Wraeclast. Prices are saved separately for each league. Open{' '}
+        <b>Saved plans</b> from Options to load a copy in the current league.
+      </p>
       <h3>Add a base</h3>
       <p>
         Copy English item text from PoE 2, Path of Building or a trade listing. Press Ctrl+V here to review it
@@ -241,8 +247,8 @@ export function Help({ close }: { close: () => void }) {
       <p>
         Enter <b>0.5d</b> for half a Divine Orb, <b>17e</b> for 17 Exalted Orbs or <b>51.5c</b> for 51.5 Chaos
         Orbs. A plain number uses the selected unit.
-        <b> Sell</b> sets the value of one success for this route. Use <b>Prices</b> for shared defaults. Open
-        the row and choose <b>Use default resale price</b> to restore a shared price.
+        <b> Sell</b> sets the value of one success for this route. Use <b>Craft options → Prices</b> for
+        shared defaults. Open the row and choose <b>Use default resale price</b> to restore a shared price.
       </p>
       <h3>Read the profit</h3>
       <p>
@@ -268,7 +274,8 @@ export function Help({ close }: { close: () => void }) {
       <p>
         <b>Refresh prices</b> checks the latest completed hour for the selected league. The chart opens all
         exchange quotes. To update only when you click, turn off <b>Refresh on startup and each hour</b> in{' '}
-        <b>Market settings</b>. Trade searches open in your browser. PoCraft never reads the listings.
+        <b>Options → Currency Exchange</b>. Trade searches open in your browser. PoCraft never reads the
+        listings.
       </p>
       <h3>Target any T1 suffix in a group</h3>
       <p>
@@ -280,8 +287,8 @@ export function Help({ close }: { close: () => void }) {
       <h3>Special crafts</h3>
       <p>
         Enable Omen comparisons in Craft options to target prefixes or suffixes with Regal and Exalted Orbs.
-        Open Special crafts on a base or a finished item to preview other actions. The preview uses the
-        specific item shown. Choosing an outcome does not guarantee it will roll.
+        Choose Special crafts in Craft options or open it on a finished item to preview other actions. The
+        preview uses the specific item shown. Choosing an outcome does not guarantee it will roll.
       </p>
       <h3>Data and limitations</h3>
       <p>
@@ -290,7 +297,7 @@ export function Help({ close }: { close: () => void }) {
         Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.13.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.14.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

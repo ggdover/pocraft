@@ -55,8 +55,17 @@ export function inEx(values: PriceMap, key: string) {
   const total = Number(raw) * factor
   return Number.isFinite(total) ? String(total) : ''
 }
-export type Settings = {
+export const tradeTypes = {
+  securable: 'Instant Buyout',
+  online: 'In Person Online',
+  available: 'Instant Buyout or Online',
+  any: 'Any',
+} as const
+export type TradePreferences = {
   league: string
+  tradeStatus: keyof typeof tradeTypes
+}
+export type Settings = TradePreferences & {
   client: string
   contact: string
   auto?: boolean
@@ -187,6 +196,20 @@ export function exchange(data: Parameters<typeof digest>[0], league: string) {
 }
 
 export const seasonalLeague = 'Conquerors of Wraeclast'
+// Older builds copied the selected base's league into settings. Migrate
+// their Standard default once. After a selection, the saved league wins.
+export function plannerSettings(saved: Partial<Settings> = {}): Settings {
+  const hasTradeChoice = !!saved.tradeStatus && Object.hasOwn(tradeTypes, saved.tradeStatus)
+  const league = saved.league?.trim()
+  return {
+    client: '',
+    contact: '',
+    ...saved,
+    league: league && (hasTradeChoice || league !== 'Standard') ? league : seasonalLeague,
+    tradeStatus: hasTradeChoice ? saved.tradeStatus! : 'securable',
+  }
+}
+
 export const scoutLeagues = [seasonalLeague, 'Standard', 'HC ' + seasonalLeague, 'Hardcore']
 type ScoutPair = {
   CurrencyExchangeSnapshotId: number
@@ -289,7 +312,7 @@ export function searchGoal({ target, min }: Goal) {
 
 export function tradeLink(
   item: Item,
-  league: string,
+  { league, tradeStatus }: TradePreferences,
   rarity: string,
   target?: Target,
   min?: number,
@@ -326,7 +349,7 @@ export function tradeLink(
   }
   const request = {
     query: {
-      status: { option: 'online' },
+      status: { option: tradeStatus },
       type: item.base,
       ...(rarity === 'Unique' ? { name: item.name } : {}),
       stats: [{ type: 'and', filters: stats }, ...groups],

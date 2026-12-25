@@ -2,13 +2,9 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUpRight,
-  Bookmark,
   ChevronDown,
-  CircleHelp,
   ChartCandlestick,
   Settings2,
-  Hammer,
-  Ellipsis,
   LockKeyhole,
   Pencil,
   Plus,
@@ -20,8 +16,8 @@ import { targets, quote } from './engine'
 import {
   EX,
   compareLinks,
-  seasonalLeague,
-  scoutLeagues,
+  plannerSettings,
+  tradeTypes,
   weightsLink,
   tradeLink,
   inEx,
@@ -54,7 +50,7 @@ import './fontin.css'
 import { SpecialDialog } from './Special'
 import { breakdown } from './breakdown'
 import './style.css'
-import { Market, Exchange, RefreshPrices, useExchange, native } from './Exchange'
+import { Options, Exchange, RefreshPrices, useExchange } from './Exchange'
 
 type Board = { bases: Plan[]; index: number }
 type Panel =
@@ -64,6 +60,7 @@ type Panel =
   | 'edit'
   | 'saved'
   | 'settings'
+  | 'exchangeSettings'
   | 'help'
   | 'prices'
   | 'configure'
@@ -97,7 +94,7 @@ const SidebarItem = memo(function SidebarItem({ raw }: { raw: string }) {
 
 function Planner() {
   const [settings, setSettings] = useState<Settings>(() =>
-    read('settings', { league: native ? seasonalLeague : 'Standard', client: '', contact: '' }),
+    plannerSettings(read<Partial<Settings>>('settings', {})),
   )
   const [unit, setUnit] = useState<Unit>(() => read('displayUnit', 'ex'))
   const [board, setBoard] = useState<Board>()
@@ -176,15 +173,13 @@ function Planner() {
     inspect('')
     show('')
     list.current?.scrollTo(0, 0)
-    setSettings({ ...settings, league: bases[index].league })
   }
   function dialog(name: Panel = '') {
     setPasted('')
     show(name)
   }
   function add(next: Plan) {
-    setBoard({ index: 0, bases: [next, ...bases] })
-    setSettings({ ...settings, league: next.league })
+    setBoard({ index: 0, bases: [changeLeague(next, settings.league), ...bases] })
     list.current?.scrollTo(0, 0)
     dialog()
   }
@@ -202,11 +197,6 @@ function Planner() {
       dialog()
     } else add(next)
   }
-  function setMarket(s: Settings) {
-    if (active && s.league !== settings.league)
-      setBoard({ index, bases: bases.map((b, i) => (i === index ? changeLeague(b, s.league) : b)) })
-    setSettings(s)
-  }
   function launch(url: string, trade = false) {
     desktop(trade ? 'trade' : 'external', url).catch(() =>
       setMessage('Could not open this page in your browser.'),
@@ -219,22 +209,24 @@ function Planner() {
       subject.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
       row?.steps.some(({ target: t }) => (t.alternatives ?? [t.tier]).some((tier) => !tier.stat))
     if (omitted) setMessage('Some modifiers lack trade IDs. Check the filters on the trade site.')
-    launch(
-      tradeLink(subject, base.league, row?.rarity ?? subject.rarity, goal?.target, goal?.min, extra),
-      true,
-    )
+    launch(tradeLink(subject, settings, row?.rarity ?? subject.rarity, goal?.target, goal?.min, extra), true)
   }
-  function applyMarket(s: Settings) {
-    setMarket(s)
-    dialog('exchange')
+  function closeOptions() {
+    dialog(panel === 'exchangeSettings' ? 'exchange' : '')
+  }
+  function applyOptions(s: Settings) {
+    if (s.league !== settings.league) {
+      setBoard({ index, bases: bases.map((b) => changeLeague(b, s.league)) })
+    }
+    setSettings(s)
+    closeOptions()
   }
   useEffect(() => {
     Promise.all([desktop('loadBases'), desktop('load')])
       .then(([raw, saved]) => {
         const state: Board = JSON.parse(raw) ?? initial
-        if (state.bases[state.index]) setSettings((s) => ({ ...s, league: state.bases[state.index].league }))
         setLibrary(JSON.parse(saved))
-        setBoard({ ...state, bases: state.bases.map(tierPlan) })
+        setBoard({ ...state, bases: state.bases.map((b) => changeLeague(tierPlan(b), settings.league)) })
       })
       .catch(() => setFailure(true))
   }, [initial])
@@ -338,37 +330,12 @@ function Planner() {
             PoE2 Scout <ArrowUpRight />
           </button>
         </div>
-        <button className="push" title="Saved plans" onClick={() => dialog('saved')}>
-          <Bookmark />
-          Saved plans
-        </button>
-        <select
-          className="leaguePick"
-          aria-label="League for selected base"
-          title="League for selected base"
-          value={settings.league}
-          onChange={(e) => setMarket({ ...settings, league: e.target.value })}
-        >
-          {[
-            ...new Set([
-              ...scoutLeagues,
-              settings.league,
-              ...(feed.book?.snapshots.map((s) => s.league) ?? []),
-            ]),
-          ].map((l) => (
-            <option key={l}>{l}</option>
-          ))}
-        </select>
-        <button
-          className="icon"
-          aria-label="Market settings"
-          title="Market settings"
-          onClick={() => dialog('settings')}
-        >
-          <Settings2 />
-        </button>
-        <button className="icon" aria-label="Help" onClick={() => dialog('help')}>
-          <CircleHelp />
+        <div className="tradeSummary push">
+          <span>{settings.league}</span>
+          <span>{tradeTypes[settings.tradeStatus]}</span>
+        </div>
+        <button className="optionsButton" onClick={() => dialog('settings')}>
+          <Settings2 /> Options
         </button>
       </nav>
       <aside aria-label="Item bases">
@@ -429,70 +396,17 @@ function Planner() {
         {active ? (
           <>
             <header className="bar row">
-              <h1 title={item.name}>{item.base}</h1>
-              <button
-                className="icon"
-                title="View or edit base"
-                aria-label="Base details"
-                onClick={() => dialog('item')}
-              >
-                <Ellipsis />
-              </button>
-              <button
-                className="push specialButton"
-                title="Special crafts"
-                aria-label="Special crafts"
-                onClick={() => dialog('special')}
-              >
-                <Hammer />
-                <span>Special crafts</span>
-              </button>
-              <button
-                className="priceButton"
-                aria-label="Prices"
-                title="Edit prices"
-                onClick={() => dialog('prices')}
-              >
-                <img alt="" width="22" height="22" src="./headers/gold.webp" />
-                Prices
-              </button>
-              <label className="unit" title="Show total profit in">
-                <Orb unit={unit} size={22} />
-                <select
-                  aria-label="Profit currency"
-                  value={unit}
-                  onChange={(e) => {
-                    const next = e.target.value as Unit
-                    setUnit(next)
-                    if (!rate(amounts, next)) dialog('exchange')
-                  }}
+              <h1 aria-label={item.base}>
+                <button
+                  className="baseTitle"
+                  title={'View or edit ' + item.name}
+                  aria-label="Base details"
+                  onClick={() => dialog('item')}
                 >
-                  {Object.entries(units).map(([v, u]) => (
-                    <option key={v} value={v}>
-                      {u.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown />
-              </label>
-              <button
-                className={'exchangeButton ' + (!feed.snapshot || feed.stale || feed.status ? 'warning' : '')}
-                title={feed.status || feed.label}
-                aria-label="Currency Exchange"
-                onClick={() => dialog('exchange')}
-              >
-                <ChartCandlestick />
-              </button>
-              <button
-                className="filter"
-                title="Craft options"
-                aria-label="Craft options"
-                onClick={() => dialog('configure')}
-              >
-                <SlidersHorizontal />
-              </button>
-            </header>
-            <div className="row quotesBar">
+                  <span>{item.base}</span>
+                  <ChevronDown />
+                </button>
+              </h1>
               <button
                 className="text jump"
                 title="View this base’s modifier pool on PoE2DB"
@@ -502,19 +416,19 @@ function Planner() {
                 PoE2DB <span>weights</span>
                 <ArrowUpRight />
               </button>
-              <button
-                className={
-                  'text feedTime push ' + (feed.stale || feed.status || !feed.snapshot ? 'goldText' : '')
-                }
-                aria-label="Exchange status"
-                title={feed.status || feed.label}
-                onClick={() => dialog('exchange')}
-              >
-                <i />
-                {feed.notice || feed.status || feed.label}
+              <button className="text push craftOptions" onClick={() => dialog('configure')}>
+                <SlidersHorizontal /> Craft options
               </button>
-              <RefreshPrices feed={feed} configure={() => dialog('settings')} />
-            </div>
+              {!focus && options.length > 0 && (
+                <button
+                  className="text compareButton"
+                  onClick={() => setCompare(true)}
+                  title="Compare only the selected goal, cheapest first"
+                >
+                  Compare costs
+                </button>
+              )}
+            </header>
             {focus ? (
               <CostTargets
                 item={item}
@@ -545,15 +459,6 @@ function Planner() {
                 </select>
                 <h2 className="resultLabel">
                   <span>Resulting item</span> <span className="newLegend">New modifier</span>
-                  {options.length > 0 && (
-                    <button
-                      className="text compareButton"
-                      onClick={() => setCompare(true)}
-                      title="Compare only the selected goal, cheapest first"
-                    >
-                      Compare costs
-                    </button>
-                  )}
                 </h2>
               </div>
             )}
@@ -613,6 +518,37 @@ function Planner() {
             <button onClick={() => dialog('add')}>Choose an item</button>
           </div>
         )}
+        <footer className="quotesBar">
+          <label className="unit" title="Show total profit in">
+            <Orb unit={unit} size={22} />
+            <select
+              aria-label="Profit currency"
+              value={unit}
+              onChange={(e) => {
+                const next = e.target.value as Unit
+                setUnit(next)
+                if (!rate(amounts, next)) dialog('exchange')
+              }}
+            >
+              {Object.entries(units).map(([v, u]) => (
+                <option key={v} value={v}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown />
+          </label>
+          <button
+            className={'text feedTime ' + (feed.stale || feed.status || !feed.snapshot ? 'goldText' : '')}
+            aria-label="Currency Exchange"
+            title={'Currency Exchange · ' + (feed.status || feed.label)}
+            onClick={() => dialog('exchange')}
+          >
+            <ChartCandlestick />
+            <span>{feed.notice || feed.status || feed.label}</span>
+          </button>
+          <RefreshPrices feed={feed} configure={() => dialog('exchangeSettings')} />
+        </footer>
       </main>
       {(panel === 'add' || panel === 'edit') && (
         <Import
@@ -623,14 +559,22 @@ function Planner() {
           close={() => dialog()}
         />
       )}
-      {panel === 'settings' && (
-        <Market settings={settings} feed={feed} close={() => dialog()} apply={applyMarket} />
+      {(panel === 'settings' || panel === 'exchangeSettings') && (
+        <Options
+          settings={settings}
+          feed={feed}
+          close={closeOptions}
+          apply={applyOptions}
+          showExchange={panel === 'exchangeSettings'}
+          saved={() => dialog('saved')}
+          help={() => dialog('help')}
+        />
       )}
       {panel === 'exchange' && (
         <Exchange
           settings={settings}
           feed={feed}
-          configure={() => dialog('settings')}
+          configure={() => dialog('exchangeSettings')}
           close={() => dialog()}
         />
       )}
@@ -669,7 +613,6 @@ function Planner() {
                 const remaining = bases.filter((_, i) => i !== index)
                 const pos = Math.max(0, Math.min(index, remaining.length - 1))
                 setBoard({ bases: remaining, index: pos })
-                if (remaining.length) setSettings({ ...settings, league: remaining[pos].league })
                 dialog()
               }}
             >
@@ -679,7 +622,16 @@ function Planner() {
         </Dialog>
       )}
       {panel === 'configure' && (
-        <Configure {...editing} item={item} options={options} rows={rows} sort={sort} changeSort={setSort} />
+        <Configure
+          {...editing}
+          special={() => dialog('special')}
+          prices={() => dialog('prices')}
+          item={item}
+          options={options}
+          rows={rows}
+          sort={sort}
+          changeSort={setSort}
+        />
       )}
       {panel === 'prices' && <PriceDialog {...editing} rows={rows} baseTrade={() => openSearch('base')} />}
       {panel === 'saved' && (
@@ -761,7 +713,7 @@ function Planner() {
       {panel === 'special' && (
         <SpecialDialog
           trade={(result) =>
-            launch(tradeLink(result, settings.league, result.rarity, undefined, undefined, [], true), true)
+            launch(tradeLink(result, settings, result.rarity, undefined, undefined, [], true), true)
           }
           fromResult={!!chosen}
           item={chosen ? results.get(chosen)! : item}

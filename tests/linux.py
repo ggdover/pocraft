@@ -14,6 +14,10 @@ from desktop import linux as app
 # Keep the regular UI test offline even on machines with working networking.
 app.market = lambda path, settings: json.dumps(dict(summary={}, pairs=[]))
 
+# Capture the URLs passed to the OS without opening any real trade searches.
+trade_links = []
+app.Gtk.show_uri_on_window = lambda window, uri, when: trade_links.append(uri)
+
 state = {"success":False}
 def check():
     def on_result(web, task, _data):
@@ -38,6 +42,12 @@ def check():
         if (craft.querySelector('tbody td:nth-child(3)')?.textContent !== '1') return false
         if (craft.querySelector('.averageMetric strong')?.textContent !== '—') return false
         if (craft.querySelector('.trialLine strong')?.textContent !== '100%') return false
+        if (!window.checkedTrade) {
+            window.checkedTrade = true
+            document.querySelector('.baseCard .jump').click()
+            craft.querySelector('.tradeResult').click()
+            return false
+        }
         if (!window.checkedHelp) {
             const info = craft.querySelector('.averageMetric .metricInfo')
             if (info.getAttribute('aria-pressed') !== 'true') { info.click(); return false }
@@ -66,6 +76,13 @@ def check():
 app.GLib.timeout_add(350, check)
 app.GLib.timeout_add_seconds(18, app.Gtk.main_quit)
 app.run()
+from urllib.parse import urlparse, parse_qs, unquote
+assert len(trade_links)==2, trade_links
+for url in trade_links:
+    parsed = urlparse(url)
+    assert unquote(parsed.path) == '/trade2/search/poe2/Conquerors of Wraeclast'
+    assert json.loads(parse_qs(parsed.query)['q'][0])['query']['status']['option'] == 'securable'
+print("Native base and finished-item searches use Conquerors and Instant Buyout")
 assert state["success"], "Linux host did not load, calculate and save the sample"
 with sqlite3.connect(app.storage / 'pocraft.sqlite') as db:
     assert 'Vaal Greaves' in db.execute("SELECT value FROM state WHERE key='plans'").fetchone()[0]

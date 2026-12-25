@@ -5,7 +5,19 @@ import { attemptOdds, breakdown, weightTotals } from '../src/breakdown'
 import { resistanceBoots, samples } from '../src/samples'
 import { parseItem, tradeClass, type Tier } from '../src/item'
 import { cutoff, eligible, price, targetTier, simulate, strategies, targets, value } from '../src/engine'
-import { exchange, tradeLink, searchGoal, EX, DIV, CHAOS, normalized, inEx, rate } from '../src/market'
+import {
+  exchange,
+  tradeLink,
+  plannerSettings,
+  tradeTypes,
+  searchGoal,
+  EX,
+  DIV,
+  CHAOS,
+  normalized,
+  inEx,
+  rate,
+} from '../src/market'
 import { economics, fresh, tierPlan, routes, resultLine, type Plan, type Route } from '../src/routes'
 import pools from '../src/data/pools.json'
 import tiers from '../src/data/tiers.json'
@@ -255,7 +267,9 @@ test('missing quotes stay unknown, zero recovery is valid, negative costs invali
   near(price(essence, q).ev!.profit, 56)
 })
 test('trade URL includes encoded league, existing modifier filters and target', () => {
-  const url = new URL(tradeLink(boots, 'Test / &', 'Rare', targets(boots)[0], 110))
+  const url = new URL(
+    tradeLink(boots, { league: 'Test / &', tradeStatus: 'securable' }, 'Rare', targets(boots)[0], 110),
+  )
   assert.equal(url.host, 'www.pathofexile.com')
   assert(url.pathname.includes('Test%20%2F%20%26'))
   const query = JSON.parse(url.searchParams.get('q')!).query
@@ -264,7 +278,7 @@ test('trade URL includes encoded league, existing modifier filters and target', 
   assert.equal(query.stats[0].filters.length, 3)
   const mins = (q: typeof query) => q.stats[0].filters.map((f: { value: { min: number } }) => f.value.min)
   assert.deepEqual(mins(query), [30, 31, 100])
-  const start = new URL(tradeLink(boots, 'Standard', 'Magic'))
+  const start = new URL(tradeLink(boots, { league: 'Standard', tradeStatus: 'securable' }, 'Magic'))
   assert.deepEqual(mins(JSON.parse(start.searchParams.get('q')!).query), [30, 34])
 })
 test('exchange volumes normalized to ex, no league mixing', () => {
@@ -298,7 +312,7 @@ test('T2 lightning accepts 36–40 and better, and searches from 36 for all of t
         .sort(),
       ['+(36-40)% to Lightning Resistance', '+(41-45)% to Lightning Resistance'],
     )
-    const url = new URL(tradeLink(boots, 'Standard', 'Rare', target, n))
+    const url = new URL(tradeLink(boots, { league: 'Standard', tradeStatus: 'securable' }, 'Rare', target, n))
     assert.equal(JSON.parse(url.searchParams.get('q')!).query.stats[0].filters.at(-1).value.min, 36)
     assert.equal(successfulItem(boots, row).mods.at(-1)?.number, 36)
   }
@@ -386,7 +400,16 @@ test('Chaos listings and mixed units convert once, including a multi-mod sale', 
 
 test('the trade query includes every extra modifier on a successful chain', () => {
   const [first, ...extra] = chain.steps
-  const url = new URL(tradeLink(boots, 'Standard', chain.rarity, first.target, first.min, extra))
+  const url = new URL(
+    tradeLink(
+      boots,
+      { league: 'Standard', tradeStatus: 'securable' },
+      chain.rarity,
+      first.target,
+      first.min,
+      extra,
+    ),
+  )
   const filters = JSON.parse(url.searchParams.get('q')!).query.stats[0].filters
   assert.deepEqual(
     filters.slice(2).map((f: { value: { min: number } }) => f.value.min),
@@ -722,7 +745,11 @@ test('the sample T1 pool excludes fire and cannot promote a lower tier when item
     ['ChaosResistance'],
   )
   assert.equal(resistanceRoute({ ...boots, level: 80 }), undefined)
-  const link = new URL(tradeLink(boots, 'Standard', row.rarity, first.target, first.min, [finish]))
+  const link = new URL(
+    tradeLink(boots, { league: 'Standard', tradeStatus: 'securable' }, row.rarity, first.target, first.min, [
+      finish,
+    ]),
+  )
   const [required, oneOf] = JSON.parse(link.searchParams.get('q')!).query.stats
   assert.equal(required.filters.length, 3)
   assert.equal(oneOf.type, 'count')
@@ -789,7 +816,15 @@ test('movement boots with a T1 attribute can hit any of four T1 suffixes on a si
 })
 
 test('a first-step trade group keeps movement and strength required with one resistance at its own floor', () => {
-  const url = new URL(tradeLink(strengthBoots, 'Standard', 'Rare', resGoal, cutoff(resGoal)))
+  const url = new URL(
+    tradeLink(
+      strengthBoots,
+      { league: 'Standard', tradeStatus: 'securable' },
+      'Rare',
+      resGoal,
+      cutoff(resGoal),
+    ),
+  )
   const [required, group] = JSON.parse(url.searchParams.get('q')!).query.stats
   assert.equal(required.type, 'and')
   assert.deepEqual(
@@ -914,7 +949,9 @@ test('a stronger orb and its weaker retry price the lowest possible successful t
   assert.equal(resultLine(retry.steps[0]), resultLine(retry.steps[0], 'retry'))
   for (const row of [direct, retry]) {
     const [step] = row.steps
-    const url = new URL(tradeLink(boots, 'Standard', row.rarity, step.target, step.min))
+    const url = new URL(
+      tradeLink(boots, { league: 'Standard', tradeStatus: 'securable' }, row.rarity, step.target, step.min),
+    )
     assert.equal(JSON.parse(url.searchParams.get('q')!).query.stats[0].filters.at(-1).value.min, step.min)
     assert.equal(successfulItem(boots, row).mods.at(-1)?.number, step.min)
   }
@@ -1349,4 +1386,22 @@ test('row-specific sales use the true price per finished item and reprice after 
   )
   assert.equal(breakdown(chain, { ...quotes, [key]: '' }).profit, null)
   assert.equal(breakdown(chain, { ...quotes, [key]: '0' }).profit, -result.spent!)
+})
+
+test('new and legacy Standard planners use the seasonal Instant Buyout market', () => {
+  const defaults = plannerSettings()
+  assert.equal(defaults.league, 'Conquerors of Wraeclast')
+  assert.equal(defaults.tradeStatus, 'securable')
+  assert.deepEqual(plannerSettings({ league: 'Standard' }), defaults)
+  assert.equal(plannerSettings({ league: 'Hardcore' }).league, 'Hardcore')
+  for (const [tradeStatus] of Object.entries(tradeTypes)) {
+    const chosen = plannerSettings({
+      ...defaults,
+      league: 'Standard',
+      tradeStatus: tradeStatus as keyof typeof tradeTypes,
+    })
+    const link = new URL(tradeLink(boots, chosen, boots.rarity))
+    assert.equal(link.pathname, '/trade2/search/poe2/Standard')
+    assert.equal(JSON.parse(link.searchParams.get('q')!).query.status.option, tradeStatus)
+  }
 })

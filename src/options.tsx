@@ -1,5 +1,14 @@
 import { Fragment, useId, useState } from 'react'
-import { ArrowRight, ArrowUpRight, Bookmark, ChartNoAxesColumn, ChevronDown, Dices } from 'lucide-react'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Hammer,
+  Coins,
+  Bookmark,
+  ChartNoAxesColumn,
+  ChevronDown,
+  Dices,
+} from 'lucide-react'
 import { Dialog, PriceInput, pct, decimal } from './controls'
 import { ItemDetails, Orb, Material } from './inventory'
 import { type PriceMap, type Target, cutoff, suffixTargets } from './engine'
@@ -344,7 +353,11 @@ export function Configure({
   close,
   sort,
   changeSort,
+  special,
+  prices,
 }: {
+  special: () => void
+  prices: () => void
   plan: Plan
   item: Item
   update: Update
@@ -506,7 +519,13 @@ export function Configure({
         Include incomplete pools with assumed weights
       </label>
       <small>Exploratory estimates use 1,000 for missing weights.</small>
-      <div className="row actions">
+      <div className="row actions optionActions">
+        <button className="text" onClick={special}>
+          <Hammer /> Special crafts
+        </button>
+        <button className="text" onClick={prices}>
+          <Coins /> Prices
+        </button>
         <button className="push gold" onClick={close}>
           Done
         </button>

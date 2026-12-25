@@ -14,11 +14,21 @@ The equipment prices in this screenshot are illustrative. With a 20 ex base, a 3
 
 ## Try it without PoE 2
 
-1. Choose **Vaal Greaves** and check the league at the top. New installations start in Conquerors of Wraeclast. Existing bases keep their own league. Click **Refresh prices** to check the latest completed exchange hour for that league. The starting boots have movement speed and fire resistance.
+1. Choose **Vaal Greaves** and check the league at the top. Searches default to **Conquerors of Wraeclast** and **Instant Buyout**. Click **Refresh prices** to check the latest completed exchange hour for that league. The starting boots have movement speed and fire resistance.
 2. Select **Compare costs**. Try **Maximum life**, T3 or better, and **Any T1 resistance** as the additional suffix. Toggle **Omens** to compare prefix and suffix restrictions. The list compares routes to the same target, cheapest first. Choose **All crafts** to return to the full list.
-3. Press **Ctrl+V** to review copied English item text, then **Add to list**. You can also use **Add base** to paste or restore a sample. Hover an item in PoE 2 and press Ctrl+C, select an item in Path of Building's Items tab and [press Ctrl+C](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/cce19dded62c037ef570ebbcb7080dc18adb83cb/src/Classes/ItemListControl.lua#L337-L340), or use a trade listing’s item copy control where available. PoCraft only reads the clipboard on request. The menu beside the base name lets you inspect, edit or remove it.
+3. Press **Ctrl+V** to review copied English item text, then **Add to list**. You can also use **Add base** to paste or restore a sample. Hover an item in PoE 2 and press Ctrl+C, select an item in Path of Building's Items tab and [press Ctrl+C](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/cce19dded62c037ef570ebbcb7080dc18adb83cb/src/Classes/ItemListControl.lua#L337-L340), or use a trade listing’s item copy control where available. PoCraft only reads the clipboard on request. Click the selected base name above the crafting steps to inspect, edit or remove it.
 4. Click **Trade** on a base to open a matching search in your browser. Type the price of one base into **Buy**. Each route now includes all the bases required on average. Use the **Trade** button above a finished item to review similar listings, then enter the value of one success into **Sell**. These buttons only open searches. PoCraft never reads your browser.
 5. The base list, selection and edits save automatically. **Save plan** keeps a separate snapshot. Opening a saved plan adds a working copy to the list. Both are stored in SQLite under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
+
+## Trade preferences
+
+Open **Options** in the top right, choose **Trade league** and **Trade type**, then select **Save settings**. The header shows your choices. They apply to every **Trade** button, including those in reopened plans, and persist when you restart PoCraft.
+
+The league also determines which currency exchange prices you see. If your previous version opened in Standard, the first upgrade switches to Conquerors of Wraeclast. Select Standard again to restore your Standard equipment prices.
+
+![Trade preferences in Options](docs/options.png)
+
+**Options** also contains **Saved plans** and **Help**. Use the bottom bar to change the display currency, open the exchange table or refresh prices.
 
 ## Enter prices
 
@@ -29,9 +39,9 @@ The equipment prices in this screenshot are illustrative. With a 20 ex base, a 3
 | `51.5c` | 51.5 Chaos Orbs |
 | `17` | 17 in the field’s selected currency |
 
-A suffix changes the field's unit. Decimal commas, spaces and longer forms such as `0,5 div` also work. Zero is a price. A blank or invalid entry leaves the price unknown. The display currency in the toolbar is independent of every price field. Exchange updates convert the original amounts using the new hour's rates. If an input currency or a required material is missing, PoCraft withholds the profit estimate.
+A suffix changes the field's unit. Decimal commas, spaces and longer forms such as `0,5 div` also work. Zero is a price. A blank or invalid entry leaves the price unknown. The display currency in the bottom bar is independent of every price field. Exchange updates convert the original amounts using the new hour's rates. If an input currency or a required material is missing, PoCraft withholds the profit estimate.
 
-**Buy** is specific to the base and league. **Sell** applies only to the route you edited. Use **Prices** to set shared defaults for matching outcomes. Open a row and choose **Use default resale price** to remove an individual override. Each row represents a target tier or better. For grouped targets, use the lowest price you'd accept for any qualifying result.
+**Buy** is specific to the base and league. **Sell** applies only to the route you edited. Use **Craft options → Prices** to set shared defaults for matching outcomes. Open a row and choose **Use default resale price** to remove an individual override. Each row represents a target tier or better. For grouped targets, use the lowest price you'd accept for any qualifying result.
 
 ## Compare materials and odds
 
@@ -53,7 +63,7 @@ The left column shows the full item name, base, item level, properties, requirem
 - Hover over **+34% to Fire Resistance** to see **+34(31–35)%** and the source of the tier. Hover over the artwork to see all known ranges and socket information. Tabbing to a card also reveals its ranges. Fixed values show only the roll.
 - A dotted underline marks reference properties, requirements or implicit ranges when the item text lacks them. Base values exclude adjustments to the item. Missing implicit rolls stay unknown. A copied listing price appears only on the starting item.
 
-Open **Base details** beside the item name for the full listing. To compare it with the [trade reference](https://unstoppablepoe.com/img/trade/en/trade-resists.jpg), paste the [example boots](tests/fixtures/trade-boots.txt). These boots already have six affixes. Special crafts can still preview compatible replacements.
+Click the selected base name to open **Base details** for the full listing. To compare it with the [trade reference](https://unstoppablepoe.com/img/trade/en/trade-resists.jpg), paste the [example boots](tests/fixtures/trade-boots.txt). These boots already have six affixes. Special crafts can still preview compatible replacements.
 
 ![PoCraft item details for the example boots](docs/item-cards.png)
 
@@ -114,17 +124,17 @@ Displayed figures are rounded. Calculations use full precision. A dash means a r
 
 - For multi-step results, stop after the first miss. The cost of the next material is weighted by the chance of reaching it. Misses share a recovery quote. Successful crafts that share a rarity and set of target thresholds can use the same quote. When comparing Magic and Rare single-roll results, you can enter separate resale quotes.
 - **Craft options** lets you change the first target, minimum tier and sort order. The planner suggests up to two further modifiers after a hit, prioritizing movement speed and resistances when available. The list is a selection of possible sequences. Choosing **Retry on a miss** instead models at most one follow-up when the first roll leaves room for the original target.
-- Switching leagues saves the current equipment quotes for that base and restores those for the destination league. Use the arrows in craft details to review prefilled official searches and enter conservative resale values. Verify filters before relying on listings. Miss searches are broad and can include successes.
+- Changing league switches all bases at once. Each base keeps separate equipment quotes for each league. Use the arrows in craft details to review prefilled official searches and enter conservative resale values. Verify filters before relying on listings. Miss searches are broad and can include successes.
 
 ## Currency Exchange
 
 The **poe.ninja** and **PoE2 Scout** buttons open the selected league’s currency pages directly. Use the chart next to the currency menu to search or sort all traded items in PoCraft. Check the hour and league when comparing prices. Other sites may use different windows or conversions.
 
-- **Refresh prices** checks for the latest available completed hour and respects the same cache, cooldowns and server limits as scheduled updates. If this hour is already loaded, the app confirms that immediately. To fetch only on demand, uncheck **Refresh on startup and each hour** in **Market settings**. In offline mode, the **Offline** button opens settings so you can choose a source.
+- **Refresh prices** checks for the latest available completed hour and respects the same cache, cooldowns and server limits as scheduled updates. If this hour is already loaded, the app confirms that immediately. To fetch only on demand, uncheck **Refresh on startup and each hour** in **Options → Currency Exchange**. In offline mode, the **Offline** button opens settings so you can choose a source.
 - **PoE2 Scout · hourly exchange** is the desktop default. PoCraft requests the selected league’s latest completed hour immediately on first launch. With a recent cache, it checks shortly after the [Scout worker’s five-minute publication delay](https://github.com/poe2scout/poe2scout/blob/main/net/Poe2scout.CurrencyExchange.Worker/CurrencyExchangeWorker.cs) each hour. The exchange table shows the next scheduled check. If publication is delayed or a request fails, it retries up to three times at five-minute intervals. The desktop client identifies itself and sends the league. Items, quotes and GGG client details stay local. The supported leagues are Conquerors of Wraeclast, Standard and their Hardcore equivalents.
 - **GGG · registered client** requires a public client registered specifically for PoCraft under [GGG's developer policy](https://www.pathofexile.com/developer/docs). Enter only the public ID and developer contact. Never supply a secret, cookie or access token. A SQLite guard limits this source to one request per UTC hour across restarts.
-- **GGG JSON · offline** uses an imported digest. Choose **Open GGG JSON** in **Market settings**, save the official response, then choose **Import market JSON** and **Save settings**. Check the hour and exact league. The app validates the structure but cannot authenticate a file. Importing disables automatic updates.
-- The app preserves an existing explicit choice of offline or registered updates. You can switch to automatic Scout pricing in **Market settings**. Each automatic source honors server delays and marks old quotes as out of date. [GGG's historical feed](https://www.pathofexile.com/developer/docs/reference#currencyexchange) excludes the hour in progress. Display times are local.
+- **GGG JSON · offline** uses an imported digest. Select this source in **Options → Currency Exchange**. Choose **Open GGG JSON**, save the official response, then choose **Import market JSON** and **Save settings**. Check the hour and exact league. The app validates the structure but cannot authenticate a file. Importing disables automatic updates.
+- The app preserves an existing explicit choice of offline or registered updates. You can switch to automatic Scout pricing in **Options → Currency Exchange**. Each automatic source honors server delays and marks old quotes as out of date. [GGG's historical feed](https://www.pathofexile.com/developer/docs/reference#currencyexchange) excludes the hour in progress. Display times are local.
 - For each item, PoCraft divides the Exalted Orbs traded by the units of the item traded in that pair. For example, 634 ex exchanged for 2 div gives 317 ex per div. When that pair is absent it can use a direct Divine or Chaos pair and the corresponding direct rate to ex in the same league and hour. The table labels those conversions. Volume counts units across all pairs. A dash means no supported conversion.
 - All exchange prices in a calculation come from one league and hour. Each Scout league has a separate cache. Only equipment quotes and their original units stay with a plan. The exchange has no equipment listings. The app never submits automatic trade searches, controls the game or buys items.
 - On upgrade, old currency overrides and recognized starter defaults are excluded from calculations. A manually entered price identical to an old starter default on a starter item may need re-entry. Check equipment quotes after upgrading.
@@ -133,7 +143,7 @@ The **poe.ninja** and **PoE2 Scout** buttons open the selected league’s curren
 
 **Craft options → Compare prefix and suffix Omens** adds Sinistral and Dextral variants for eligible Regal and Exalted Orb rolls, including grouped T1 targets. Activate the Omen before its orb. The odds use only eligible tiers on the chosen side. Both inputs are charged whenever the step is reached. A retry uses its normal pool.
 
-**Special crafts** opens on the selected base or from a craft's details. Try the Ruby Ring for Desecration, or select a successful rare boot craft to continue from it. Choose the material, optional Omen and desired result. The preview leaves the original item unchanged.
+Choose **Craft options → Special crafts** for the selected base or open **Special crafts** from a finished item’s details. Try the Ruby Ring for Desecration, or select a successful rare boot craft to continue from it. Choose the material, optional Omen and desired result. The preview leaves the original item unchanged.
 
 - Desecration uses Ribs, Jawbones or Collarbones and supports Necromancy or Abyssal Echoes. Inspect regular and exclusive reveal options on a rare item with a free slot.
 - Conquerors of Wraeclast materials let you replace a chosen modifier with a Forgemark or a suffix with a compatible Bloodmark and preview the bench result. The preview covers one mark at a time.

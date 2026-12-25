@@ -9,6 +9,7 @@ import {
   retainedMinimum,
   searchGoal,
   tradeLink,
+  tradeTypes,
   type Settings,
   type Goal,
 } from './market'
@@ -246,7 +247,7 @@ export type SearchProps = {
 export function SearchDialog({ data, close }: { data: SearchProps; close: () => void }) {
   const [error, setError] = useState(false)
   const { item, settings, rarity, target, min, miss } = data
-  const url = tradeLink(item, settings.league, rarity, target, min, data.extra)
+  const url = tradeLink(item, settings, rarity, target, min, data.extra)
   const omitted =
     item.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
     (target && (!target.tier.stat || target.alternatives?.some((t) => !t.stat))) ||
@@ -259,8 +260,7 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
       close={close}
     >
       <p>
-        Check asking prices in {settings.league}. Compare several similar listings, then enter a conservative
-        resale value.
+        {settings.league} · {tradeTypes[settings.tradeStatus]}
       </p>
       <section className="outcome">
         <ItemTitle rarity={rarity}>{item.base}</ItemTitle>

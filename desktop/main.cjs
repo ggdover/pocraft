@@ -57,7 +57,7 @@ app.whenReady().then(() => {
         const hour = (Math.floor(Date.now() / 3600000) - 1) * 3600
         const res = await fetch('https://web.poecdn.com/api/currency-exchange/poe2/' + hour, {
           redirect: 'error',
-          headers: { 'User-Agent': 'OAuth ' + client + '/0.9.0 (contact: ' + contact + ')' },
+          headers: { 'User-Agent': 'OAuth ' + client + '/0.9.1 (contact: ' + contact + ')' },
           signal: AbortSignal.timeout(20000),
         })
         if (!res.ok) throw Error('Exchange responded ' + res.status)

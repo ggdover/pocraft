@@ -264,15 +264,16 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Read an item</h3>
       <p>
-        <b>P2</b> means tier 2 prefix. <b>S1</b> means tier 1 suffix. Tier 1 is the strongest. A question mark
-        means the tier is unknown. Hover over a modifier to see its range, affix name and tier source. Hover
-        over the artwork to see all ranges and socket information together. A dotted underline marks base
-        values supplied by the catalog.
+        <b>P</b> marks a prefix and <b>S</b> marks a suffix. The right edge shows the tier.
+        <b> T1</b> is strongest. <b>T?</b> means the tier is unknown. Hover over a modifier to see its range,
+        affix name and tier source. Hover over the artwork to see all ranges and socket information together.
+        A dotted underline marks base values supplied by the catalog.
       </p>
       <p>
-        Each result shows one successful example. Teal diamonds mark the new modifiers. The game decides the
-        actual rolls and new rare names. Click a row and choose <b>Roll another success</b> to see a different
-        possible result when several rolls qualify. This leaves your prices, odds and starting item unchanged.
+        Each result shows one successful example. Teal rows with a diamond beside the tier show what the craft
+        added. The game decides the actual rolls and new rare names. Click a row and choose{' '}
+        <b>Roll another success</b> to see a different possible result when several rolls qualify. This leaves
+        your prices, odds and starting item unchanged.
       </p>
       <h3>Read the profit</h3>
       <p>
@@ -305,7 +306,7 @@ export function Help({ close }: { close: () => void }) {
         different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.9.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.9.1 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

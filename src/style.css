@@ -9,6 +9,7 @@
   --panel: #191d23;
   --serif: 'Fontin SmallCaps', Fontin, serif;
   --green: #69d6a5;
+  --new-mod: #78d7cb;
   --red: #f58f86;
   font:
     16px/1.4 Fontin,
@@ -941,21 +942,21 @@ main {
   gap: 7px;
   font-size: 13px;
   letter-spacing: 0.3px;
-  color: #78d7cb;
+  color: var(--new-mod);
 }
 .newLegend::before,
-.explicitLine.added::after {
+.added .tierLabel::before {
   content: '';
   display: inline-block;
   width: 5px;
   height: 5px;
-  background: #78d7cb;
+  background: currentColor;
   transform: rotate(45deg);
 }
-.explicitLine.added::after {
+.added .tierLabel::before {
   position: absolute;
   top: calc(50% - 2.5px);
-  right: 12px;
+  right: 100%;
 }
 .steps {
   position: relative;
@@ -1335,23 +1336,31 @@ nav button,
   color: #aa9e82;
 }
 .modLine {
+  --tier-space: 29px;
   position: relative;
   display: block;
   padding-inline: 8px;
 }
 .explicitLine {
-  padding-inline: 29px;
+  padding-inline: var(--tier-space);
 }
-.modTier {
+.modTier,
+.tierLabel {
   position: absolute;
-  left: 3px;
   top: 0;
   width: 23px;
+  white-space: nowrap;
   font:
     bold 13px/1.28 Fontin,
     serif;
   letter-spacing: normal;
-  color: #ababab;
+}
+.modTier {
+  left: 3px;
+}
+.tierLabel {
+  right: 3px;
+  color: #ccb590;
 }
 .modTier.Prefix {
   color: #ef8585;
@@ -1372,6 +1381,20 @@ nav button,
 .modLine:hover {
   background: #141414;
 }
+.explicitLine.added {
+  --tier-space: 36px;
+  color: var(--new-mod);
+  background: linear-gradient(90deg, #62cbb510, #62cbb524 25% 75%, #62cbb510);
+}
+.explicitLine.added:hover {
+  background-color: #0c2120;
+}
+.added .tierLabel {
+  color: inherit;
+}
+.added .rollRange {
+  color: #afe6dd;
+}
 .modLine:hover .rollRange,
 .gearTip .rollRange,
 button:focus-visible .rollRange {
@@ -1380,14 +1403,14 @@ button:focus-visible .rollRange {
 /* Leave the affix name in the native tooltip alone on narrower sheets. */
 @container (min-width: 530px) {
   .modLine:hover:has([data-affix]) {
-    padding-inline: 21%;
+    padding-inline: 25%;
   }
   .modLine:hover .modText[data-affix]::after {
     content: attr(data-affix);
     position: absolute;
     top: 0;
-    right: 24px;
-    max-width: calc(20% - 24px);
+    right: var(--tier-space);
+    max-width: calc(24% - var(--tier-space));
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1400,11 +1423,17 @@ button:focus-visible .rollRange {
     padding-inline: 32px;
   }
   .explicitLine {
-    padding-inline: 21px;
+    --tier-space: 24px;
     text-wrap: balance;
+  }
+  .explicitLine.added {
+    --tier-space: 31px;
   }
   .modTier {
     left: 0;
+  }
+  .tierLabel {
+    right: 0;
   }
 }
 @container (max-width: 215px) {
@@ -1459,9 +1488,6 @@ button:focus-visible .rollRange {
   }
   .itemListing {
     grid-template-columns: 52px minmax(0, 1fr);
-  }
-  .explicitLine {
-    padding-inline: 22px;
   }
   .bar .priceButton,
   .unit select {

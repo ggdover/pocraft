@@ -121,7 +121,8 @@ const nonAffixes = ['Enchant', 'Rune', 'Implicit', 'Scourge']
 function Modifier({ mod, unique }: { mod: Mod; unique: boolean }) {
   const explicit = !nonAffixes.includes(mod.side)
   const ranked = explicit && (!unique || mod.rank != null)
-  const side = mod.side === 'Prefix' ? 'P' : mod.side === 'Suffix' ? 'S' : 'T'
+  const side = mod.side === 'Prefix' ? 'P' : mod.side === 'Suffix' ? 'S' : ''
+  const rank = mod.rank ?? '?'
   const title = [
     mod.added && 'Added by this craft',
     mod.side !== 'Unknown' && mod.side,
@@ -138,7 +139,7 @@ function Modifier({ mod, unique }: { mod: Mod; unique: boolean }) {
     .filter(Boolean)
     .join(' · ')
   // The pool joins both lines of a hybrid into one matched affix. Display
-  // its stat lines separately while retaining just one tier marker.
+  // its stat lines separately with one shared tier.
   const text = mod.display || mod.text
   const lines =
     mod.tier && /^[+\d]/.test(text) ? text.split(/ (?=\+\d|\d+(?:\([\d.]+-[\d.]+\))?% increased )/) : [text]
@@ -147,10 +148,10 @@ function Modifier({ mod, unique }: { mod: Mod; unique: boolean }) {
       className={'modLine' + (explicit ? ' explicitLine' : '') + (mod.added ? ' added' : '')}
       title={title || undefined}
     >
-      {ranked && (
+      {ranked && side && (
         <span className={'modTier ' + mod.side}>
           {side}
-          {mod.rank ?? '?'}
+          {rank}
         </span>
       )}
       <span className={'modText ' + (mod.origin?.toLowerCase() || '')} data-affix={mod.affix}>
@@ -160,6 +161,11 @@ function Modifier({ mod, unique }: { mod: Mod; unique: boolean }) {
           </span>
         ))}
       </span>
+      {ranked && (
+        <span className="tierLabel" aria-hidden={!!side}>
+          T{rank}
+        </span>
+      )}
     </span>
   )
 }

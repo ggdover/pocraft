@@ -25,6 +25,8 @@ def check():
         if (!option || !option.innerText.includes('+56 ex')) return false
         if (option.querySelectorAll('.explicitLine').length !== 3) return false
         if (option.querySelector('.added .modTier')?.textContent !== 'P3') return false
+        if (option.querySelector('.added .tierLabel')?.textContent !== 'T3') return false
+        if (getComputedStyle(option.querySelector('.added .modText')).color !== getComputedStyle(document.querySelector('.newLegend')).color) return false
         if (option.querySelector('.added .rollRange')?.textContent !== '(100–119)') return false
         const craft = option.closest('.craft')
         if (!craft.querySelector('.costPanel')) { craft.querySelector('.costToggle').click(); return false }

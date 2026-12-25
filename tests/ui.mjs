@@ -40,6 +40,7 @@ try {
   assert.equal(await boots.locator('.itemLevel').innerText(), 'Item Level: 82')
   assert.equal(await boots.locator('.identityLine').innerText(), 'Boots')
   assert.deepEqual(await boots.locator('.modTier').allTextContents(), ['P2', 'S3'])
+  assert.deepEqual(await boots.locator('.tierLabel').allTextContents(), ['T2', 'T3'])
   assert.equal(await boots.locator('.rollRange').textContent(), '(31–35)')
   assert.equal(await boots.locator('.rollRange').isVisible(), false)
   await boots.locator('.modLine').last().hover()
@@ -51,6 +52,7 @@ try {
   assert.equal(await ring.locator('.itemTitle.double.Rare span').textContent(), 'Ruby Ring')
   assert.equal(await ring.locator('.identityLine').innerText(), 'Ring')
   assert.equal(await ring.locator('.affixGroup[aria-label=Implicit]').innerText(), '+25% to Fire Resistance')
+  assert.equal(await ring.locator('.affixGroup[aria-label=Implicit] .tierLabel').count(), 0)
   assert.match(await ring.locator('.affixGroup').first().textContent(), /\+25\(20–30\)% to Fire Resistance/)
   assert.deepEqual(await ring.locator('.modTier').allTextContents(), ['P5', 'S3', 'S2'])
   assert.equal(await bases.nth(2).locator('.listingNote').textContent(), '~price 4 exalted')
@@ -104,6 +106,29 @@ try {
     )
   }
   assert.deepEqual(await card.locator('.modTier').allTextContents(), ['P2', 'P3', 'S3', 'S2'])
+  assert.deepEqual(await card.locator('.tierLabel').allTextContents(), ['T2', 'T3', 'T3', 'T2'])
+  const highlighted = await card.locator('.explicitLine').evaluateAll((lines) =>
+    lines.map((line) => {
+      const text = line.querySelector('.modText')
+      const tier = line.querySelector('.tierLabel')
+      const color = getComputedStyle(text).color
+      return {
+        teal: color === getComputedStyle(document.querySelector('.newLegend')).color,
+        shaded: getComputedStyle(line).backgroundImage !== 'none',
+        tierMatches: getComputedStyle(tier).color === color,
+        onRight: tier.getBoundingClientRect().left > text.getBoundingClientRect().right,
+      }
+    }),
+  )
+  assert.deepEqual(
+    highlighted,
+    [false, true, false, true].map((added) => ({
+      teal: added,
+      shaded: added,
+      tierMatches: added,
+      onRight: true,
+    })),
+  )
   assert.match(await card.locator('.added').first().textContent(), /\+100\(100–119\) to maximum Life/)
   assert.match(await card.locator('.added').last().textContent(), /\+36\(36–40\)% to Cold Resistance/)
   const last = rows.nth(1).locator('.token').last()
@@ -118,6 +143,7 @@ try {
   assert.match(await preview.innerText(), /34\(31–35\)% to Fire Resistance/)
   assert.match(await preview.innerText(), /Sockets: S S/)
   assert.equal(await preview.locator('.added').count(), 3)
+  assert.deepEqual(await preview.locator('.added .tierLabel').allTextContents(), ['T3', 'T2', 'T2'])
   await page.mouse.move(0, 0)
   assert.equal(await bases.count(), 4)
   assert.equal(await rows.count(), 8)
@@ -509,6 +535,7 @@ try {
   await click('Add to list')
   await page.mouse.move(0, 0)
   assert.equal(await bases.first().locator('.modTier').count(), 1)
+  assert.equal(await bases.first().locator('.tierLabel').count(), 1)
   assert.deepEqual(await bases.first().locator('.modText > span').allInnerTexts(), [
     '8% increased Armour',
     '+11 to Stun Threshold',

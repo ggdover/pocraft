@@ -20,7 +20,7 @@ A local desktop planner for Path of Exile 2. Compare the expected returns of sev
 
 The left column shows the full item name, base, item level, properties, requirements, implicit and explicit modifiers. Scroll it independently to browse more items. The gold border marks the selected item. Select a card to compare its crafts.
 
-- Red **P2** means tier 2 prefix. Blue **S1** means tier 1 suffix. Tier 1 is strongest. A hybrid modifier has one tier across its stat lines. A question mark means the tier is unknown. Advanced copy text takes precedence. Ordinary copies use the local pool when the roll matches a single tier.
+- Red **P2** means tier 2 prefix. Blue **S1** means tier 1 suffix. The right edge repeats each tier for quick comparison. **T1** is strongest and **T?** means unknown. A hybrid modifier has one tier across its stat lines. Advanced copy text takes precedence. Ordinary copies use the local pool when the roll matches a single tier.
 - Hover over **+34% to Fire Resistance** to see **+34(31–35)%** and the source of the tier. Hover over the artwork to see all known ranges and socket information. Tabbing to a card also reveals its ranges. Fixed values show only the roll.
 - A dotted underline marks reference properties, requirements or implicit ranges when the item text lacks them. Base values exclude adjustments to the item. Missing implicit rolls stay unknown. A copied listing price appears only on the starting item.
 
@@ -28,7 +28,7 @@ Open **Base details** beside the item name for the full listing. To compare it w
 
 ![PoCraft item details for the example boots](docs/item-cards.png)
 
-The right column uses the same item cards. **Teal diamonds** mark new modifiers. For instance, the sample boots keep their movement speed and fire resistance. The first craft initially shows +100 life and +36% cold resistance, the lowest rolls for its qualifying tiers.
+The right column uses the same item cards. **Teal rows with a diamond beside the tier** show what the craft added. For instance, the sample boots keep their movement speed and fire resistance. The first craft initially highlights +100 life and +36% cold resistance, the lowest rolls for its qualifying tiers.
 
 - **Roll another success** in the craft details explores other qualifying outcomes. The example stays in sync across the list, hover preview, details and saved plan. A fixed outcome has no reroll button. Trade searches use the target minimums and profit still includes all attempts.
 - New rare names are illustrative. Existing rares keep their names. Magic items use their rolled affix names. For an eligible retry, the first preview shows both the earlier miss and the successful second roll. Other examples can succeed on the first roll.

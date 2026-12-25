@@ -1,0 +1,13 @@
+node_modules/
+dist/
+release/
+coverage/
+*.log
+*.db*
+.env*
+.DS_Store
+.vscode/
+.idea/
+.codex/
+.agents/
+.aws/

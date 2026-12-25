@@ -1,0 +1,46 @@
+import type { Item } from './item'
+import type { PriceMap, Target } from './engine'
+
+export const EX = 'CurrencyAddModToRare'
+export const DIV = 'CurrencyModValues'
+export type Settings = {league:string, client:string, contact:string}
+export type Snapshot = {league:string, hour:number, prices:PriceMap}
+
+type Market = { league:string, volume_traded:Record<string,number> }
+export function exchange(data:{markets:Market[],next_change_id:number},league:string): Snapshot {
+  if(!Array.isArray(data?.markets) || !Number.isInteger(data.next_change_id)) throw Error('Expected a Currency Exchange JSON digest.')
+  const prefix='Metadata/Items/Currency/'
+  const prices:PriceMap = {[EX]:'1'}
+  for(const market of data.markets) {
+    if(market.league!==league) continue
+    const volumes=market.volume_traded
+    const ex=volumes[prefix+EX]
+    if(!(ex>0)) continue
+    for(const [id,n] of Object.entries(volumes)) {
+      if(n>0 && id.startsWith(prefix) && Number.isFinite(ex/n))
+        prices[id.slice(prefix.length)]=String(+(ex/n).toPrecision(6))
+    }
+  }
+  if(Object.keys(prices).length===1) throw Error('No direct Exalted Orb quotes for this league and hour. Previous prices kept.')
+  return {league, hour:(data.next_change_id-3600)*1000, prices}
+}
+
+// Construct a user-opened link. No requests to the game's internal trade API.
+export function tradeLink(item:Item, league:string, rarity:string, target?:Target, min?:number) {
+  const stats=item.mods.flatMap(m=>m.tier?.stat && m.number!==undefined ?
+    [{id:'explicit.stat_'+m.tier.stat,value:{min:m.number},disabled:false}] : [])
+  if(target?.tier.stat && min!==undefined) stats.push({id:'explicit.stat_'+target.tier.stat,value:{min},disabled:false})
+  const request = {
+    query: {
+      status:{option:'online'},type:item.base,...(rarity==='Unique'?{name:item.name}:{}),
+      stats:[{type:'and', filters:stats}],
+      filters:{
+        type_filters:{filters:{rarity:{option:rarity.toLowerCase()}}},
+        misc_filters:{filters:{corrupted:{option:String(item.flags.some(f=>/corrupted/i.test(f)))},
+          ...(item.level && !target ? {ilvl:{min:item.level}} : {})}}
+      }
+    },
+    sort:{price:'asc'}
+  }
+  return 'https://www.pathofexile.com/trade2/search/poe2/'+encodeURIComponent(league)+'?q='+encodeURIComponent(JSON.stringify(request))
+}

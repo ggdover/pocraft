@@ -1,0 +1,166 @@
+import essences from './data/essences.json'
+import { bounds, shape, type Item, type Tier } from './item'
+
+export type PriceMap = Record<string,string>
+export type Target = { family: string, label: string, min: number, max: number, step: number, tier: Tier }
+export type Method = { label: string, code: string, icon: number, floor: number, fixed?: Tier, result: 'Magic'|'Rare' }
+export type Roll = {tier:Tier, chance:number, hit:number, next?:Roll[]}
+export type Strategy = Method & { rolls:Roll[], success:number, second:number, follow?: Method, placeholder:boolean }
+export const demoCosts: PriceMap = {
+  CurrencyUpgradeMagicToRare:'0.3', CurrencyUpgradeMagicToRare2:'1.2', CurrencyUpgradeMagicToRare3:'5',
+  CurrencyAddModToRare:'1', CurrencyAddModToRare2:'3', CurrencyAddModToRare3:'7',
+  CurrencyAddModToMagic:'0.1', CurrencyAddModToMagic2:'0.4', CurrencyAddModToMagic3:'1.1',
+  CurrencyUpgradeToMagic:'0.1', CurrencyUpgradeToMagic2:'0.5', CurrencyUpgradeToMagic3:'1.5'
+}
+
+export function eligible(pool: Tier[], existing: Tier[], level: number, magic: boolean, floor: number) {
+  if (level < floor) return []
+  const blocked = new Set(existing.map(m=>m.family))
+  const prefix = existing.filter(m=>m.side==='Prefix').length
+  const limit = magic ? 1 : 3
+  const all = pool.filter(t=>t.level<=level && !blocked.has(t.family) &&
+    (t.side==='Prefix' ? prefix : existing.length-prefix)<limit)
+  if (!floor) return all
+  // If a minimum level would remove an entire family, retain its best available tier.
+  const highest = new Map<string,number>()
+  for (const t of all) highest.set(t.family,Math.max(highest.get(t.family) || 0,t.level))
+  return all.filter(t=>t.level>=floor || t.level===highest.get(t.family))
+}
+
+export const existing = (item: Item) => item.mods.flatMap(m=>m.tier ? [m.tier] : [])
+const names:Record<string,string> = {
+  IncreasedLife:'Maximum life', IncreasedMana:'Maximum mana', MovementVelocity:'Movement speed',
+  LocalPhysicalDamagePercent:'Increased physical damage', AllResistances:'All elemental resistances',
+  FireResistance:'Fire resistance', ColdResistance:'Cold resistance', LightningResistance:'Lightning resistance',
+  ChaosResistance:'Chaos resistance', IncreasedAttackSpeed:'Attack speed', IncreasedCastSpeed:'Cast speed'
+}
+export function targets(item: Item): Target[] {
+  if (item.blocked) return []
+  const all = eligible(item.pool,existing(item),item.level,false,0)
+  const result:Target[] = []
+  for (const family of new Set(all.map(t=>t.family))) {
+    const tiers = all.filter(t=>t.family===family)
+    const tier = tiers[0]
+    const simple = shape(tier.text)
+    if (simple.split('#').length !== 2 || !tiers.every(t=>shape(t.text)===simple)) continue
+    const ranges = tiers.map(t=>bounds(t.text)!)
+    const label = names[family] || simple.replace(/^\+?#%?\s*(to )?/,'').replace(/^./,s=>s.toUpperCase())
+    result.push({family, label, min:Math.min(...ranges.map(r=>r.low)), max:Math.max(...ranges.map(r=>r.high)),
+      step:Math.min(...ranges.map(r=>r.step)),tier})
+  }
+  const rank = (f:string) => names[f] ? Object.keys(names).indexOf(f) : 100
+  return result.sort((a,b)=>rank(a.family)-rank(b.family)||a.label.localeCompare(b.label))
+}
+export function cutoff(t: Target) {
+  return t.family==='IncreasedLife' ? Math.min(110,t.max) : t.family==='MovementVelocity' ? Math.min(30,t.max) : Math.ceil(t.max*0.8)
+}
+export function rollFraction(tier: Tier, minimum: number) {
+  const range = bounds(tier.text)
+  if (!range) return 0
+  const {low,high,step} = range
+  const total = Math.round((high-low)/step)+1
+  const fail = Math.ceil((minimum-low)/step-1e-8)
+  return Math.max(0, Math.min(1,(total-fail)/total))
+}
+
+function variants(label:string, id:string, magic=false): Method[] {
+  return ['', 'Greater ', 'Perfect '].map((p,i)=>({
+    code:'Currency'+id+(i?i+1:''), label:p+label, result:magic?'Magic':'Rare',
+    floor:(magic?[0,44,70]:[0,35,50])[i], icon:[5,6,4][i]
+  }))
+}
+const exalt = variants('Exalted Orb','AddModToRare')
+const aug = variants('Orb of Augmentation','AddModToMagic',true)
+const regal = variants('Regal Orb','UpgradeMagicToRare')
+const transmute = variants('Orb of Transmutation','UpgradeToMagic',true)
+function possible(item:Item, family:string): Method[] {
+  if (item.rarity==='Rare') return exalt
+  if (item.rarity==='Normal') return transmute
+  const list = [...regal]
+  if (existing(item).length===1) list.push(...aug)
+  for (const e of essences.filter(e=>e.family===family && e.kind.replaceAll('_',' ')===item.kind)) {
+    const fixed = item.pool.find(t=>t.name===e.name && t.family===family && t.text===e.text && t.level<=item.level)
+    if (fixed) list.push({code:e.code,label:e.label,icon:3,floor:0,result:'Rare',fixed})
+  }
+  return list
+}
+
+export function strategies(item:Item, family:string, min:number, retry=false, approximate=false) {
+  const plans:Strategy[]=[]
+  let missing = false
+  if (!family || item.blocked) return {plans, missing}
+  const current = existing(item)
+  for (const method of possible(item,family)) {
+    let placeholder = false
+    const roll = (m:Method, prior:Tier[]):Roll[]=>{
+      const pool = m.fixed ? [m.fixed] : eligible(item.pool,prior,item.level,m.result==='Magic',m.floor)
+      if (!pool.some(t=>t.family===family && rollFraction(t,min)>0)) return []
+      const weights = pool.map(t=> {
+        if (m.fixed) return 1
+        if (t.weight>1) return t.weight
+        placeholder=true
+        return 1000
+      })
+      const total = weights.reduce((s,n)=>s+n,0)
+      return pool.map((tier,i)=>({tier, chance:weights[i]/total, hit:tier.family===family ? rollFraction(tier,min) : 0}))
+    }
+    const rolls = roll(method,current)
+    if (!rolls.length) continue
+    let success=0,second=0
+    const follow = method.result==='Rare' ? exalt[0] : aug[0]
+    const memo = new Map<string,Roll[]>()
+    for (const r of rolls) {
+      success+=r.chance*r.hit
+      if (!retry || r.tier.family===family) continue
+      // Only a new family or slot changes eligibility. A low target roll blocks another try.
+      const k = r.tier.family
+      if (!memo.has(k)) memo.set(k,roll(follow,[...current,r.tier]))
+      r.next = memo.get(k)
+      if (r.next?.length) {
+        second+=r.chance
+        success+=r.chance*r.next.reduce((s,x)=>s+x.chance*x.hit,0)
+      }
+    }
+    if (placeholder && !approximate) { missing=true; continue }
+    plans.push({...method,rolls,success:Math.min(1,success),second,follow:second?follow:undefined,placeholder})
+  }
+  return {plans,missing}
+}
+
+export function quote(s:string|undefined) {
+  return s?.trim() && Number.isFinite(+s) && +s>=0 ? +s : null
+}
+export function value(p:number,base:number,cost:number,win:number,miss:number) {
+  const revenue=p*win+(1-p)*miss
+  const profit=revenue-base-cost
+  return {revenue,profit,roi:base+cost>0?profit/(base+cost):null, bid:revenue-cost}
+}
+export function price(plan:Strategy, amounts:PriceMap) {
+  const {success,second,code,follow}=plan
+  const first=quote(amounts[code]), extra=follow?quote(amounts[follow.code]):0
+  const cost=first===null || extra===null ? null : first+second*extra
+  const base=quote(amounts.base), win=quote(amounts.win), miss=success===1 ? 0 : quote(amounts.miss)
+  if (base===null || cost===null || win===null || miss===null) return {cost,ev:null}
+  const firstHits=plan.rolls.reduce((sum,r)=>sum+r.chance*r.hit,0)
+  const secondHits=success-firstHits
+  const loss=(win<base+first! ? firstHits : 0)+(miss<base+first! ? Math.max(0,1-firstHits-second) : 0)
+    +(win<base+first!+extra! ? secondHits : 0)+(miss<base+first!+extra! ? Math.max(0,second-secondHits) : 0)
+  return {cost,ev:{...value(success,base,cost,win,miss), loss:Math.min(1,loss)}}
+}
+export function simulate(plan:Strategy, attempts=100000, random=Math.random) {
+  function pick(rows:Roll[]) {
+    let v=random()
+    for(const row of rows) if((v-=row.chance)<=0) return row
+    return rows[rows.length-1]
+  }
+  let hits=0, followups=0
+  for(let i=0;i<attempts;i++) {
+    const r=pick(plan.rolls)
+    if(random()<r.hit) hits++
+    else if(r.next?.length) {
+      followups++
+      if(random()<pick(r.next).hit) hits++
+    }
+  }
+  return {hits, followups, attempts}
+}

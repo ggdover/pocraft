@@ -1,6 +1,7 @@
-import { ChartNoAxesColumn, Pencil } from 'lucide-react'
-import { useLayoutEffect, useRef } from 'react'
-import { breakdown, weightTotals } from './breakdown'
+import { ChartNoAxesColumn, Pencil, RotateCcw } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { attemptOdds, weightTotals, type Breakdown } from './breakdown'
+import { MetricInfo } from './MetricInfo'
 import { pct } from './controls'
 import type { PriceMap } from './engine'
 import { Art, Material } from './inventory'
@@ -8,6 +9,7 @@ import type { Item } from './item'
 import { currencyAmount, rate, type Unit } from './market'
 import { resultLine, type Route, type Step } from './routes'
 
+const preciseOdds = (p: number) => +(100 * p).toPrecision(6) + '%'
 const amount = (n: number, precision = 2) => n.toLocaleString('en-US', { maximumFractionDigits: precision })
 
 function oddsLine(row: Route) {
@@ -25,8 +27,198 @@ function oddsNote(step: Step) {
   return amount(qualifying) + ' / ' + amount(total) + ' weight'
 }
 
+type Metrics = { row: Route; data: Breakdown; amounts: PriceMap; unit: Unit }
+
+function moneyFor(amounts: PriceMap, unit: Unit) {
+  const exchange = rate(amounts, unit)
+  return (value: number | null, signed = false) =>
+    value === null || !exchange ? '—' : currencyAmount(value / exchange, unit, signed)
+}
+
+export function AverageCost({ row, data, amounts, unit, compact }: Metrics & { compact?: boolean }) {
+  const money = moneyFor(amounts, unit)
+  const exchange = rate(amounts, unit)
+  const cost = money(data.spent)
+  const info = (
+    <MetricInfo label="Average crafting cost">
+      <p>Over many crafts, this is what you spend on bases and materials per finished item.</p>
+      {row.success === 1 ? (
+        <p>This craft always succeeds on the first base.</p>
+      ) : (
+        <p>
+          Divide 1 by the chance per fresh base to get <b>{amount(data.attempts)} tries on average</b>. You
+          might finish on the first try or need more than the average.
+        </p>
+      )}
+      <p>Include failed attempts. Count each material only when you reach its step.</p>
+      {data.spent !== null && exchange ? (
+        <div className="metricMath">
+          {row.success < 1 && (
+            <div>
+              1 ÷ {preciseOdds(row.success)} <span className="approx">≈</span> {amount(data.attempts)} tries
+            </div>
+          )}
+          <div>
+            {money(data.inputs[0].total)} in bases + {money(data.materials)} in materials
+          </div>
+          <b>
+            <span className="approx">≈</span> {cost} per success
+          </b>
+        </div>
+      ) : (
+        <p>
+          {exchange
+            ? 'Enter missing base and material prices or exchange rates to see the cost.'
+            : 'Set the exchange rate in Prices to see the cost.'}
+        </p>
+      )}
+      {amounts.recover === 'yes' && data.misses > 0 && (
+        <p>
+          Failed item sales reduce the net cost used for profit. This figure shows spending before those
+          sales.
+        </p>
+      )}
+      {unit !== 'ex' && exchange && (
+        <p>
+          Selected rate · 1 {unit} = {currencyAmount(exchange, 'ex')}
+        </p>
+      )}
+    </MetricInfo>
+  )
+  if (compact)
+    return (
+      <div className="averageGlance">
+        <span>Avg. cost</span> <b>{cost}</b>
+        {info}
+      </div>
+    )
+  return (
+    <div className="averageMetric">
+      <div className="metricTitle">Average crafting cost {info}</div>
+      <strong>{cost}</strong>
+      <small>
+        {amount(data.attempts)} {data.attempts === 1 ? 'base' : 'bases'} per finished item
+      </small>
+    </div>
+  )
+}
+
+function SuccessChance({ row, data }: Pick<Metrics, 'row' | 'data'>) {
+  const [custom, setCustom] = useState<string>()
+  const value = custom ?? String(data.batch)
+  const tries = Number(value)
+  const odds = custom === undefined ? data.batchOdds : attemptOdds(row.success, tries)
+  const guaranteed = row.success === 1
+  const chance = !odds ? '—' : !guaranteed && odds.hit > 0.9999 ? '>99.99%' : pct(odds.hit)
+  const miss = !odds ? '—' : !guaranteed && odds.miss < 0.0001 ? '<0.01%' : pct(odds.miss)
+  const players = odds && Math.round(100 * odds.hit)
+  const formula = oddsLine(row)
+  const count = tries === 1 ? 'try' : 'tries'
+  return (
+    <div className="successMetric">
+      <div className="metricTitle">
+        Chance of at least one success
+        <MetricInfo label="Chance of at least one success">
+          {guaranteed ? (
+            <p>This craft is guaranteed. One base is enough for a finished item.</p>
+          ) : (
+            odds && (
+              <>
+                {players && players < 100 ? (
+                  <p>
+                    Give 100 players{' '}
+                    <b>
+                      {amount(tries)} {tries === 1 ? 'base' : 'bases'} each
+                    </b>
+                    . About <b>{players}</b> finish at least one item. That leaves <b>{100 - players}</b>{' '}
+                    without a hit.
+                    {tries > 1 && ' A player with multiple hits still counts once.'}
+                  </p>
+                ) : (
+                  <p>
+                    With {amount(tries)} {tries === 1 ? 'base' : 'bases'}, the chance of finishing
+                    empty-handed is <b>{miss}</b>.
+                  </p>
+                )}
+                {tries === 1 ? (
+                  <p>With one base your chance is simply the chance per try.</p>
+                ) : (
+                  <p>
+                    Every fresh base has the same odds. Multiply the miss chances for all {amount(tries)}{' '}
+                    tries to get <b>{miss}</b> for no hits. Subtract that from 100%.
+                  </p>
+                )}
+                {(formula || tries > 1) && (
+                  <div className="metricMath">
+                    {formula && (
+                      <div>
+                        One try · {formula} <span className="approx">≈</span> {pct(row.success)}
+                      </div>
+                    )}
+                    {tries > 1 && (
+                      <div>
+                        1 − (1 − {preciseOdds(row.success)})<sup>{amount(tries)}</sup>{' '}
+                        <span className="approx">≈</span> <b>{chance}</b>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )
+          )}
+          <p>
+            {+data.attempts.toFixed(4) === data.batch
+              ? 'The default is the average number of tries.'
+              : 'We round the average of ' +
+                amount(data.attempts, 4) +
+                ' tries up to ' +
+                amount(data.batch) +
+                '.'}{' '}
+            Edit the count to test your supply of bases. Average cost and profit stay the same.
+          </p>
+        </MetricInfo>
+      </div>
+      <div className="trialLine">
+        <strong aria-live="polite">{chance}</strong>
+        <span>in</span>
+        <input
+          type="number"
+          min="1"
+          step="1"
+          value={value}
+          aria-label="Number of attempts"
+          aria-invalid={!odds}
+          style={{ width: Math.min(14, Math.max(3, value.length)) + 'ch' }}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setCustom(e.target.value)}
+          onBlur={() => {
+            if (!value || tries === data.batch) setCustom(undefined)
+          }}
+        />
+        <span>{count}</span>
+        {custom !== undefined && tries !== data.batch && (
+          <button
+            className="text resetTries"
+            aria-label="Reset to average attempts"
+            title="Reset to average attempts"
+            onClick={() => setCustom(undefined)}
+          >
+            <RotateCcw />
+          </button>
+        )}
+      </div>
+      <small>
+        {odds
+          ? pct(row.success) + ' per try · ' + miss + ' chance of no hits'
+          : 'Use a whole number of tries above zero.'}
+      </small>
+    </div>
+  )
+}
+
 export function CostPanel({
   id,
+  data,
   row,
   amounts,
   unit,
@@ -34,11 +226,8 @@ export function CostPanel({
   sample,
   openOdds,
   edit,
-}: {
+}: Metrics & {
   id: string
-  row: Route
-  amounts: PriceMap
-  unit: Unit
   item: Item
   sample: boolean
   openOdds: (step: Step) => void
@@ -50,45 +239,16 @@ export function CostPanel({
     const list = el.closest('.choices')!
     el.scrollIntoView({ block: el.offsetHeight + 44 > list.clientHeight ? 'start' : 'nearest' })
   }, [])
-  const data = breakdown(row, amounts)
+  const money = moneyFor(amounts, unit)
   const exchange = rate(amounts, unit)
-  const money = (value: number | null, signed = false) => {
-    if (value === null || !exchange) return '—'
-    return currencyAmount(value / exchange, unit, signed)
-  }
   const tone = data.profit === null || data.profit === 0 ? '' : data.profit > 0 ? 'positive' : 'negative'
-  const formula = oddsLine(row)
   const assumed = row.steps.some((s) => s.method.placeholder)
   const retry = row.steps[0].method.follow
   return (
     <section className="costPanel" aria-label="Cost breakdown" ref={panel} id={id}>
       <div className="chances">
-        <div>
-          <span>Success per attempt</span>
-          <strong>
-            {formula && (
-              <small>
-                {formula} <span className="approx">≈</span>{' '}
-              </small>
-            )}
-            {pct(row.success)}
-          </strong>
-        </div>
-        <div>
-          <span>Avg. attempts per success</span>
-          <strong>
-            <small>
-              1 ÷ {pct(row.success)} <span className="approx">≈</span>{' '}
-            </small>
-            {amount(data.attempts)}
-          </strong>
-        </div>
-        <div>
-          <span>
-            At least one success in {amount(data.batch)} {data.batch === 1 ? 'try' : 'tries'}
-          </span>
-          <strong>{pct(data.batchChance)}</strong>
-        </div>
+        <AverageCost row={row} data={data} amounts={amounts} unit={unit} />
+        <SuccessChance row={row} data={data} />
       </div>
       <div className="scroll">
         <table aria-label="Inputs per successful craft">

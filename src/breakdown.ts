@@ -20,6 +20,16 @@ type Input = {
   total: number | null
 }
 
+// A batch fails only if every independent base fails. Keep small hit
+// probabilities accurate and distinguish rounded near-certainty from 100%.
+export function attemptOdds(success: number, tries: number) {
+  if (!Number.isSafeInteger(tries) || tries < 1) return null
+  const logMiss = tries * Math.log1p(-success)
+  return { hit: -Math.expm1(logMiss), miss: Math.exp(logMiss) }
+}
+
+export type Breakdown = ReturnType<typeof breakdown>
+
 // Each new base starts an independent attempt. Over repeated attempts until
 // one success, an input used with probability q is consumed q / p times.
 export function breakdown(row: Route, amounts: PriceMap) {
@@ -27,7 +37,7 @@ export function breakdown(row: Route, amounts: PriceMap) {
   const attempts = 1 / row.success
   const misses = attempts - 1
   const batch = Math.ceil(+attempts.toPrecision(14))
-  const batchChance = -Math.expm1(batch * Math.log1p(-row.success))
+  const batchOdds = attemptOdds(row.success, batch)!
   const base = quote(inEx(amounts, 'base'))
   const sale = quote(inEx(amounts, row.saleKey))
   const recovery = misses === 0 || amounts.recover !== 'yes' ? 0 : quote(inEx(amounts, row.missKey))
@@ -67,7 +77,7 @@ export function breakdown(row: Route, amounts: PriceMap) {
     misses,
     inputs,
     batch,
-    batchChance,
+    batchOdds,
     sale,
     recovery,
     spent,

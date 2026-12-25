@@ -959,7 +959,7 @@ main {
 }
 .steps small {
   position: absolute;
-  bottom: 12px;
+  top: 12px;
   inset-inline: 5px;
   text-align: center;
   color: #bdad99;
@@ -1496,37 +1496,164 @@ nav button,
   font-size: 15px;
   scroll-margin-top: 44px;
 }
+.averageGlance {
+  position: absolute;
+  bottom: 8px;
+  left: 0;
+  width: var(--split);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+  color: #bfb29a;
+  font: 15px/1.2 var(--serif);
+}
+.averageGlance b {
+  font: 17px var(--serif);
+  color: #f0d7ae;
+}
+.metricHelp {
+  display: inline-flex;
+  pointer-events: auto;
+}
+.metricInfo {
+  min-height: 0;
+  height: 26px;
+  width: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border-color: transparent;
+  background: transparent;
+  color: #c9ab7a;
+}
+.metricInfo:hover,
+.metricInfo[aria-expanded='true'] {
+  color: #ffe4ab;
+  background: #e9b86b1c;
+  border-color: #7d6136;
+}
+.metricInfo[aria-pressed='true'] {
+  color: #2b1d09;
+  background: var(--gold);
+}
+.metricTip {
+  position: fixed;
+  z-index: 25;
+  width: min(374px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 15px 17px 11px;
+  border: 1px solid #967540;
+  background: linear-gradient(160deg, #24211c, #131417 70%);
+  color: #ffe0ac;
+  border-radius: 9px;
+  box-shadow: 0 7px 26px #000b;
+  font-size: 15px;
+}
+.metricTip h3 {
+  font: 19px/1.2 var(--serif);
+}
+.metricTip p {
+  margin-top: 8px;
+  line-height: 1.4;
+  color: #dad7d1;
+}
+.metricTip b {
+  color: #ffda93;
+  font-weight: 500;
+}
+.metricMath {
+  margin-top: 9px;
+  color: #efebe1;
+  background: #100f0ecc;
+  padding: 8px 10px;
+  text-align: center;
+  border-radius: 4px;
+  font-family: var(--serif);
+}
+.metricTip small {
+  margin-top: 11px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid #433a2b;
+  color: #b7ad9b;
+  font-size: 13px;
+}
+.metricTip small svg {
+  width: 14px;
+  height: 14px;
+}
 .chances {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1.18fr;
+  grid-template-columns: 1fr 1.1fr;
   text-align: center;
-  padding: 14px 0;
+  padding: 12px 0;
   background: linear-gradient(180deg, #29251e, #201f1e);
 }
 .chances > div {
   padding: 0 9px;
+  min-width: 0;
 }
 .chances > div + div {
   border-left: 1px solid #554833;
 }
+.metricMath .approx,
 .costPanel .approx {
   font-family: sans-serif;
 }
-.chances div > span {
-  display: block;
-  font: 15px/1.2 var(--serif);
-  color: #cec1aa;
+.metricTitle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font: 16px/1.2 var(--serif);
+  color: #e2d4bc;
 }
 .chances strong {
   display: block;
-  color: #ffda93;
-  font: 22px/1.2 var(--serif);
-  margin-top: 4px;
+  color: #ffe1aa;
+  font: 26px/1.25 var(--serif);
 }
 .chances small {
-  display: inline;
-  font-size: 16px;
+  margin-top: 3px;
+  font-size: 14px;
   color: #c7bca9;
+}
+.trialLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  color: #d3c7b4;
+  font: 16px var(--serif);
+}
+.trialLine strong {
+  color: #f2dfbd;
+  font-size: 22px;
+  line-height: 1.48;
+  margin-right: 4px;
+}
+.trialLine input {
+  box-sizing: content-box;
+  padding: 3px 6px;
+  text-align: center;
+  background: #171612;
+  color: #ffdd9b;
+  border-color: #735e40;
+  border-radius: 5px;
+}
+.trialLine input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+.trialLine .resetTries {
+  padding: 4px;
+}
+.trialLine .resetTries:hover {
+  background: #e6ba721a;
 }
 .costPanel table {
   font: 16px/1.2 var(--serif);
@@ -1651,18 +1778,22 @@ nav button,
   .costInput {
     gap: 7px;
   }
-  .chances span,
+  .metricTitle,
   .costPanel td small {
     font-size: 13px;
   }
   .chances {
     padding-block: 11px;
   }
-  .chances strong {
-    font-size: 20px;
+  .chances .averageMetric strong {
+    font-size: 23px;
   }
+  .averageGlance,
   .chances small {
-    font-size: 14px;
+    font-size: 13px;
+  }
+  .averageGlance b {
+    font-size: 15px;
   }
 }
 @media (max-width: 965px) {
@@ -1701,7 +1832,13 @@ nav button,
     font-size: 18px;
   }
   .chances small {
-    display: block;
+    font-size: 12px;
+  }
+  .averageGlance {
+    gap: 3px;
+  }
+  .metricTitle {
+    font-size: 14px;
   }
   .costToggle {
     font-size: 14px;

@@ -30,6 +30,16 @@ def check():
         if (!craft.querySelector('.costPanel')) { craft.querySelector('.costToggle').click(); return false }
         if (craft.querySelector('.costEquation strong')?.textContent !== '+56 ex') return false
         if (craft.querySelector('tbody td:nth-child(3)')?.textContent !== '1') return false
+        if (craft.querySelector('.averageMetric strong')?.textContent !== '24 ex') return false
+        if (craft.querySelector('.trialLine strong')?.textContent !== '100%') return false
+        if (!window.checkedHelp) {
+            const info = craft.querySelector('.averageMetric .metricInfo')
+            if (info.getAttribute('aria-pressed') !== 'true') { info.click(); return false }
+            if (!document.querySelector('.metricTip')?.innerText.includes('first base')) return false
+            window.checkedHelp = true
+            info.click()
+            return false
+        }
         const selected = document.querySelector('.base.selected')
         if (selected?.querySelector('.modTier')?.textContent !== 'T2') return false
         if (selected.querySelector('.rollRange')?.textContent !== '(31–35)') return false
@@ -52,4 +62,4 @@ assert state["success"], "Linux host did not load, calculate and save the sample
 with sqlite3.connect(app.storage / 'pocraft.sqlite') as db:
     assert 'Vaal Greaves' in db.execute("SELECT value FROM state WHERE key='plans'").fetchone()[0]
     assert 'Ruby Ring' in db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0]
-print("Native GTK/WebKit launch, item calculation and SQLite save passed")
+print("Native GTK/WebKit launch, item calculation, pinned help and SQLite save passed")

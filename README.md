@@ -40,7 +40,14 @@ Earlier saved minimums are mapped to whole tiers. If expanding a tier would admi
 
 ## Cost per successful craft
 
-Choose **Expand costs** beneath a result. The first row shows your success chance, the average number of attempts to get one success, and the chance of at least one success in that many attempts rounded up. For a 5% chance, the average is 20 attempts. In 20 independent tries the chance of at least one success is about 64.15%.
+**Avg. cost** below each row of materials is the average spend on all bases and materials for one finished item. It includes the cost of unsuccessful attempts, before any resale of failed items. Compare it with the price of one sale to judge long-term profitability. A single item can take more or fewer attempts.
+
+Choose **Expand costs** to see two figures side by side. Hover over either info icon or focus it with the keyboard for the calculation using that craft's numbers. Click or press Enter to pin the explanation. Click the icon again, click outside or press Esc to dismiss it.
+
+- **Average crafting cost** uses the full average number of attempts, including the fractional part. Each material costs its unit price times its average quantity.
+- **Chance of at least one success** answers “Will I finish at least one item with the bases I have?” The default number of tries is the average rounded up. Edit it to compare supplies of bases or use the reset arrow to return to the default. You can change the count while the explanation is pinned. Each panel starts at its default when reopened. Changing this count leaves the average cost and total profit unchanged.
+
+For the sample Ironmail Gauntlets, 61.1 average attempts at 9 ex each cost 549.9 ex per finished item. If 100 players each have 62 bases, about 64 players will get at least one success. About 36 will use every base without a hit. The probability counts each successful player once, even if they make several items. Assuming independent attempts, the probability of at least one hit in `n` tries is `1 − (1 − p)ⁿ`, where `p` is the success probability on a fresh base.
 
 The table lists the average quantities, unit prices and totals for a single success. Each new attempt uses a new base. Materials used only on some attempts have lower counts. Hover over a quantity to see the calculation. Click the step odds to inspect the eligible weights or guaranteed tiers. **Edit prices** updates the open breakdown.
 

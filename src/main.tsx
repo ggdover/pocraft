@@ -20,6 +20,7 @@ import { Dialog, Import, SearchDialog, type SearchProps } from './controls'
 import { Art, ItemDetails, Orb } from './inventory'
 import { Help, Market, Odds } from './details'
 import { Choice, Configure, Info, PriceDialog } from './options'
+import { MetricHelp } from './MetricInfo'
 import { economics, fresh, routes, tierPlan, withExamples, type Plan, type Saved, type Step } from './routes'
 import { successfulItem } from './outcome'
 import { samples } from './samples'
@@ -350,22 +351,24 @@ function Planner() {
               </h2>
             </div>
             <div className="choices" ref={list}>
-              {ranked.map((row) => (
-                <Choice
-                  key={index + ':' + row.id}
-                  row={row}
-                  amounts={amounts}
-                  result={results.get(row)!}
-                  item={item}
-                  sample={plan.sample}
-                  openOdds={showOdds}
-                  unit={unit}
-                  open={(prices = false) => {
-                    setStartAtPrices(prices)
-                    inspect(row.id)
-                  }}
-                />
-              ))}
+              <MetricHelp>
+                {ranked.map((row) => (
+                  <Choice
+                    key={index + ':' + row.id}
+                    row={row}
+                    amounts={amounts}
+                    result={results.get(row)!}
+                    item={item}
+                    sample={plan.sample}
+                    openOdds={showOdds}
+                    unit={unit}
+                    open={(prices = false) => {
+                      setStartAtPrices(prices)
+                      inspect(row.id)
+                    }}
+                  />
+                ))}
+              </MetricHelp>
               {!ranked.length && (
                 <div className="empty">
                   <LockKeyhole />

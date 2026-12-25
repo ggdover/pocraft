@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { successfulItem, canReroll } from '../src/outcome'
-import { breakdown, weightTotals } from '../src/breakdown'
+import { attemptOdds, breakdown, weightTotals } from '../src/breakdown'
 import { samples } from '../src/samples'
 import { parseItem, type Tier } from '../src/item'
 import { cutoff, eligible, price, targetTier, simulate, strategies, targets, value } from '../src/engine'
@@ -579,6 +579,39 @@ function resistanceRoute(item: typeof boots, min = 100, approx = false) {
   )
 }
 
+test('changing the supply of bases changes the chance of finishing, even at fixed single-base odds', () => {
+  for (const [tries, expected] of [
+    [1, 0.05],
+    [7, 0.301662704],
+    [20, 0.641514078],
+    [24, 0.708010976],
+    [45, 0.900559743],
+    [59, 0.951505475],
+  ]) {
+    const odds = attemptOdds(0.05, tries)!
+    near(odds.hit, expected)
+    near(odds.miss + odds.hit, 1)
+  }
+  for (const n of [0, -5, 2.1, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])
+    assert.equal(attemptOdds(0.05, n), null)
+  assert.deepEqual(attemptOdds(1, 1), { hit: 1, miss: 0 })
+  assert(attemptOdds(0.05, 1000)!.miss > 0)
+  near(attemptOdds(1e-12, 1e12)!.hit, 1 - Math.exp(-1))
+})
+
+test('the gauntlets use fractional expected cost and a whole number of bases for the odds', () => {
+  const target = targets(gloves)[0]
+  const { rows } = routes(gloves, target, cutoff(target), false, true, false)
+  const prices = withExamples(fresh(gloves.raw, true, 'Standard'), rows)
+  const data = breakdown(rows[0], prices)
+  near(data.attempts, 61.1)
+  near(data.spent!, 549.9)
+  near(data.profit!, -129.9)
+  assert.equal(data.batch, 62)
+  near(data.batchOdds.hit, 0.64053035)
+  near(data.batchOdds.miss, 0.35946965)
+})
+
 test('one-in-twenty resistance finish needs an average of twenty bases, essences and Greater Exalts', () => {
   // Four unblocked T1 suffixes of weight 100 each compete with weight 7,600.
   const base = parseItem(boots.raw.replace('+34% to Fire Resistance', '+25 to Strength'))
@@ -608,7 +641,7 @@ test('one-in-twenty resistance finish needs an average of twenty bases, essences
     [400, 80, 60],
   )
   assert.equal(report.batch, 20)
-  near(report.batchChance, 1 - Math.pow(0.95, 20))
+  near(report.batchOdds.hit, 1 - Math.pow(0.95, 20))
   near(report.spent!, 540)
   near(report.recovered!, 0)
   near(report.netCost!, 540)
@@ -748,7 +781,7 @@ test('costs remain available without resale quotes and missing inputs never beco
   assert.equal(free.recovered, 0)
   assert.equal(free.netCost, 4)
   assert.equal(free.profit, 76)
-  assert.equal(free.batchChance, 1)
+  assert.equal(free.batchOdds.hit, 1)
   const noSale = breakdown(chain, { ...costs, [chain.saleKey]: '' })
   assert(noSale.netCost! > 0)
   assert.equal(noSale.profit, null)

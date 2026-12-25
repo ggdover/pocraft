@@ -275,9 +275,14 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Read the profit</h3>
       <p>
-        Choose <b>Expand costs</b> for the average quantities and total cost to get one successful craft.
-        Click a step’s odds to inspect the weights. Hover over a quantity to see how often you reach that
-        step. These averages assume independent attempts. A run can take more or fewer bases.
+        <b>Avg. cost</b> under the materials is the long-run spend per finished item. Choose{' '}
+        <b>Expand costs</b> to see the quantities and the chance of finishing at least one item. Change the
+        number of tries to match your supply of bases. This only changes the odds for that many tries.
+      </p>
+      <p>
+        Hover over an info icon for an example using your craft. Click to pin it, then click again or press
+        Esc to close. Click a step’s odds to inspect the weights, or hover over a quantity to see how often
+        you reach that step.
       </p>
       <p>
         Choose a minimum tier in Craft options. Every roll in that tier or better counts. Finished item
@@ -299,7 +304,7 @@ export function Help({ close }: { close: () => void }) {
         different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.7.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.8.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

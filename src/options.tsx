@@ -7,7 +7,8 @@ import { bounds, type Item } from './item'
 import { canReroll, successfulItem } from './outcome'
 import { CHAOS, DIV, EX, currencyAmount, rate, units, type Unit } from './market'
 import { economics, resultLine, type Plan, type Route, type Step } from './routes'
-import { CostPanel } from './CostPanel'
+import { AverageCost, CostPanel } from './CostPanel'
+import { breakdown } from './breakdown'
 
 type Update = (delta: Partial<Plan>) => void
 type Prices = { plan: Plan; amounts: PriceMap; update: Update; close: () => void }
@@ -60,7 +61,7 @@ export function Choice({
 }) {
   const [expanded, expand] = useState(false)
   const id = useId()
-  const { ev } = economics(row, amounts)
+  const data = breakdown(row, amounts)
   const description = [
     exampleLabel(row, result),
     result.name,
@@ -98,10 +99,11 @@ export function Choice({
             <ItemDetails item={result} card />
             <span className="resultFooter">
               <span className="totalLabel">Total profit</span>
-              <Profit net={ev?.profit} amounts={amounts} unit={unit} />
+              <Profit net={data.profit ?? undefined} amounts={amounts} unit={unit} />
             </span>
           </span>
         </button>
+        {!expanded && <AverageCost compact row={row} data={data} amounts={amounts} unit={unit} />}
         <button
           className="costToggle"
           aria-expanded={expanded}
@@ -115,6 +117,7 @@ export function Choice({
       {expanded && (
         <CostPanel
           id={id}
+          data={data}
           item={item}
           row={row}
           amounts={amounts}

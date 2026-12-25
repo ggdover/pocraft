@@ -53,7 +53,9 @@ export function AverageCost({ row, data, amounts, unit, compact }: Metrics & { c
       )}
       {row.success < 1 && (
         <p>
-          If a craft fails, you still pay for the base and the materials you used. Skipped steps add no cost.
+          {row.materials.length > 1
+            ? 'If a multi-step craft fails before the final step, you pay only for the base and the materials used up to that point. Skipped steps add no cost.'
+            : 'If a craft fails, you still pay for the base and the materials you used.'}
         </p>
       )}
       {data.spent !== null && exchange ? (

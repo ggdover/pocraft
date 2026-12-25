@@ -1,9 +1,10 @@
 import { Fragment } from 'react'
-import { ArrowRight, ArrowUpRight, Bookmark, ChartNoAxesColumn, ChevronDown } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Bookmark, ChartNoAxesColumn, ChevronDown, Dices } from 'lucide-react'
 import { Dialog, Amount, pct, decimal } from './controls'
-import { ItemSlot, Orb, Material, ItemTitle } from './inventory'
+import { ItemDetails, Orb, Material } from './inventory'
 import { type PriceMap, type Target, cutoff } from './engine'
 import { type Item } from './item'
+import { canReroll, successfulItem } from './outcome'
 import { CHAOS, DIV, EX, rate, units, type Unit } from './market'
 import { economics, resultLine, type Plan, type Route, type Step } from './routes'
 
@@ -34,29 +35,42 @@ export function Profit({ net, unit, amounts }: { net?: number; unit: Unit; amoun
   )
 }
 
+function exampleLabel(row: Route, result: Item) {
+  if (!row.steps[0].method.follow) return 'Example success'
+  return result.mods.filter((m) => m.added).length === 2
+    ? 'Example · Hit on retry'
+    : 'Example · First roll hit'
+}
+
 export function Choice({
   row,
   amounts,
   unit,
-  item,
+  result,
   open,
 }: {
   row: Route
   amounts: PriceMap
   unit: Unit
-  item: Item
+  result: Item
   open: () => void
 }) {
   const { ev } = economics(row, amounts)
-  const mods = row.steps.map(resultLine)
+  const description = [
+    exampleLabel(row, result),
+    result.name,
+    result.base,
+    ...result.mods.map((m) => m.text),
+  ].join(' · ')
   return (
     <button
       className="choice"
       onClick={open}
-      aria-description={row.rarity + ' ' + item.base + ' · ' + mods.join(', ')}
+      aria-description={description}
       aria-label={row.materials.map((m) => m.label).join(' → ')}
     >
       <span className="steps">
+        {row.steps[0].method.follow && <small>Retry if eligible</small>}
         {row.materials.map((method, i) => (
           <Fragment key={i}>
             {i > 0 && <ArrowRight className="arrow" />}
@@ -65,15 +79,11 @@ export function Choice({
         ))}
       </span>
       <span className="result">
-        <ItemSlot item={item} result={{ rarity: row.rarity, mods }} />
-        <ItemTitle rarity={row.rarity}>{item.base}</ItemTitle>
-        <span className="newStats">
-          {mods.map((text, i) => (
-            <span key={i}>{text}</span>
-          ))}
-          {row.steps[0].method.follow && <small>Retry if eligible</small>}
+        <ItemDetails item={result} card />
+        <span className="resultFooter">
+          <span>{exampleLabel(row, result)}</span>
+          <Profit net={ev?.profit} amounts={amounts} unit={unit} />
         </span>
-        <Profit net={ev?.profit} amounts={amounts} unit={unit} />
       </span>
     </button>
   )
@@ -269,6 +279,7 @@ export function Info({
   update,
   close,
   item,
+  result,
   row,
   unit,
   openOdds,
@@ -276,6 +287,7 @@ export function Info({
   save,
 }: Prices & {
   item: Item
+  result: Item
   row: Route
   unit: Unit
   openOdds: (s: Step) => void
@@ -283,6 +295,17 @@ export function Info({
   save: () => void
 }) {
   const { ev, cost } = economics(row, amounts)
+  function reroll() {
+    const current = result.mods.map((m) => m.text).join('\n')
+    for (let i = 0; i < 16; i++) {
+      const seed = 1 + Math.floor(Math.random() * 0xffffffff)
+      const next = successfulItem(item, row, seed)
+      if (next.mods.map((m) => m.text).join('\n') !== current) {
+        update({ previewSeeds: { ...plan.previewSeeds, [row.id]: seed } })
+        return
+      }
+    }
+  }
   const fields = [
     ['base', 'Starting item', 'base'],
     [row.saleKey, 'Successful craft', 'win'],
@@ -291,21 +314,26 @@ export function Info({
   const unique = [...new Map(row.materials.map((m) => [m.code, m])).values()]
   return (
     <Dialog title="Craft details" close={close} wide>
-      <section className="outcome">
+      <section className="finishedItem">
         <div className="row">
-          <ItemTitle rarity={row.rarity}>{item.base}</ItemTitle>
-          <button className="icon push" aria-label="Search finished item" onClick={() => search('win')}>
+          <span>{exampleLabel(row, result)}</span>
+          {canReroll(row) && (
+            <button className="text push" onClick={reroll}>
+              <Dices /> Roll another success
+            </button>
+          )}
+          <button
+            className="icon"
+            title="Search finished item"
+            aria-label="Search finished item"
+            onClick={() => search('win')}
+          >
             <ArrowUpRight />
           </button>
         </div>
-        {item.mods.map((m, i) => (
-          <div key={i}>{m.text}</div>
-        ))}
-        {row.steps.map((s) => (
-          <div key={s.target.family} className="positive">
-            {resultLine(s)}
-          </div>
-        ))}
+        <div aria-live="polite">
+          <ItemDetails item={result} card />
+        </div>
       </section>
       {row.steps.length > 1 && (
         <p className="note">Continue only after each target hits. Stop on the first miss.</p>

@@ -21,6 +21,7 @@ import { Art, ItemDetails, Orb } from './inventory'
 import { Help, Market, Odds } from './details'
 import { Choice, Configure, Info, PriceDialog } from './options'
 import { economics, fresh, routes, withExamples, type Plan, type Saved, type Step } from './routes'
+import { successfulItem } from './outcome'
 import { samples } from './samples'
 import { desktop } from './bridge'
 import './fontin.css'
@@ -82,6 +83,10 @@ function Planner() {
   const { rows, missing } = useMemo(
     () => routes(item, target, plan.min === '' ? NaN : +plan.min, plan.retry, plan.approx, separate),
     [item, target, plan.min, plan.retry, plan.approx, separate],
+  )
+  const results = useMemo(
+    () => new Map(rows.map((row) => [row, successfulItem(item, row, plan.previewSeeds?.[row.id])])),
+    [item, rows, plan.previewSeeds],
   )
   const amounts = withExamples(plan, rows)
   const ranked =
@@ -338,7 +343,9 @@ function Planner() {
             </header>
             <div className="labels">
               <h2>Crafting steps</h2>
-              <h2>Resulting item</h2>
+              <h2 className="resultLabel">
+                Resulting item <span className="newLegend">New modifier</span>
+              </h2>
             </div>
             <div className="choices" ref={list}>
               {ranked.map((row) => (
@@ -346,7 +353,7 @@ function Planner() {
                   key={row.id}
                   row={row}
                   amounts={amounts}
-                  item={item}
+                  result={results.get(row)!}
                   unit={unit}
                   open={() => inspect(row.id)}
                 />
@@ -514,6 +521,7 @@ function Planner() {
           {...editing}
           item={item}
           row={chosen}
+          result={results.get(chosen)!}
           unit={unit}
           close={() => inspect('')}
           openOdds={showOdds}

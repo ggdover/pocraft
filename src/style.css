@@ -369,21 +369,8 @@ td:first-child {
   color: #8888ff;
   overflow-wrap: anywhere;
 }
-.outcome .row {
-  position: relative;
-  display: block;
-}
 .outcome .itemTitle {
   margin-bottom: 9px;
-}
-.outcome .row .itemTitle {
-  padding-inline: 46px;
-}
-.outcome .icon {
-  position: absolute;
-  top: 3px;
-  right: 28px;
-  color: #f0dda0;
 }
 .outcome p {
   margin: 0 0 5px;
@@ -862,44 +849,84 @@ main {
   stroke-width: 1.6;
 }
 .result {
-  display: grid;
-  grid-template-columns: 94px minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto;
-  align-items: center;
-  padding: 10px 15px 9px 13px;
-  gap: 5px 14px;
-  border-left: 1px solid #393329;
-  background: linear-gradient(110deg, #101010, #080808);
-  border-radius: 0 9px 9px 0;
-}
-.itemArt {
-  grid-column: 1;
-  grid-row: 1/-1;
-  position: relative;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(ellipse at center, #272237 0%, #131522 70%);
-  border: 1px solid #373441;
-  width: 90px;
-  height: 90px;
-  margin: auto;
-}
-.itemArt .gear {
-  width: 96%;
-  height: 96%;
-  position: absolute;
-}
-.result .itemTitle {
-  grid-column: 2;
-}
-.newStats {
   display: flex;
   flex-direction: column;
-  text-align: center;
-  font: 17px/1.25 var(--serif);
-  color: #8888ff;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  padding: 3px;
+  border-left: 1px solid #393329;
+  background: #070706;
+  border-radius: 0 9px 9px 0;
 }
+.result .inventoryDetails {
+  padding-bottom: 5px;
+}
+.resultFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: auto 11px 0;
+  padding: 6px 0 3px;
+  border-top: 1px solid #332a1f;
+  color: #b7aa92;
+  font: 14px/1.2 var(--serif);
+}
+.resultLabel,
+.finishedItem > .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.finishedItem > .row {
+  color: var(--gold);
+  margin-bottom: 6px;
+}
+.finishedItem .icon {
+  margin-left: auto;
+}
+.finishedItem .text + .icon {
+  margin-left: 0;
+}
+.newLegend,
+.added .affixSide,
+.added .modTier,
+.explicitLine.added {
+  color: #78d7cb;
+}
+.newLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  letter-spacing: 0.3px;
+}
+.newLegend::before,
+.added .affixSide::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.added .affixSide::before {
+  margin: 0 4px 2px 1px;
+}
+.explicitLine.added {
+  background: linear-gradient(90deg, transparent, #62cbb510 25%, #62cbb510 75%, transparent);
+}
+.steps {
+  position: relative;
+  justify-content: center;
+}
+.steps small {
+  position: absolute;
+  bottom: 12px;
+  inset-inline: 5px;
+  text-align: center;
+  color: #bdad99;
+}
+
 .profit,
 .pending {
   display: inline-flex;
@@ -909,12 +936,6 @@ main {
   white-space: nowrap;
   font: 19px/1.15 var(--serif);
   letter-spacing: -0.3px;
-}
-.result .profit,
-.result .pending {
-  align-self: flex-end;
-  margin-left: auto;
-  grid-column: 2;
 }
 .pending {
   color: var(--gold);
@@ -1014,8 +1035,7 @@ dialog .actions .pending {
   .choice {
     min-height: 142px;
   }
-  .steps,
-  .result {
+  .steps {
     padding-left: 36px;
   }
   .labels h2 {
@@ -1028,9 +1048,6 @@ dialog .actions .pending {
   .steps .token .material {
     width: 52px !important;
     height: 52px !important;
-  }
-  .newStats {
-    font-size: 18px;
   }
 }
 @media (max-width: 1210px) {
@@ -1051,24 +1068,8 @@ dialog .actions .pending {
     width: 41px !important;
     height: 41px !important;
   }
-  .result {
-    grid-template-columns: 72px minmax(0, 1fr);
-    gap: 5px 9px;
-    padding: 8px 11px;
-  }
   .labels h2 {
     padding-left: 17px;
-  }
-  .itemArt {
-    width: 70px;
-    height: 70px;
-  }
-  .newStats {
-    font-size: 16px;
-  }
-  .result .itemTitle {
-    font-size: 18px;
-    min-height: 30px;
   }
   .profit {
     font-size: 18px;
@@ -1099,21 +1100,6 @@ dialog .actions .pending {
   .steps svg.arrow {
     width: 16px;
   }
-  .result {
-    grid-template-columns: 60px minmax(0, 1fr);
-    padding: 8px;
-    gap: 4px 8px;
-  }
-  .itemArt {
-    width: 60px;
-    height: 60px;
-  }
-  .result .itemTitle {
-    font-size: 17px;
-  }
-  .newStats {
-    font-size: 15px;
-  }
   .bar h1 {
     font-size: 23px;
   }
@@ -1140,10 +1126,6 @@ dialog .actions .pending {
   .choice {
     min-height: 107px;
     margin-bottom: 10px;
-  }
-  .result {
-    padding-top: 12px;
-    padding-bottom: 12px;
   }
 }
 
@@ -1230,7 +1212,6 @@ nav button,
     'liga' 0,
     'clig' 0;
 }
-.inventoryDetails > .positive,
 .inventoryDetails > .negative {
   display: block;
   padding-inline: 8px;
@@ -1244,14 +1225,14 @@ nav button,
   min-height: 54px;
   padding-inline: 44px;
 }
-.base .inventoryDetails {
+:is(.base, .result) .inventoryDetails {
   border: none;
   font-size: 16px;
 }
-.base .inventoryDetails .itemTitle {
+:is(.base, .result) .inventoryDetails .itemTitle {
   font-size: 18px;
 }
-.base .inventoryDetails .itemTitle.double {
+:is(.base, .result) .inventoryDetails .itemTitle.double {
   min-height: 48px;
 }
 .itemFacts {
@@ -1339,6 +1320,11 @@ nav button,
   align-items: baseline;
   gap: 3px;
 }
+.explicitLine.added,
+.result .explicitLine,
+.finishedItem .explicitLine {
+  grid-template-columns: 52px minmax(0, 1fr) 25px;
+}
 .modLine + .modLine {
   margin-top: 3px;
 }
@@ -1346,6 +1332,7 @@ nav button,
   color: #a49d90;
   font-size: 13px;
   text-align: left;
+  white-space: nowrap;
 }
 .modTier {
   color: #ccb590;
@@ -1381,10 +1368,10 @@ nav button,
   .steps svg.arrow {
     width: 16px;
   }
-  .base .inventoryDetails {
+  :is(.base, .result) .inventoryDetails {
     font-size: 15px;
   }
-  .base .inventoryDetails .itemTitle {
+  :is(.base, .result) .inventoryDetails .itemTitle {
     font-size: 17px;
   }
   .itemFacts {
@@ -1414,10 +1401,10 @@ nav button,
   .steps svg.arrow {
     width: 14px;
   }
-  .base .inventoryDetails {
+  :is(.base, .result) .inventoryDetails {
     font-size: 14px;
   }
-  .base .inventoryDetails .itemTitle {
+  :is(.base, .result) .inventoryDetails .itemTitle {
     font-size: 16px;
   }
   .affixSide,
@@ -1430,12 +1417,10 @@ nav button,
   .explicitLine {
     grid-template-columns: 34px minmax(0, 1fr) 20px;
   }
-  .result {
-    grid-template-columns: 49px minmax(0, 1fr);
-  }
-  .itemArt {
-    width: 49px;
-    height: 49px;
+  .explicitLine.added,
+  .result .explicitLine,
+  .finishedItem .explicitLine {
+    grid-template-columns: 47px minmax(0, 1fr) 20px;
   }
   .bar .priceButton,
   .unit select {
@@ -1458,12 +1443,5 @@ nav button,
   .steps .token {
     width: 37px;
     height: 37px;
-  }
-  .result {
-    grid-template-columns: 41px minmax(0, 1fr);
-  }
-  .itemArt {
-    width: 41px;
-    height: 41px;
   }
 }

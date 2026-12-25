@@ -85,6 +85,17 @@ try {
     'rgb(255, 255, 119)',
   )
   assert.match(await rows.first().locator('.itemArt img').getAttribute('src'), /BootsStr05.webp/)
+  const card = rows.first().locator('.inventoryDetails')
+  assert.equal(await card.locator('.itemTitle.double.Rare span').textContent(), 'Vaal Greaves')
+  for (const selector of ['.itemLevel', '.propertyList', '.requires', '.explicitLine:not(.added)']) {
+    assert.deepEqual(
+      await card.locator(selector).allTextContents(),
+      await boots.locator(selector).allTextContents(),
+    )
+  }
+  assert.deepEqual(await card.locator('.modTier').allTextContents(), ['T2', 'T3', 'T3', 'T2'])
+  assert.match(await card.locator('.added').first().textContent(), /\+115\(100–119\) to maximum Life/)
+  assert.match(await card.locator('.added').last().textContent(), /\+38\(36–40\)% to Cold Resistance/)
   const last = rows.nth(1).locator('.token').last()
   await last.hover()
   await page.getByRole('tooltip').filter({ hasText: 'Perfect Exalted Orb' }).waitFor()
@@ -95,13 +106,13 @@ try {
   await rows.nth(1).locator('.itemArt').hover()
   const preview = page.getByRole('tooltip')
   assert.match(await preview.innerText(), /34\(31–35\)% to Fire Resistance/)
-  assert.equal(await preview.locator('.positive').count(), 3)
+  assert.equal(await preview.locator('.added').count(), 3)
   await page.mouse.move(0, 0)
   assert.equal(await bases.count(), 4)
   assert.equal(await rows.count(), 7)
   assert.equal(await rows.nth(1).locator('.steps .token').count(), 3)
   assert.equal(await rows.nth(1).locator('.steps .arrow').count(), 2)
-  assert.equal(await rows.nth(1).locator('.newStats span').count(), 3)
+  assert.equal(await rows.nth(1).locator('.result .added').count(), 3)
   assert((await rows.locator('.profit.negative').count()) > 0)
   await edit('Profit currency').selectOption('chaos')
   await check('+5.1 chaos')
@@ -117,6 +128,16 @@ try {
   await click('Done')
   await check('+25.5 ex')
   await click(body)
+  const detail = page.locator('.finishedItem .inventoryDetails')
+  const single = button(body).locator('.result .inventoryDetails')
+  const original = await detail.textContent()
+  assert.equal(original, await single.textContent())
+  await click('Roll another success')
+  const rerolled = await detail.textContent()
+  assert.notEqual(rerolled, original)
+  assert.equal(rerolled, await single.textContent())
+  assert.equal(await button(body).locator('.profit').innerText(), '+25.5 ex')
+  assert.equal(await boots.locator('.explicitLine').count(), 2)
   await click('Why these odds? Step 1')
   await click('Simulate 100,000')
   await page.getByText(/hits ·/).waitFor()
@@ -130,12 +151,16 @@ try {
   await click('Done')
   await click(body)
   await check('5%')
+  assert.equal(await button('Roll another success').count(), 0)
+  assert.match(await detail.locator('.added').textContent(), /\+119\(100–119\)/)
   await escape()
   await click('Craft options')
   await edit('Minimum roll').fill('110')
   await page.getByRole('checkbox', { name: /Retry on a miss/ }).check()
   await click('Done')
   await check('Retry if eligible')
+  const retry = rows.filter({ hasText: 'Hit on retry' }).first()
+  assert.equal(await retry.locator('.added').count(), 2)
   await click('Craft options')
   await page.getByRole('checkbox', { name: /Retry on a miss/ }).uncheck()
   await click('Done')
@@ -149,6 +174,7 @@ try {
   await click('Saved plans')
   await click('Open')
   assert.equal(await edit(body + ' cost').inputValue(), '42')
+  assert.equal(await detail.textContent(), rerolled)
   await escape()
   assert.equal(await bases.count(), 5)
   await click('Base details')
@@ -159,6 +185,17 @@ try {
     await bases.filter({ hasText: name }).click()
     await rows.first().filter({ hasText: name }).waitFor()
     assert((await rows.count()) >= 3)
+    if (name === 'Ruby Ring') {
+      assert.equal(
+        await card.locator('.itemTitle').textContent(),
+        await ring.locator('.itemTitle').textContent(),
+      )
+      assert.equal(
+        await card.locator('.affixGroup').first().textContent(),
+        await ring.locator('.affixGroup').first().textContent(),
+      )
+      assert.equal(await card.locator('.explicitLine:not(.added)').count(), 3)
+    }
   }
   await click(/Add base/)
   await edit('Item text').fill('bad item')

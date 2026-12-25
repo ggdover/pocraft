@@ -253,6 +253,11 @@ export function Help({ close }: { close: () => void }) {
         its affix name and tier source. T? means the tier is unknown. Stats labeled Base come from the
         reference catalog when the item text omits them.
       </p>
+      <p>
+        Each result shows one successful example. Teal diamonds mark the new modifiers. The game decides the
+        actual rolls and new rare names. Click a row and choose <b>Roll another success</b> to see a different
+        possible result when several rolls qualify. This leaves your prices, odds and starting item unchanged.
+      </p>
       <h3>Read the profit</h3>
       <p>
         Green is an expected gain per attempt. Red is a loss. The estimate includes the value recovered on
@@ -269,7 +274,7 @@ export function Help({ close }: { close: () => void }) {
         different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.4.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.5.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

@@ -23,6 +23,9 @@ def check():
         if (window.attemptedSave) return document.body.innerText.includes('Plan saved locally')
         const option = document.querySelector('.choice[aria-label="Greater Essence of the Body"]')
         if (!option || !option.innerText.includes('+25.5 ex')) return false
+        if (option.querySelectorAll('.explicitLine').length !== 3) return false
+        if (option.querySelector('.added .modTier')?.textContent !== 'T3') return false
+        if (option.querySelector('.added .rollRange')?.textContent !== '(100–119)') return false
         const selected = document.querySelector('.base.selected')
         if (selected?.querySelector('.modTier')?.textContent !== 'T2') return false
         if (selected.querySelector('.rollRange')?.textContent !== '(31–35)') return false

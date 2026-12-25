@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { successfulItem, canReroll } from '../src/outcome'
 import { samples } from '../src/samples'
 import { parseItem, type Tier } from '../src/item'
 import { cutoff, eligible, price, rollFraction, simulate, strategies, targets, value } from '../src/engine'
@@ -413,4 +414,130 @@ test('base references fill gaps but never replace item values or create unrolled
   assert.deepEqual(weapon.baseStats, ['Attacks per Second: 1.2'])
   assert.equal(weapon.requires, 'Level 40, 80 Dex')
   assert.equal(weapon.baseRequires, false)
+})
+
+function singleResult(item: typeof boots, family: string, minimum?: number) {
+  const target = targets(item).find((t) => t.family === family)!
+  return routes(item, target, minimum ?? cutoff(target), false, true, false).rows.find(
+    (r) => r.steps.length === 1,
+  )!
+}
+
+test('the completed item keeps all original details and adds concrete rolls with their full natural tiers', () => {
+  const before = structuredClone(boots)
+  const result = successfulItem(boots, chain)
+  assert.deepEqual(boots, before)
+  assert.equal(result.rarity, 'Rare')
+  assert.notEqual(result.name, boots.name)
+  for (const key of ['level', 'base', 'kind', 'requires', 'stats', 'flags'] as const)
+    assert.deepEqual(result[key], boots[key])
+  assert.deepEqual(result.mods.slice(0, 2), boots.mods)
+  assert.equal(result.mods.length, 5)
+  assert.equal(result.mods[2].text, '+115 to maximum Life')
+  assert.equal(result.mods[2].display, '+115(100-119) to maximum Life')
+  assert.equal(result.mods[2].rank, 3)
+  assert.equal(result.mods[2].rankSource, 'catalog')
+  assert.deepEqual(
+    result.mods.map((m) => m.side),
+    ['Prefix', 'Suffix', 'Prefix', 'Suffix', 'Suffix'],
+  )
+  const rare = successfulItem(ring, singleResult(ring, life))
+  assert.equal(rare.name, ring.name)
+  assert.deepEqual(rare.mods.slice(0, ring.mods.length), ring.mods)
+  assert.equal(rare.mods[0].display, '+25(20-30)% to Fire Resistance')
+})
+
+test('all displayed outcomes meet every threshold and respect eligible tiers across rerolls', () => {
+  for (const item of [boots, ring, gloves, plain]) {
+    const target = targets(item)[0]
+    for (const row of routes(item, target, cutoff(target), false, true, false).rows) {
+      for (const seed of [0, 1, 34567, 0xdeadbeef, 0xffffffff]) {
+        const result = successfulItem(item, row, seed)
+        assert.equal(result.rarity, row.rarity)
+        const added = result.mods.filter((m) => m.added)
+        assert.equal(added.length, row.steps.length)
+        for (const [index, mod] of added.entries()) {
+          const { target, method, min } = row.steps[index]
+          assert.equal(mod.tier?.family, target.family)
+          assert(method.rolls.some((r) => r.tier === mod.tier && r.hit > 0))
+          assert(mod.number! >= min && mod.number! <= target.max)
+          assert(!mod.text.includes('('))
+          assert.equal(mod.affix, mod.tier?.name)
+        }
+        if (row.rarity === 'Magic') {
+          assert(result.name.includes(item.name))
+          assert(added.every((m) => result.name.includes(m.affix!)))
+        }
+      }
+    }
+  }
+})
+
+test('the displayed retry includes its eligible first miss and never adds a phantom step to direct hits', () => {
+  const row = routes(boots, targets(boots)[0], 110, true, false, false).rows.find(
+    (r) => r.steps[0].method.follow,
+  )!
+  const method = row.steps[0].method
+  const result = successfulItem(boots, row)
+  const [miss, hit] = result.mods.filter((m) => m.added)
+  assert.notEqual(miss.tier!.family, life)
+  assert(method.rolls.find((r) => r.tier === miss.tier)?.next?.some((r) => r.tier === hit.tier && r.hit > 0))
+  assert.equal(hit.tier!.family, life)
+  assert(hit.number! >= 110)
+  const direct = successfulItem(boots, row, 1)
+  assert.equal(direct.mods.length, boots.mods.length + 1)
+  assert.equal(direct.mods.at(-1)?.tier?.family, life)
+  assert.deepEqual(successfulItem(boots, row, 1), direct)
+})
+
+test('decimal thresholds, fixed rolls and one qualifying value within a tier', () => {
+  const decimal = singleResult(boots, 'LifeRegeneration', 22.75)
+  const values = new Set<number>()
+  for (let seed = 1; seed < 60; seed++) {
+    const value = successfulItem(boots, decimal, seed).mods.at(-1)!.number!
+    values.add(value)
+  }
+  assert.deepEqual([...values].sort(), [22.8, 22.9, 23])
+  const fixed = routes(boots, targets(boots)[0], 119, false, false, false).rows.find(
+    (r) => r.steps.length === 1 && r.steps[0].method.fixed,
+  )!
+  assert.equal(canReroll(fixed), false)
+  assert.equal(successfulItem(boots, fixed).mods.at(-1)!.display, '+119(100-119) to maximum Life')
+  const normal = parseItem('Rarity: Normal\nVaal Greaves\nItem Level: 82')
+  const movement = singleResult(normal, 'MovementVelocity', 35)
+  assert.equal(canReroll(movement), false)
+  assert.equal(successfulItem(normal, movement).mods[0].display, '35% increased Movement Speed')
+})
+
+test('equipment projections recalculate defences, level and attribute requirements and preserve unrelated stats', () => {
+  const flat = successfulItem(boots, singleResult(boots, 'BaseLocalDefences'))
+  assert.deepEqual(flat.stats, ['Armour: 443', 'Sockets: S S'])
+  const reduced = successfulItem(boots, singleResult(boots, 'LocalAttributeRequirements', 35))
+  assert.equal(reduced.requires, 'Level 75, 65 Str')
+  const scaled = successfulItem(gloves, singleResult(gloves, 'DefencesPercent'))
+  assert.deepEqual(scaled.stats, ['Armour: 125', 'Evasion Rating: 114'])
+  assert.equal(scaled.requires, 'Level 52, 32 Str, 32 Dex')
+  assert.equal(scaled.baseRequires, false)
+  const speed = successfulItem(gloves, singleResult(gloves, 'IncreasedAttackSpeed'))
+  assert.deepEqual(speed.stats, gloves.stats)
+})
+
+test('quality, flat damage, attack speed and critical chance update only the affected weapon properties', () => {
+  const bow = parseItem('Rarity: Normal\nShortbow\nItem Level: 82\nQuality: +20%')
+  const phys = successfulItem(bow, singleResult(bow, 'LocalPhysicalDamagePercent'))
+  assert.deepEqual(phys.stats, ['Quality: +20%', 'Physical Damage: 22-44'])
+  assert(!phys.baseStats.some((s) => s.startsWith('Physical Damage')))
+  assert.equal(phys.requires, 'Level 60, 12 Dex')
+  const speed = successfulItem(bow, singleResult(bow, 'IncreasedAttackSpeed'))
+  assert(speed.stats.includes('Attacks per Second: 1.48'))
+  const crit = successfulItem(bow, singleResult(bow, 'CriticalStrikeChanceIncrease'))
+  assert(crit.stats.includes('Critical Hit Chance: 8.10%'))
+  const copied = parseItem(
+    'Rarity: Magic\nShortbow\nItem Level: 82\nQuality: +20%\nPhysical Damage: 11-23\nAdds 2 to 5 Physical Damage',
+  )
+  const combined = successfulItem(copied, singleResult(copied, 'LocalPhysicalDamagePercent'))
+  const factor = ((100 + combined.mods.at(-1)!.number!) / 100) * 1.2
+  assert(
+    combined.stats.includes('Physical Damage: ' + Math.round(9 * factor) + '-' + Math.round(19 * factor)),
+  )
 })

@@ -25,6 +25,7 @@ export type Plan = {
   sample: boolean
   league: string
   asOf?: number
+  previewSeeds?: Record<string, number>
 }
 export type Saved = { plan: Plan; time: number }
 export type Step = Goal & { method: Strategy }
@@ -52,6 +53,7 @@ export function fresh(raw: string, sample: boolean, league: string, snapshot?: S
     amounts,
     asOf: sample ? undefined : current?.hour,
     selected: '',
+    previewSeeds: {},
     family: target?.family || '',
     min: target ? String(cutoff(target)) : '',
     retry: false,

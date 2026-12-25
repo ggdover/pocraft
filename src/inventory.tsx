@@ -56,8 +56,6 @@ export function ItemTitle({
   )
 }
 
-type Preview = { item: Item; result?: { rarity: Rarity; mods: string[] } }
-
 // Preserve the rolled value and tint only its possible range.
 function Roll({ text }: { text: string }) {
   return (
@@ -75,14 +73,14 @@ function Roll({ text }: { text: string }) {
   )
 }
 
-function Properties({ item, card, result }: Preview & { card: boolean }) {
+function Properties({ item, card }: { item: Item; card: boolean }) {
   const values = [...item.stats, ...item.baseStats.map((s) => 'Base ' + s)]
   return (
     <span className="itemFacts">
       {card && <ItemSlot item={item} />}
       <span className="baseValues">
         <span className="identityLine">
-          {!result && item.rarity === 'Magic' && item.name !== item.base ? item.base : item.kind}{' '}
+          {item.rarity === 'Magic' && item.name !== item.base ? item.base : item.kind}{' '}
           <span className="itemLevel">
             iLvl <b>{item.level || '?'}</b>
           </span>
@@ -144,6 +142,7 @@ function Modifiers({ item }: { item: Item }) {
           {explicit.map((mod, i) => {
             const ranked = item.rarity !== 'Unique' || mod.rank != null
             const title = [
+              mod.added && 'Added by this craft',
               mod.affix,
               mod.rankSource === 'catalog'
                 ? 'Tier from modifier pool'
@@ -156,7 +155,11 @@ function Modifiers({ item }: { item: Item }) {
               .filter(Boolean)
               .join(' · ')
             return (
-              <span key={i} className={'modLine' + (ranked ? ' explicitLine' : '')} title={title}>
+              <span
+                key={i}
+                className={'modLine' + (ranked ? ' explicitLine' : '') + (mod.added ? ' added' : '')}
+                title={title}
+              >
                 {ranked && <span className="affixSide">{mod.side === 'Unknown' ? '—' : mod.side}</span>}
                 <span>
                   <Roll text={mod.display || mod.text} />
@@ -172,23 +175,14 @@ function Modifiers({ item }: { item: Item }) {
   )
 }
 
-export function ItemDetails({ item, result, card = false }: Preview & { card?: boolean }) {
+export function ItemDetails({ item, card = false }: { item: Item; card?: boolean }) {
   return (
     <span className="outcome inventoryDetails">
-      {result ? (
-        <ItemTitle rarity={result.rarity}>{item.base}</ItemTitle>
-      ) : (
-        <ItemTitle rarity={item.rarity} base={item.base}>
-          {item.name}
-        </ItemTitle>
-      )}
-      <Properties item={item} card={card} result={result} />
+      <ItemTitle rarity={item.rarity} base={item.base}>
+        {item.name}
+      </ItemTitle>
+      <Properties item={item} card={card} />
       <Modifiers item={item} />
-      {result?.mods.map((text, i) => (
-        <span className="positive" key={i}>
-          {text}
-        </span>
-      ))}
       {item.flags.map((flag, i) => (
         <span className="negative" key={i}>
           {flag}
@@ -199,7 +193,8 @@ export function ItemDetails({ item, result, card = false }: Preview & { card?: b
 }
 
 // Keep the full item accessible from its picture without expanding the rows.
-export function ItemSlot({ item, result }: Preview) {
+function ItemSlot({ item }: { item: Item }) {
+  const result = item.mods.some((m) => m.added)
   const [open, setOpen] = useState(false)
   const slot = useRef<HTMLSpanElement>(null)
   const tip = useRef<HTMLSpanElement>(null)
@@ -222,18 +217,18 @@ export function ItemSlot({ item, result }: Preview) {
   return (
     <span
       ref={slot}
-      className={result ? 'itemArt' : 'mini'}
+      className={result ? 'mini itemArt' : 'mini'}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onMouseDown={() => setOpen(false)}
     >
-      <Art item={item} size={result ? 84 : 45} />
+      <Art item={item} size={54} />
       {open &&
         createPortal(
           <span ref={tip} role="tooltip" className="gearTip">
-            <ItemDetails item={item} result={result} />
+            <ItemDetails item={item} />
           </span>,
-          document.body,
+          slot.current?.closest('dialog') || document.body,
         )}
     </span>
   )

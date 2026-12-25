@@ -15,13 +15,22 @@ export type Mod = {
   rankSource?: 'copied' | 'catalog'
   affix?: string
   origin?: string
+  added?: boolean
 }
 type Equipment = {
   stats?: Record<string, string>
   req?: Record<string, string>
   implicit?: string[]
 }
-const equipment: Record<string, Equipment> = equipmentJson
+export const equipment: Record<string, Equipment> = equipmentJson
+const propertyAliases: Record<string, string> = {
+  Evasion: 'Evasion Rating',
+  'Critical Strike Chance': 'Critical Hit Chance',
+  'Chance to Block': 'Block Chance',
+}
+export function propertyKey(label: string) {
+  return propertyAliases[label] || label
+}
 export type Item = {
   name: string
   base: string
@@ -86,7 +95,7 @@ function fits(template: string, text: string) {
 
 // Count stronger tiers across the entire base pool, even when the pasted
 // item's level would prevent it from rolling them. Never renumber by ilvl.
-function rankOf(tier: Tier, pool: Tier[]) {
+export function rankOf(tier: Tier, pool: Tier[]) {
   const group = pool.filter(
     (t) => t.family === tier.family && t.side === tier.side && shape(t.text) === shape(tier.text),
   )
@@ -94,7 +103,7 @@ function rankOf(tier: Tier, pool: Tier[]) {
   return 1 + group.filter((t) => t.level > tier.level).length
 }
 
-function annotate(text: string, template?: string) {
+export function annotate(text: string, template?: string) {
   if (!template || !fits(template, text)) return text
   const slots = template.match(/\([\d.]+-[\d.]+\)|\d+(?:\.\d+)?/g) || []
   let i = 0
@@ -280,15 +289,9 @@ export function parseItem(raw: string): Item {
   const mods = identify(lines, pool, count, reference.implicit || [], rarity === 'Unique')
   const baseStats = Object.entries(reference.stats || {})
     .filter(([k]) => {
-      const alias: Record<string, string> = {
-        'Evasion Rating': 'Evasion',
-        'Block Chance': 'Chance to Block',
-        'Critical Hit Chance': 'Critical Strike Chance',
-      }
       return !stats.some(
         (s) =>
-          s.startsWith(k + ':') ||
-          s.startsWith(alias[k] + ':') ||
+          propertyKey(s.split(':')[0]) === k ||
           (s.startsWith('Elemental Damage:') && /^(?:Fire|Lightning|Cold) Damage$/.test(k)),
       )
     })

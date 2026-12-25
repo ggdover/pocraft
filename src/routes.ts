@@ -17,7 +17,10 @@ import { bounds, parseItem, type Item, type Tier } from './item'
 import { EX, equipmentOnly, inEx, type Goal } from './market'
 import { resistanceBoots } from './samples'
 
+export type Wish = { family: string; min: number }
 export type Plan = {
+  finals?: Wish[][]
+  activeFinal?: number
   raw: string
   family: string
   finish?: string
@@ -34,9 +37,11 @@ export type Plan = {
   previewSeeds?: Record<string, number>
 }
 export type Saved = { plan: Plan; time: number }
-export type Step = Goal & { method: Strategy }
+export type Step = Goal & { method: Strategy; instruction?: () => string }
 export type Route = {
   id: string
+  goals?: Goal[]
+  preview?: (random: () => number, initial: boolean) => { tier: Tier; value: number }[]
   steps: Step[]
   materials: Method[]
   rarity: 'Magic' | 'Rare'
@@ -93,6 +98,7 @@ export function tierPlan(plan: Plan): Plan {
     plan = { ...plan, raw: plan.raw.replace(/\n--------\nNote: ~price 4 exalted$/, '') }
   }
   plan = { ...plan, equipmentOnly: true, amounts }
+  if (plan.finals) return plan
   const item = parseItem(plan.raw)
   const target = targets(item).find((t) => t.family === plan.family)
   if (!target) return plan
@@ -167,7 +173,7 @@ function pricedStep(step: Step): Step {
   return low === step.min ? step : { ...step, min: low }
 }
 
-function route(goals: Step[], separate: boolean): Route {
+export function route(goals: Step[], separate: boolean): Route {
   const steps = goals.map(pricedStep)
   const rarity = steps[steps.length - 1].method.result
   const materials = steps.flatMap(({ method: m }) => [
@@ -295,12 +301,13 @@ export function routes(
   return { rows: rows.concat(ordered.slice(2)), missing }
 }
 
-// The Prices dialog supplies defaults for equivalent outcomes. A direct
-// quote is scoped to the exact materials, rarity and qualifying tiers.
+// Old boards saved price overrides by route. New boards use a single
+// quote for the entire target, regardless of which materials are selected.
 export function rowQuote(row: Route) {
   return 'sale_route_' + row.rarity + '_' + row.id
 }
 export function saleSource(row: Route, amounts: PriceMap) {
+  if (row.goals) return row.saleKey
   const key = rowQuote(row)
   return Object.hasOwn(amounts, key) ? key : row.saleKey
 }
@@ -308,7 +315,7 @@ export function economics(r: Route, amounts: PriceMap) {
   const base = inEx(amounts, 'base')
   const win = inEx(amounts, saleSource(r, amounts))
   const miss = inEx(amounts, r.missKey)
-  if (r.steps.length === 1) return price(r.steps[0].method, { ...amounts, base, win, miss })
+  if (r.steps.length === 1 && !r.preview) return price(r.steps[0].method, { ...amounts, base, win, miss })
   const b = quote(base),
     w = quote(win),
     m = r.success === 1 || amounts.recover !== 'yes' ? 0 : quote(miss)
@@ -352,6 +359,7 @@ export function rankedRoutes(rows: Route[], amounts: PriceMap, sort: string, com
 }
 
 export function resultLine(step: Step, stage: 'first' | 'retry' | 'all' = 'all') {
+  if (step.instruction) return step.instruction()
   if (step.target.alternatives)
     return (
       step.target.label +

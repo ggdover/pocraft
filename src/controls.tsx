@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Check, ChevronRight, ClipboardPaste, Copy, Search, X } from 'lucide-react'
 import { desktop } from './bridge'
 import { parseItem, type Item } from './item'
-import { resistanceBoots, samples } from './samples'
+import { resistanceBoots, samples, swiftBoots } from './samples'
 import {
   parsePrice,
   type Unit,
@@ -167,7 +167,7 @@ export function Import({
       </div>
       <div className="overline ruled">Try a sample</div>
       <div className="examples">
-        {[...samples, resistanceBoots].map((s) => (
+        {[...samples, resistanceBoots, swiftBoots].map((s) => (
           <button key={s.title} onClick={() => accept(s.raw, true)}>
             <Art item={parseItem(s.raw)} size={40} />
             <span>
@@ -242,12 +242,13 @@ export type SearchProps = {
   target?: Target
   extra?: Goal[]
   min?: number
+  exact?: boolean
   miss?: boolean
 }
 export function SearchDialog({ data, close }: { data: SearchProps; close: () => void }) {
   const [error, setError] = useState(false)
   const { item, settings, rarity, target, min, miss } = data
-  const url = tradeLink(item, settings, rarity, target, min, data.extra)
+  const url = tradeLink(item, settings, rarity, target, min, data.extra, !!target, data.exact)
   const omitted =
     item.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
     (target && (!target.tier.stat || target.alternatives?.some((t) => !t.stat))) ||
@@ -273,7 +274,9 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
                 : m.text}
             </div>
           ))}
-        {target && min !== undefined && <div className="positive">{searchGoal({ target, min })}</div>}
+        {target && min !== undefined && (
+          <div className="positive">{searchGoal({ target, min, exact: data.exact })}</div>
+        )}
         {data.extra?.map((g) => (
           <div key={g.target.family} className="positive">
             {searchGoal(g)}
@@ -282,8 +285,8 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
       </section>
       {target && (
         <p className="note">
-          Finished item searches use the lowest known roll of each target tier and retained modifier. Higher
-          rolls and stronger tiers qualify.
+          Finished item searches use your requested minimums. Retained modifiers use their tier floors. Check
+          the total on the trade site.
         </p>
       )}
       {miss && (

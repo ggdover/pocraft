@@ -75,7 +75,7 @@ def scout(db, league):
             raise ValueError('Scout cooldown. Waiting to retry.')
     url = 'https://api.poe2scout.com/poe2/Leagues/' + quote(league) + '/'
     def get(path):
-        return request(db, url+path, 'PoCraft/0.14.0 (desktop currency planner)', 'scoutAfter')
+        return request(db, url+path, 'PoCraft/0.15.0 (desktop currency planner)', 'scoutAfter')
     summary = get('ExchangeSnapshot')
     if db.execute("SELECT 1 FROM state WHERE key='scoutAfter' AND CAST(value AS INTEGER)>?",(time.time(),)).fetchone():
         raise ValueError('Scout cooldown. Waiting to retry.')
@@ -91,6 +91,6 @@ def market(path, settings):
             raise ValueError("Check the developer ID and contact.")
         hour = reserve(db, time.time())
         return request(db, f"https://web.poecdn.com/api/currency-exchange/poe2/{hour}",
-                       f"OAuth {client}/0.14.0 (contact: {contact})", 'exchangeAfter')
+                       f"OAuth {client}/0.15.0 (contact: {contact})", 'exchangeAfter')
     finally:
         db.close()

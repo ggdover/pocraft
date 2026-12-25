@@ -27,15 +27,36 @@ def check():
             app.Gtk.main_quit()
     app.view.evaluate_javascript("""
       (() => {
-        if (window.attemptedSave) return document.body.innerText.includes('Plan saved locally')
+        if (window.attemptedSave) {
+          const field = document.querySelector('input[aria-label="Total elemental resistance"]')
+          if (!window.editedTotal) {
+            if (!document.body.innerText.includes('Plan saved locally') || field?.value !== '34') return false
+            window.editedTotal = true
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set
+            setter.call(field,'100')
+            field.dispatchEvent(new Event('input',{bubbles:true}))
+            return false
+          }
+          if (!window.submittedTotal) {
+            if (field.value !== '100') return false
+            window.submittedTotal = true
+            document.querySelector('.find').click()
+            return false
+          }
+          return document.querySelectorAll('.finalCard').length === 2 &&
+            document.querySelectorAll('.finalItem.selected .added').length === 3 &&
+            Number(document.querySelector('.methods .count')?.textContent) > 100 &&
+            Number(document.querySelector('.attemptsGlance b')?.textContent.replaceAll(',','')) > 1
+        }
         const option = document.querySelector('.choice[aria-label="Greater Essence of the Body"]')
         if (!option || !option.innerText.includes('Set prices')) return false
-        if (option.querySelectorAll('.explicitLine').length !== 3) return false
-        if (option.querySelector('.added .modTier')?.textContent !== 'P3') return false
-        if (option.querySelector('.added .tierLabel')?.textContent !== 'T3') return false
+        const finished=document.querySelector('.finalCard .selected')
+        if (finished.querySelectorAll('.explicitLine').length !== 3) return false
+        if (finished.querySelector('.added .modTier')?.textContent !== 'P3') return false
+        if (finished.querySelector('.added .tierLabel')?.textContent !== 'T3') return false
         if (option.querySelector('.attemptsGlance b')?.textContent !== '1') return false
-        if (getComputedStyle(option.querySelector('.added .modText')).color !== getComputedStyle(document.querySelector('.newLegend')).color) return false
-        if (option.querySelector('.added .rollRange')?.textContent !== '(100–119)') return false
+        if (getComputedStyle(finished.querySelector('.added .modText')).color !== getComputedStyle(document.querySelector('.newLegend')).color) return false
+        if (finished.querySelector('.added .rollRange')?.textContent !== '(100–119)') return false
         const craft = option.closest('.craft')
         if (!craft.querySelector('.costPanel')) { craft.querySelector('.costToggle').click(); return false }
         if (craft.querySelector('.costEquation strong')?.textContent !== '—') return false
@@ -45,7 +66,7 @@ def check():
         if (!window.checkedTrade) {
             window.checkedTrade = true
             document.querySelector('.baseCard .jump').click()
-            craft.querySelector('.tradeResult').click()
+            document.querySelector('.finalCard .tradeResult').click()
             return false
         }
         if (!window.checkedHelp) {
@@ -56,7 +77,7 @@ def check():
             info.click()
             return false
         }
-        const selected = document.querySelector('.base.selected')
+        const selected = document.querySelector('aside .base.selected')
         if (selected?.querySelector('.modTier')?.textContent !== 'P2') return false
         if (selected.querySelector('.itemLevel')?.textContent !== 'Item Level: 82') return false
         if (selected.querySelector('.rollRange')?.getClientRects().length) return false
@@ -87,7 +108,9 @@ assert state["success"], "Linux host did not load, calculate and save the sample
 with sqlite3.connect(app.storage / 'pocraft.sqlite') as db:
     assert 'Vaal Greaves' in db.execute("SELECT value FROM state WHERE key='plans'").fetchone()[0]
     assert 'Ruby Ring' in db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0]
-print("Native GTK/WebKit launch, item calculation, pinned help and SQLite save passed")
+    current = json.loads(db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0])
+    assert len(current['bases'][0]['finals']) == 2
+print("Native GTK/WebKit launch, multi-target search, pinned help and SQLite save passed")
 
 # The native exchange gate survives a restart and obeys longer server cooldowns.
 from desktop import exchange

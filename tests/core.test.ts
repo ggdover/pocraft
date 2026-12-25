@@ -1405,3 +1405,148 @@ test('new and legacy Standard planners use the seasonal Instant Buyout market', 
     assert.equal(JSON.parse(link.searchParams.get('q')!).query.status.option, tradeStatus)
   }
 })
+
+import { elemental, finalKey, goalChoices, resistanceLimits, withFinals } from '../src/finals'
+import { solve } from '../src/solver'
+import { swiftBoots } from '../src/samples'
+import { totalRes } from '../src/market'
+import { existing, spawnWeight } from '../src/engine'
+
+const swift = parseItem(swiftBoots.raw)
+const bootChoices = goalChoices(swift)
+const life100 = { family: 'IncreasedLife', min: 100 }
+const res100 = { family: totalRes, min: 100 }
+const combined = [res100, life100]
+const matches = solve(swift, bootChoices, combined)
+const sequence = matches.rows.find(
+  (r) =>
+    r.materials.map((m) => m.code).join('/') ===
+    'CurrencyGreaterEssenceLife/CurrencyAddModToRare/CurrencyAddModToRare',
+)!
+
+test('a pinned base supplies its actual rolls, including implicits and runes but no chaos', () => {
+  assert.equal(elemental(swift), 34)
+  assert.equal(elemental(ring), 58)
+  assert.equal(
+    elemental(
+      parseItem(swift.raw + '\n+5% to all Elemental Resistances (rune)\n+13% to Chaos Resistance (implicit)'),
+    ),
+    49,
+  )
+  assert.equal(resistanceLimits(swift, bootChoices).max, 124)
+  const over = solve(swift, bootChoices, [{ family: totalRes, min: 130 }])
+  assert.match(over.reason!, /124%/)
+  assert.equal(over.rows.length, 0)
+  const low = parseItem(swift.raw.replace('82', '78'))
+  assert.equal(resistanceLimits(low, goalChoices(low)).max, 114)
+  assert.equal(solve(swift, bootChoices, [res100, { family: 'ChaosResistance', min: 24 }]).rows.length, 0)
+})
+
+test('the two resistance rolls enumerate both orders and partial tiers with correct early stopping', () => {
+  // Independent brute force over all 40 x 40 integer pairs, in both orders.
+  const prior = [...existing(swift), sequence.steps[0].method.fixed!]
+  const before = eligible(swift.pool, prior, 82, false, 0)
+  const total = (pool: typeof before) => pool.reduce((a, t) => a + spawnWeight(t), 0)
+  let probability = 0,
+    reachLast = 0
+  for (const first of before.filter((t) => ['ColdResistance', 'LightningResistance'].includes(t.family))) {
+    const after = eligible(swift.pool, [...prior, first], 82, false, 0)
+    const second = after.filter((t) => ['ColdResistance', 'LightningResistance'].includes(t.family))
+    const [lo, hi] = first.text.match(/\d+/g)!.map(Number)
+    const p = spawnWeight(first) / total(before) / (hi - lo + 1)
+    for (let i = lo; i <= hi; i++) {
+      if (i + 45 >= 66) reachLast += p
+      for (const other of second) {
+        const [low, high] = other.text.match(/\d+/g)!.map(Number)
+        for (let j = low; j <= high; j++)
+          if (i + j >= 66) probability += (p * spawnWeight(other)) / total(after) / (high - low + 1)
+      }
+    }
+  }
+  near(sequence.success, probability, 1e-12)
+  near(sequence.steps[1].method.success, reachLast, 1e-12)
+  for (const { method } of sequence.steps) {
+    const pool = method.conditional!()
+    near(
+      pool.reduce((n, r) => n + r.chance, 0),
+      1,
+    )
+    near(
+      pool.reduce((n, r) => n + r.chance * r.hit, 0),
+      method.success,
+    )
+  }
+  const amounts = {
+    base: '20',
+    [sequence.saleKey]: '10000',
+    CurrencyGreaterEssenceLife: '4',
+    CurrencyAddModToRare: '1',
+  }
+  const data = breakdown(sequence, amounts)
+  near(data.inputs.at(-1)!.quantity, reachLast / probability)
+  near(data.materials!, (4 + 1 + reachLast) / probability)
+  near(data.spent!, (20 + 4 + 1 + reachLast) / probability)
+  near(data.profit!, 10000 - data.spent!)
+  assert.equal(breakdown(sequence, { ...amounts, CurrencyGreaterEssenceLife: '' }).profit, null)
+})
+
+test('every suggested sequence and reroll gives a legal result that satisfies both minimums', () => {
+  assert(matches.rows.length > 100)
+  assert.equal(matches.depth, 3)
+  assert.equal(new Set(matches.rows.map((r) => r.id)).size, matches.rows.length)
+  assert(matches.rows.some((r) => r.steps[0].method.fixed?.family === 'LightningResistance'))
+  assert(matches.rows.some((r) => r.steps.some((s) => s.method.omen)))
+  for (const row of matches.rows) {
+    assert(row.success > 0 && row.success <= 1)
+    assert.equal(row.saleKey, finalKey([...combined].reverse()))
+    for (const seed of [0, 401]) {
+      const result = successfulItem(swift, row, seed)
+      assert(elemental(result) >= 100)
+      assert.equal(result.mods.length, 5)
+      assert.equal(new Set(existing(result).map((t) => t.family)).size, 5)
+      assert(result.mods.find((m) => m.tier?.family === 'IncreasedLife')!.number! >= 100)
+      assert.equal(result.mods[0].number, 35)
+      assert.equal(result.mods[1].number, 34)
+    }
+  }
+})
+
+test('a numeric minimum inside a tier counts only qualifying values and a tier floor counts the full weight', () => {
+  const essence = (min: number) =>
+    solve(swift, bootChoices, [{ ...life100, min }]).rows.find(
+      (r) => r.steps[0].method.fixed?.family === 'IncreasedLife',
+    )!
+  near(essence(100).success, 1)
+  near(essence(115).success, 5 / 20)
+  for (let seed = 0; seed < 25; seed++)
+    assert(successfulItem(swift, essence(115), seed).mods.at(-1)!.number! >= 115)
+  const choice = solve(swift, bootChoices, [{ family: totalRes, min: 124 }]).rows[0]
+  assert.equal(elemental(successfulItem(swift, choice)), 124)
+  const t1 = bootChoices.find((t) => t.family === 'AnyT1Resistance')!
+  const group = solve(swift, bootChoices, [{ family: t1.family, min: t1.min }, life100])
+  assert(group.rows.length)
+  for (const row of group.rows)
+    assert(successfulItem(swift, row).mods.some((m) => m.added && m.rank === 1 && m.side === 'Suffix'))
+})
+
+test('target prices migrate from older boards and stay separate by goal, league and base', () => {
+  const old = fresh(swift.raw, false, 'Standard')
+  old.amounts = { base: '2', win: '17', winUnit: 'div' }
+  const p = withFinals(old)
+  const key = finalKey([life100])
+  assert.equal(p.amounts[key], '17')
+  assert.equal(p.amounts[key + 'Unit'], 'div')
+  const board = {
+    ...p,
+    finals: [...p.finals!, combined],
+    activeFinal: 1,
+    amounts: { ...p.amounts, [finalKey(combined)]: '91' },
+  }
+  const other = changeLeague(board, 'Hardcore')
+  assert.deepEqual(other.amounts, {})
+  const restored = withFinals(changeLeague(JSON.parse(JSON.stringify(other)), 'Standard'))
+  assert.equal(restored.activeFinal, 1)
+  assert.equal(restored.amounts[key], '17')
+  assert.equal(restored.amounts[sequence.saleKey], '91')
+  assert.equal(withFinals(fresh(swift.raw, false, 'Standard')).amounts[key], undefined)
+})

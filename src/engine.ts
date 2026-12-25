@@ -21,8 +21,9 @@ export type Method = {
   restrict?: string
   result: 'Magic' | 'Rare'
 }
-export type Roll = { tier: Tier; chance: number; hit: 0 | 1; next?: Roll[] }
+export type Roll = { tier: Tier; chance: number; hit: number; minimum?: number; next?: Roll[] }
 export type Strategy = Method & {
+  conditional?: () => Roll[]
   rolls: Roll[]
   success: number
   second: number
@@ -165,11 +166,11 @@ function weightedPool(pool: Tier[], hit: (tier: Tier) => 0 | 1): Roll[] {
   return pool.map((tier) => ({ tier, chance: spawnWeight(tier) / total, hit: hit(tier) }))
 }
 
-function possible(item: Item, family: string): Method[] {
+export function possible(item: Item, family: string, count = existing(item).length): Method[] {
   if (item.rarity === 'Rare') return exalt
   if (item.rarity === 'Normal') return transmute
   const list = [...regal]
-  if (existing(item).length === 1) list.push(...aug)
+  if (count === 1) list.push(...aug)
   for (const e of essences.filter((e) => e.family === family && e.kind.replaceAll('_', ' ') === item.kind)) {
     const fixed = item.pool.find(
       (t) => t.name === e.name && t.family === family && t.text === e.text && t.level <= item.level,
@@ -179,7 +180,7 @@ function possible(item: Item, family: string): Method[] {
   return list
 }
 
-function paired(method: Method, side: string): Method[] {
+export function paired(method: Method, side: string): Method[] {
   const prefix = side === 'Prefix'
   const code = method.code.startsWith('CurrencyUpgradeMagicToRare')
     ? prefix
@@ -311,11 +312,12 @@ export function simulate(plan: Strategy, attempts = 100000, random = Math.random
     for (const row of rows) if ((v -= row.chance) <= 0) return row
     return rows[rows.length - 1]
   }
+  const pool = plan.conditional?.() ?? plan.rolls
   let hits = 0,
     followups = 0
   for (let i = 0; i < attempts; i++) {
-    const r = pick(plan.rolls)
-    if (r.hit) hits++
+    const r = pick(pool)
+    if (r.hit === 1 || (r.hit > 0 && random() < r.hit)) hits++
     else if (r.next?.length) {
       followups++
       if (pick(r.next).hit) hits++

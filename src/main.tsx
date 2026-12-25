@@ -8,11 +8,10 @@ import {
   LockKeyhole,
   Pencil,
   Plus,
-  SlidersHorizontal,
   Trash2,
 } from 'lucide-react'
 import { parseItem } from './item'
-import { targets, quote } from './engine'
+import { quote } from './engine'
 import {
   EX,
   compareLinks,
@@ -30,21 +29,23 @@ import {
 import { Dialog, PriceInput, Import, SearchDialog, type SearchProps } from './controls'
 import { Art, ItemDetails, Orb } from './inventory'
 import { Help, Odds } from './details'
-import { CostTargets, Choice, Configure, Info, PriceDialog } from './options'
+import { Choice, Info } from './Craft'
+import { FinalEditor, FinalCard } from './FinalItems'
+import { solve } from './solver'
+import { finalKey, goalChoices, goalLabel, resolveGoals, withFinals } from './finals'
 import { MetricHelp } from './MetricInfo'
 import {
   rankedRoutes,
   changeLeague,
   fresh,
-  routes,
-  tierPlan,
+  type Wish,
   type Plan,
   type Saved,
   type Route,
   type Step,
 } from './routes'
 import { successfulItem } from './outcome'
-import { samples } from './samples'
+import { samples, swiftBoots } from './samples'
 import { desktop } from './bridge'
 import './fontin.css'
 import { SpecialDialog } from './Special'
@@ -62,8 +63,7 @@ type Panel =
   | 'settings'
   | 'exchangeSettings'
   | 'help'
-  | 'prices'
-  | 'configure'
+  | 'removeFinal'
   | 'item'
   | 'remove'
   | ''
@@ -101,7 +101,10 @@ function Planner() {
   const feed = useExchange(settings, !!board)
   const links = compareLinks(settings.league)
   const [library, setLibrary] = useState<Saved[]>([])
-  const [sort, setSort] = useState('Crafting steps')
+  const [sort, setSort] = useState('Average cost')
+  const [limit, setLimit] = useState(32)
+  const [includeOmens, toggleOmens] = useState(true)
+  const [revision, reset] = useState(0)
   const [panel, show] = useState<Panel>('')
   const [pasted, setPasted] = useState('')
   const [search, showSearch] = useState<SearchProps>()
@@ -122,43 +125,41 @@ function Planner() {
   const active = bases[index]
   const plan = active ?? initial.bases[0]
   const item = useMemo(() => parseItem(plan.raw), [plan.raw])
-  const options = useMemo(() => targets(item), [item])
-  const target = options.find((t) => t.family === plan.family)
-  const separate = plan.amounts.separate === 'yes'
-  const { rows, missing } = useMemo(
-    () =>
-      routes(
-        item,
-        target,
-        plan.min === '' ? NaN : +plan.min,
-        plan.retry,
-        plan.approx,
-        separate,
-        plan.finish,
-        plan.omens,
-      ),
-    [item, target, plan.min, plan.retry, plan.approx, separate, plan.finish, plan.omens],
-  )
-  const results = useMemo(
-    () => new Map(rows.map((row) => [row, successfulItem(item, row, plan.previewSeeds?.[row.id])])),
-    [item, rows, plan.previewSeeds],
+  const options = useMemo(() => goalChoices(item), [item])
+  const finals = plan.finals ?? []
+  const which = plan.activeFinal ?? 0
+  const selected = finals[which]
+  const { rows, missing, reason, depth } = useMemo(
+    () => solve(item, options, selected ?? [], plan.approx),
+    [item, options, selected, plan.approx],
   )
   const amounts = useMemo(
     () => ({ ...plan.amounts, [EX]: '1', ...feed.snapshot?.prices }),
     [plan.amounts, feed.snapshot],
   )
-  const [compare, setCompare] = useState(false)
-  const focus = compare && options.length > 0
   const ranked = useMemo(
-    () => rankedRoutes(rows, amounts, focus ? 'Average cost' : sort, focus && !plan.finish),
-    [rows, amounts, focus, sort, plan.finish],
+    () =>
+      rankedRoutes(
+        includeOmens ? rows : rows.filter((r) => !r.steps.some((s) => s.method.omen)),
+        amounts,
+        sort,
+      ),
+    [rows, amounts, sort, includeOmens],
   )
   useEffect(() => {
     list.current?.scrollTo(0, 0)
-  }, [focus, plan.family, plan.min, plan.finish, plan.omens])
-  const chosen = rows.find(
-    (r) => r.id === detail || (r.steps.length === 1 && r.steps[0].method.code === detail),
-  )
+    setLimit(32)
+  }, [rows, sort, includeOmens, revision])
+  const chosen = detail
+    ? rows.find((r) => r.id === detail || (r.steps.length === 1 && r.steps[0].method.code === detail))
+    : undefined
+  const result = chosen ? successfulItem(item, chosen, plan.previewSeeds?.[chosen.id]) : undefined
+  const [removeIndex, setRemoveIndex] = useState(0)
+  function find(wishes: Wish[]) {
+    const match = finals.findIndex((f) => finalKey(f) === finalKey(wishes))
+    update(match === -1 ? { finals: [wishes, ...finals], activeFinal: 0 } : { activeFinal: match })
+    reset((r) => r + 1)
+  }
   const update = (change: Partial<Plan>) =>
     setBoard({
       index,
@@ -169,6 +170,7 @@ function Planner() {
       ),
     })
   function select(index: number) {
+    reset((r) => r + 1)
     setBoard({ index, bases })
     inspect('')
     show('')
@@ -179,6 +181,7 @@ function Planner() {
     show(name)
   }
   function add(next: Plan) {
+    reset((r) => r + 1)
     setBoard({ index: 0, bases: [changeLeague(next, settings.league), ...bases] })
     list.current?.scrollTo(0, 0)
     dialog()
@@ -191,7 +194,8 @@ function Planner() {
         return
       }
     }
-    const next = fresh(raw, sample, settings.league)
+    const next = withFinals(fresh(raw, sample, settings.league))
+    if (!sample || raw === swiftBoots.raw) next.finals = []
     if (panel === 'edit' && !sample) {
       if (raw !== item.raw) update({ ...next, leagueQuotes: undefined })
       dialog()
@@ -204,12 +208,26 @@ function Planner() {
   }
   function openTrade(row?: Route, base = plan) {
     const subject = base === plan ? item : parseItem(base.raw)
-    const [goal, ...extra] = row?.steps ?? []
+    const [goal, ...extra] = row?.goals ?? row?.steps ?? []
     const omitted =
       subject.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
-      row?.steps.some(({ target: t }) => (t.alternatives ?? [t.tier]).some((tier) => !tier.stat))
+      (row?.goals ?? row?.steps)?.some(({ target: t }) =>
+        (t.alternatives ?? [t.tier]).some((tier) => !tier.stat),
+      )
     if (omitted) setMessage('Some modifiers lack trade IDs. Check the filters on the trade site.')
-    launch(tradeLink(subject, settings, row?.rarity ?? subject.rarity, goal?.target, goal?.min, extra), true)
+    launch(
+      tradeLink(
+        subject,
+        settings,
+        row?.rarity ?? subject.rarity,
+        goal?.target,
+        goal?.min,
+        extra,
+        !!goal,
+        goal?.exact,
+      ),
+      true,
+    )
   }
   function closeOptions() {
     dialog(panel === 'exchangeSettings' ? 'exchange' : '')
@@ -226,7 +244,7 @@ function Planner() {
       .then(([raw, saved]) => {
         const state: Board = JSON.parse(raw) ?? initial
         setLibrary(JSON.parse(saved))
-        setBoard({ ...state, bases: state.bases.map((b) => changeLeague(tierPlan(b), settings.league)) })
+        setBoard({ ...state, bases: state.bases.map((b) => changeLeague(withFinals(b), settings.league)) })
       })
       .catch(() => setFailure(true))
   }, [initial])
@@ -290,7 +308,7 @@ function Planner() {
     }
   }
   function openSearch(mode: 'base' | 'win' | 'miss') {
-    const goals = mode === 'win' ? chosen?.steps : undefined
+    const goals = mode === 'win' ? (chosen?.goals ?? chosen?.steps) : undefined
     showSearch({
       item,
       settings,
@@ -298,6 +316,7 @@ function Planner() {
       target: goals?.[0].target,
       min: goals?.[0].min,
       extra: goals?.slice(1),
+      exact: goals?.[0]?.exact,
       miss: mode === 'miss',
     })
   }
@@ -306,7 +325,6 @@ function Planner() {
     amounts,
     update,
     exchangeLabel: feed.label,
-    openExchange: () => dialog('exchange'),
     close: () => dialog(),
   }
   if (!board)
@@ -416,100 +434,152 @@ function Planner() {
                 PoE2DB <span>weights</span>
                 <ArrowUpRight />
               </button>
-              <button className="text push craftOptions" onClick={() => dialog('configure')}>
-                <SlidersHorizontal /> Craft options
+              <button className="text push" onClick={() => dialog('special')}>
+                Special crafts
               </button>
-              {!focus && options.length > 0 && (
-                <button
-                  className="text compareButton"
-                  onClick={() => setCompare(true)}
-                  title="Compare only the selected goal, cheapest first"
-                >
-                  Compare costs
-                </button>
-              )}
             </header>
-            {focus ? (
-              <CostTargets
-                item={item}
-                plan={plan}
-                options={options}
-                update={update}
-                back={() => setCompare(false)}
-              />
-            ) : (
-              <div className="labels">
-                <select
-                  className="quickSort"
-                  aria-label="Order crafts"
-                  title="Order crafts"
-                  value={sort}
-                  onChange={(e) => {
-                    setSort(e.target.value)
-                    list.current?.scrollTo(0, 0)
-                  }}
-                >
-                  <option>Crafting steps</option>
-                  <option value="Average cost">
-                    {quote(inEx(amounts, 'base')) === null ? 'Lowest materials' : 'Lowest cost'}
-                  </option>
-                  <option value="Hit chance">Best odds</option>
-                  <option value="Total profit">Highest profit</option>
-                  <option value="Total material cost">Material cost</option>
-                </select>
-                <h2 className="resultLabel">
-                  <span>Resulting item</span> <span className="newLegend">New modifier</span>
-                </h2>
+            {item.blocked ? (
+              <div className="empty">
+                <LockKeyhole />
+                <h2>Inspection only</h2>
+                <p>{item.blocked}</p>
+                <button onClick={() => dialog('edit')}>Review item text</button>
               </div>
-            )}
-            <div className="choices" ref={list}>
-              <MetricHelp>
-                {ranked.map((row) => (
-                  <Choice
-                    key={index + ':' + row.id}
-                    row={row}
-                    update={update}
-                    amounts={amounts}
-                    result={results.get(row)!}
-                    trade={() => openTrade(row)}
-                    item={item}
-                    openOdds={showOdds}
-                    unit={unit}
-                    open={(prices = false) => {
-                      setStartAtPrices(prices)
-                      inspect(row.id)
-                    }}
-                  />
-                ))}
-              </MetricHelp>
-              {!ranked.length && (
-                <div className="empty">
-                  <LockKeyhole />
-                  <h2>{item.blocked ? 'Inspection only' : 'No matching crafts'}</h2>
-                  <p>
-                    {item.blocked ||
-                      (missing
-                        ? 'This pool has missing weights. Enable estimates in Craft options to explore it.'
-                        : plan.finish
-                          ? 'No selected T1 suffix can roll after this first modifier. Change the final modifier in Craft options.'
-                          : 'Choose another modifier or a more common tier.')}
-                  </p>
-                  <button onClick={() => dialog(item.blocked ? 'edit' : 'configure')}>
-                    {item.blocked ? 'Review item text' : 'Craft options'}
-                  </button>
+            ) : (
+              <>
+                <FinalEditor
+                  key={index + ':' + item.raw + ':' + which + ':' + revision}
+                  item={item}
+                  choices={options}
+                  initial={selected ?? []}
+                  find={find}
+                />
+                <div className="lanes">
+                  <section className="finals" aria-label="Finished items">
+                    <div className="laneHead row">
+                      <h2>Finished items</h2>
+                      <span className="count">{finals.length}</span>
+                      <span className="newLegend push">New mod</span>
+                    </div>
+                    <div className="shelf" key={index + ':' + item.raw}>
+                      {finals.map((wishes, i) => {
+                        const key = finalKey(wishes)
+                        return (
+                          <FinalCard
+                            key={key}
+                            item={item}
+                            choices={options}
+                            plan={plan}
+                            wishes={wishes}
+                            selected={i === which}
+                            select={() => {
+                              update({ activeFinal: i })
+                              reset((n) => n + 1)
+                            }}
+                            remove={() => {
+                              setRemoveIndex(i)
+                              dialog('removeFinal')
+                            }}
+                            trade={openTrade}
+                            quote={(price, u) =>
+                              update({ amounts: { ...plan.amounts, [key]: price, [key + 'Unit']: u } })
+                            }
+                          />
+                        )
+                      })}
+                      {!finals.length && (
+                        <div className="empty">
+                          <p>Set your minimums above and choose Find crafts to add a finished item.</p>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                  <section className="methods" aria-label="Crafting routes">
+                    <div className="laneHead row">
+                      <h2>Crafting steps</h2>
+                      <span className="count">{ranked.length}</span>
+                      <label className="check push">
+                        <input
+                          type="checkbox"
+                          checked={includeOmens}
+                          onChange={(e) => toggleOmens(e.target.checked)}
+                        />
+                        Omens
+                      </label>
+                      <select
+                        className="quickSort"
+                        aria-label="Order crafts"
+                        value={sort}
+                        onChange={(e) => setSort(e.target.value)}
+                      >
+                        <option value="Average cost">
+                          {quote(inEx(amounts, 'base')) === null ? 'Lowest materials' : 'Lowest cost'}
+                        </option>
+                        <option value="Hit chance">Best odds</option>
+                        <option value="Total profit">Highest profit</option>
+                        <option value="Total material cost">Material cost</option>
+                        <option>Crafting steps</option>
+                      </select>
+                    </div>
+                    <div
+                      className="choices"
+                      ref={list}
+                      onScroll={(e) => {
+                        const el = e.currentTarget
+                        if (limit < ranked.length && el.scrollHeight - el.scrollTop - el.clientHeight < 450)
+                          setLimit((n) => n + 32)
+                      }}
+                    >
+                      {(missing || rows.some((r) => r.steps.some((s) => s.method.placeholder))) && (
+                        <label className="check estimation">
+                          <input
+                            type="checkbox"
+                            checked={plan.approx}
+                            onChange={(e) => update({ approx: e.target.checked })}
+                          />
+                          Estimate missing weights at 1,000
+                        </label>
+                      )}
+                      {depth && depth > 3 ? (
+                        <small>Long crafts use one Exalted Orb variant throughout.</small>
+                      ) : null}
+                      <MetricHelp>
+                        {ranked.slice(0, limit).map((row) => (
+                          <Choice
+                            key={index + ':' + which + ':' + row.id}
+                            row={row}
+                            amounts={amounts}
+                            item={item}
+                            unit={unit}
+                            openOdds={showOdds}
+                            open={(prices = false) => {
+                              setStartAtPrices(prices)
+                              inspect(row.id)
+                            }}
+                          />
+                        ))}
+                      </MetricHelp>
+                      {limit < ranked.length && (
+                        <button className="text more" onClick={() => setLimit((n) => n + 32)}>
+                          More routes
+                        </button>
+                      )}
+                      {!ranked.length && (
+                        <div className="empty">
+                          <h2>{selected ? 'No matching crafts' : 'Choose a finished item'}</h2>
+                          <p>
+                            {reason ||
+                              (missing
+                                ? 'This pool has missing weights. Enable estimates to explore it.'
+                                : 'Review the modifier minimums and available affix slots.')}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </section>
                 </div>
-              )}
-              {ranked.length > 0 && missing && (
-                <button className="text foot" onClick={() => dialog('configure')}>
-                  Some options hidden · missing weights
-                </button>
-              )}
-              {ranked.some((r) => r.steps.some((s) => s.method.placeholder)) && (
-                <button className="text foot" onClick={() => dialog('configure')}>
-                  Includes assumed weights
-                </button>
-              )}
-            </div>
+              </>
+            )}
           </>
         ) : (
           <div className="empty">
@@ -621,28 +691,34 @@ function Planner() {
           </div>
         </Dialog>
       )}
-      {panel === 'configure' && (
-        <Configure
-          {...editing}
-          special={() => dialog('special')}
-          prices={() => dialog('prices')}
-          item={item}
-          options={options}
-          rows={rows}
-          sort={sort}
-          changeSort={setSort}
-        />
+      {panel === 'removeFinal' && (
+        <Dialog title="Remove finished item?" close={() => dialog()}>
+          <p>{resolveGoals(options, finals[removeIndex]).map(goalLabel).join(' · ')}</p>
+          <div className="row actions">
+            <button onClick={() => dialog()}>Cancel</button>
+            <button
+              className="gold"
+              onClick={() => {
+                const remaining = finals.filter((_, i) => i !== removeIndex)
+                update({ finals: remaining, activeFinal: Math.max(0, remaining.indexOf(selected)) })
+                reset((n) => n + 1)
+                dialog()
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        </Dialog>
       )}
-      {panel === 'prices' && <PriceDialog {...editing} rows={rows} baseTrade={() => openSearch('base')} />}
       {panel === 'saved' && (
         <Dialog title="Saved plans" wide close={() => dialog()}>
           {!library.length && <p>No saved plans yet. Open a craft to save a copy.</p>}
           {library.map(({ time, plan: p }) => {
             const i = parseItem(p.raw)
-            const choices = targets(i)
-            const goals = [p.family, p.finish]
-              .map((f) => choices.find((t) => t.family === f)?.label)
-              .filter(Boolean)
+            const copy = withFinals(p)
+            const goals = resolveGoals(goalChoices(i), copy.finals?.[copy.activeFinal ?? 0] ?? []).map(
+              goalLabel,
+            )
             return (
               <div key={time} className="row saved">
                 <Art item={i} size={44} />
@@ -655,7 +731,6 @@ function Planner() {
                 <button
                   className="push"
                   onClick={() => {
-                    const copy = tierPlan(p)
                     add(copy)
                     setStartAtPrices(false)
                     inspect(copy.selected)
@@ -696,10 +771,10 @@ function Planner() {
           row={chosen}
           startAtPrices={startAtPrices}
           special={() => dialog('special')}
-          result={results.get(chosen)!}
+          result={result!}
           unit={unit}
           close={() => inspect('')}
-          openOdds={showOdds}
+          openOdds={(s) => showOdds(s, chosen)}
           search={openSearch}
           save={() => {
             void save(
@@ -716,7 +791,7 @@ function Planner() {
             launch(tradeLink(result, settings, result.rarity, undefined, undefined, [], true), true)
           }
           fromResult={!!chosen}
-          item={chosen ? results.get(chosen)! : item}
+          item={chosen ? result! : item}
           amounts={amounts}
           unit={unit}
           exchangeLabel={feed.label}
@@ -727,7 +802,7 @@ function Planner() {
       )}
       {odds && (
         <Odds
-          key={odds.method.code + odds.target.family}
+          key={sequence?.steps.indexOf(odds) ?? odds.method.code}
           sequence={sequence}
           onStep={setOdds}
           plan={odds.method}

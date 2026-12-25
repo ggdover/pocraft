@@ -77,3 +77,11 @@ Item Level: 82
 30% increased Movement Speed
 +32 to Strength`,
 }
+
+export const swiftBoots = {
+  title: '35% speed boots',
+  source: '34% fire resistance',
+  raw: samples[0].raw
+    .replace("Cheetah's", "Hellion's")
+    .replace('30% increased Movement', '35% increased Movement'),
+}

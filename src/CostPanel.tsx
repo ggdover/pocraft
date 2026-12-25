@@ -23,6 +23,7 @@ function oddsLine(row: Route) {
 }
 
 function oddsNote(step: Step) {
+  if (step.method.conditional) return step.method.fixed ? 'Fixed tier' : 'Weighted rolls'
   if (step.method.fixed) return 'Guaranteed'
   const { qualifying, total } = weightTotals(step.method)
   return amount(qualifying) + ' / ' + amount(total) + ' weight'

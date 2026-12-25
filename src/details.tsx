@@ -29,11 +29,14 @@ export function Odds({
 }) {
   const [sim, set] = useState<ReturnType<typeof simulate>>()
   const [all, setAll] = useState(false)
+  const pool = plan.conditional?.() ?? plan.rolls
   const relevant = all
-    ? plan.rolls
-    : plan.rolls.filter((r) => (target.alternatives ? r.hit > 0 : r.tier.family === target.family))
+    ? pool
+    : pool.filter((r) =>
+        plan.conditional || target.alternatives ? r.hit > 0 : r.tier.family === target.family,
+      )
   const weights = weightTotals(plan)
-  const base = relevant.reduce((s, r) => s + r.chance * r.hit, 0)
+  const base = pool.reduce((s, r) => s + r.chance * r.hit, 0)
   return (
     <Dialog title="Why these odds?" close={close} wide>
       {sequence && sequence.steps.length > 1 && (
@@ -62,22 +65,38 @@ export function Odds({
         <div>
           <b>{plan.label}</b>
           <small>
-            {searchGoal({ target, min })} · Item level {item.level}
+            {sequence?.goals?.map(searchGoal).join(' · ') ?? searchGoal({ target, min })} · Item level{' '}
+            {item.level}
           </small>
         </div>
         <b className="push goldText">{pct(plan.success)}</b>
       </div>
       <p>
-        {plan.fixed
-          ? 'This essence guarantees a qualifying tier. Every roll in its range succeeds.'
-          : plan.omen
-            ? plan.omen.label +
-              ' limits this roll to eligible ' +
-              (plan.restrict === 'Prefix' ? 'prefixes' : 'suffixes') +
-              '. Any retry uses its normal pool.'
-            : 'Each qualifying tier contributes its entire weight. The pool includes all eligible prefixes and suffixes.'}
+        {plan.conditional ? (
+          <>
+            {plan.fixed
+              ? 'The essence fixes the tier. '
+              : 'Each roll uses the eligible modifier weights after previous hits. '}
+            {plan.omen &&
+              plan.omen.label +
+                ' restricts the roll to ' +
+                (plan.restrict === 'Prefix' ? 'prefixes. ' : 'suffixes. ')}
+            {plan.floor > 0 && 'Minimum modifier level ' + plan.floor + '. '}
+            Only rolls that can still reach every minimum count. The table averages over the items that reach
+            this step. A partial tier counts only its qualifying values.
+          </>
+        ) : plan.fixed ? (
+          'This essence guarantees a qualifying tier. Every roll in its range succeeds.'
+        ) : plan.omen ? (
+          plan.omen.label +
+          ' limits this roll to eligible ' +
+          (plan.restrict === 'Prefix' ? 'prefixes' : 'suffixes') +
+          '. Any retry uses its normal pool.'
+        ) : (
+          'Each qualifying tier contributes its entire weight. The pool includes all eligible prefixes and suffixes.'
+        )}
       </p>
-      {!plan.fixed && (
+      {!plan.fixed && !plan.conditional && (
         <p>
           {plan.rolls.length} eligible tiers after existing modifiers and slot limits.{' '}
           {plan.floor > 0
@@ -129,7 +148,7 @@ export function Odds({
               <th>Range</th>
               <th>Weight</th>
               <th>Tier chance</th>
-              <th>Counts</th>
+              <th>{plan.conditional ? 'Qualifies' : 'Counts'}</th>
             </tr>
           </thead>
           <tbody>
@@ -138,7 +157,7 @@ export function Odds({
               return (
                 <tr key={i}>
                   <td>
-                    {all
+                    {all || plan.conditional
                       ? r.tier.side + ' · ' + r.tier.name
                       : target.alternatives
                         ? r.tier.family.replace('Resistance', '') + ' T1'
@@ -146,7 +165,7 @@ export function Odds({
                   </td>
                   <td>{r.tier.level}</td>
                   <td>
-                    {all || !range
+                    {all || plan.conditional || !range
                       ? r.tier.text
                       : range.low === range.high
                         ? range.low
@@ -154,14 +173,16 @@ export function Odds({
                   </td>
                   <td>{plan.fixed ? 'Fixed' : r.tier.weight === 1 ? '1,000*' : r.tier.weight}</td>
                   <td>{pct(r.chance)}</td>
-                  <td className={r.hit ? 'positive' : ''}>{r.hit ? 'Yes' : 'No'}</td>
+                  <td className={r.hit ? 'positive' : ''}>
+                    {r.hit > 0 && r.hit < 1 - 1e-10 ? pct(r.hit) : r.hit ? 'Yes' : 'No'}
+                  </td>
                 </tr>
               )
             })}
           </tbody>
         </table>
       </div>
-      {!plan.fixed && (
+      {!plan.fixed && !plan.conditional && (
         <p>
           Qualifying weight{' '}
           <b>
@@ -171,6 +192,12 @@ export function Odds({
           on the first roll.
           {target.alternatives &&
             ' Only available T1 suffixes in the group count. The same resale price applies to any one of them.'}
+        </p>
+      )}
+      {plan.conditional && (
+        <p>
+          Step chance <b>{pct(plan.success)}</b> · Sum each tier’s chance multiplied by its qualifying share.
+          Each value within a tier is treated as equally likely.
         </p>
       )}
       {plan.follow && (
@@ -235,9 +262,11 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Compare costs</h3>
       <p>
-        Choose <b>Compare costs</b> and set your target tier. The cheapest priced route appears first. Without
-        a base price, the list compares materials per success. Use <b>Trade</b> on a base to check listings,
-        then enter its <b>Buy</b> price to include every attempt.
+        Set minimums above the finished items. The base keeps its existing modifiers. Total elemental
+        resistance adds fire, cold and lightning. All elemental resistances contribute three times their roll.
+        Choose <b>Find crafts</b> to add a target. Change the minimums and repeat to keep another version
+        alongside it. Select a finished item to compare routes. The cheapest priced route appears first.
+        Without a base price, the list compares materials per success.
       </p>
       <p>
         Click the success percentage to see which tiers can roll and how a material’s minimum modifier level
@@ -247,8 +276,8 @@ export function Help({ close }: { close: () => void }) {
       <p>
         Enter <b>0.5d</b> for half a Divine Orb, <b>17e</b> for 17 Exalted Orbs or <b>51.5c</b> for 51.5 Chaos
         Orbs. A plain number uses the selected unit.
-        <b> Sell</b> sets the value of one success for this route. Use <b>Craft options → Prices</b> for
-        shared defaults. Open the row and choose <b>Use default resale price</b> to restore a shared price.
+        <b> Sell</b> on a finished item applies to every route for that target. Use the lowest resale estimate
+        across qualifying outcomes.
       </p>
       <h3>Read the profit</h3>
       <p>
@@ -263,13 +292,15 @@ export function Help({ close }: { close: () => void }) {
         you reach that step.
       </p>
       <p>
-        Choose a minimum tier in Craft options. Every roll in that tier or better counts. Finished item
-        searches start at each tier’s lowest roll. Roll another success changes the preview only.
+        Pick a tier floor in the modifier field to include every roll in that tier or better. Typing an exact
+        minimum inside a tier counts only rolls meeting it. Total resistance uses the actual rolls. Routes use
+        the fewest extra affixes needed. All viable orders within each material sequence count. Rolls outside
+        the target end the attempt, except when the route explicitly allows a retry.
       </p>
       <p>
         Total profit is one finished sale minus the average cost of all bases and materials used to get it.
-        Failed items contribute nothing unless you enable their resale in Prices. A positive estimate can
-        still lose currency.
+        Failed items contribute nothing unless you enable their resale in craft details. A positive estimate
+        can still lose currency.
       </p>
       <p>
         <b>Refresh prices</b> checks the latest completed hour for the selected league. The chart opens all
@@ -279,15 +310,13 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Target any T1 suffix in a group</h3>
       <p>
-        Under <b>Craft options</b>, choose <b>Any T1 resistance</b> or <b>Any T1 attribute</b> as the first
-        modifier. To land a specific modifier first, pick that modifier and choose the group under
-        <b> Final modifier</b>. One eligible suffix is enough. Use the lowest resale estimate among those
-        outcomes.
+        Choose <b>+ Modifier</b> and add <b>Any T1 resistance</b> or <b>Any T1 attribute</b>. One eligible new
+        suffix in that group is enough. Chaos counts for the T1 resistance group only.
       </p>
       <h3>Special crafts</h3>
       <p>
-        Enable Omen comparisons in Craft options to target prefixes or suffixes with Regal and Exalted Orbs.
-        Choose Special crafts in Craft options or open it on a finished item to preview other actions. The
+        Check Omens above the routes to target prefixes or suffixes with Regal and Exalted Orbs. Choose
+        Special crafts beside the base name or open it on a finished item to preview other actions. The
         preview uses the specific item shown. Choosing an outcome does not guarantee it will roll.
       </p>
       <h3>Data and limitations</h3>
@@ -297,7 +326,7 @@ export function Help({ close }: { close: () => void }) {
         Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.14.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.15.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

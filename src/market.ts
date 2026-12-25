@@ -280,7 +280,8 @@ export function compareLinks(league: string) {
   }
 }
 // Construct a user-opened link. No requests to the game's internal trade API.
-export type Goal = { target: Target; min: number }
+export const totalRes = 'TotalElementalResistance'
+export type Goal = { target: Target; min: number; exact?: boolean }
 // Use the verified first stat range on a retained modifier. Unknown tiers
 // and fixed stats keep the original value. Starting item searches stay exact.
 export function retainedMinimum(mod: Mod) {
@@ -292,7 +293,9 @@ export function goalMinimum(target: Target, min: number) {
   return targetTier(target, min)?.low ?? min
 }
 
-export function searchGoal({ target, min }: Goal) {
+export function searchGoal({ target, min, exact }: Goal) {
+  if (exact && !target.alternatives)
+    return target.label + ' ≥ ' + min + (target.tier.text.includes('%') ? '%' : '')
   if (target.alternatives)
     return (
       'Any T1 · ' +
@@ -318,6 +321,7 @@ export function tradeLink(
   min?: number,
   extra: Goal[] = [],
   finished = !!target,
+  exact = false,
 ) {
   const stats = item.mods.flatMap((m) =>
     m.tier?.stat && m.number !== undefined
@@ -331,9 +335,11 @@ export function tradeLink(
       : [],
   )
   const groups = []
-  const goals = target && min !== undefined ? [{ target, min }, ...extra] : extra
+  const goals = target && min !== undefined ? [{ target, min, exact }, ...extra] : extra
   for (const g of goals) {
-    if (g.target.alternatives) {
+    if (g.target.family === totalRes) {
+      stats.push({ id: 'pseudo.pseudo_total_elemental_resistance', value: { min: g.min }, disabled: false })
+    } else if (g.target.alternatives) {
       const filters = g.target.alternatives.flatMap((t) =>
         t.stat
           ? [{ id: 'explicit.stat_' + t.stat, value: { min: bounds(t.text)!.low }, disabled: false }]
@@ -343,7 +349,7 @@ export function tradeLink(
     } else if (g.target.tier.stat)
       stats.push({
         id: 'explicit.stat_' + g.target.tier.stat,
-        value: { min: goalMinimum(g.target, g.min) },
+        value: { min: g.exact ? g.min : goalMinimum(g.target, g.min) },
         disabled: false,
       })
   }

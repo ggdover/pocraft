@@ -24,8 +24,9 @@ function pick(rolls: Roll[], weight: (r: Roll) => number, fraction: number) {
   throw Error('A craft preview needs at least one qualifying roll.')
 }
 
-function rolledMod(item: Item, tier: Tier, random: () => number): Mod {
+function rolledMod(item: Item, tier: Tier, random: () => number, value?: number): Mod {
   const text = tier.text.replace(/\([\d.]+-[\d.]+\)/g, (slot) => {
+    if (value !== undefined) return String(value)
     const { low, high, step } = bounds(slot)!
     const count = Math.round((high - low) / step) + 1
     return String(+(low + Math.floor(random() * count) * step).toFixed(2))
@@ -68,6 +69,7 @@ function rollStep(item: Item, { method }: Step, random: () => number, initial: b
 }
 
 export function canReroll(row: Route) {
+  if (row.preview) return true
   return row.steps.some(({ method }) => {
     if (method.follow) return true
     const hits = method.rolls.filter((r) => r.hit > 0)
@@ -104,7 +106,9 @@ function finalName(item: Item, row: Route, added: Mod[]) {
 
 export function successfulItem(item: Item, row: Route, seed = 0): Item {
   const random = sampler(seed)
-  const added = row.steps.flatMap((step) => rollStep(item, step, random, !seed))
+  const added = row.preview
+    ? row.preview(random, !seed).map(({ tier, value }) => rolledMod(item, tier, random, value))
+    : row.steps.flatMap((step) => rollStep(item, step, random, !seed))
   return {
     ...item,
     ...finalProperties(item, added),

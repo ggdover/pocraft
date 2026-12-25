@@ -10,15 +10,19 @@ A desktop crafting calculator for Path of Exile 2. Choose a base and a target ti
 
 ![PoCraft planner](docs/planner.png)
 
-The equipment prices in this screenshot are illustrative. With a 20 ex base, a 3 div sale and the exchange hour shown, the first route costs 965.67 ex on average and returns 73.36 ex profit per finished item.
+The screenshot uses illustrative equipment prices of 20 ex per base and 5 div per finished item. With the recorded exchange hour, the first route averages 40.51 bases and 1,543.11 ex in total spending. Its expected profit is 188.60 ex for one finished item. Use current quotes before spending currency.
 
 ## Try it without PoE 2
 
-1. Choose **Vaal Greaves** and check the league at the top. Searches default to **Conquerors of Wraeclast** and **Instant Buyout**. Click **Refresh prices** to check the latest completed exchange hour for that league. The starting boots have movement speed and fire resistance.
-2. Select **Compare costs**. Try **Maximum life**, T3 or better, and **Any T1 resistance** as the additional suffix. Toggle **Omens** to compare prefix and suffix restrictions. The list compares routes to the same target, cheapest first. Choose **All crafts** to return to the full list.
-3. Press **Ctrl+V** to review copied English item text, then **Add to list**. You can also use **Add base** to paste or restore a sample. Hover an item in PoE 2 and press Ctrl+C, select an item in Path of Building's Items tab and [press Ctrl+C](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/cce19dded62c037ef570ebbcb7080dc18adb83cb/src/Classes/ItemListControl.lua#L337-L340), or use a trade listing’s item copy control where available. PoCraft only reads the clipboard on request. Click the selected base name above the crafting steps to inspect, edit or remove it.
-4. Click **Trade** on a base to open a matching search in your browser. Type the price of one base into **Buy**. Each route now includes all the bases required on average. Use the **Trade** button above a finished item to review similar listings, then enter the value of one success into **Sell**. These buttons only open searches. PoCraft never reads your browser.
-5. The base list, selection and edits save automatically. **Save plan** keeps a separate snapshot. Opening a saved plan adds a working copy to the list. Both are stored in SQLite under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
+1. Choose **Add base → 35% speed boots** on the left. The editor keeps the base’s 35% movement speed and 34% fire resistance. **Trade** opens a search in your browser. Enter the cost of one fresh base in **Buy**.
+2. Enter **100** in **Total elemental res.** and pick **+ Modifier → Maximum life**. Set it to **100**, then choose **Find crafts**. PoCraft adds and selects a finished target in the middle.
+3. Enter the estimated value of one success in **Sell**. Every matching method on the right uses that sale price. Click **Refresh prices** to update material costs. Choose **Expand costs** to check the arithmetic.
+4. Remove maximum life with its ×, set resistance to **110** and choose **Find crafts** again. Select either card to switch targets. Matching the same requirements twice reselects the existing card. The bin on a card removes that target after confirmation.
+5. The editor stays in view while all three lists scroll independently. The planner saves each base, its targets, selection and prices automatically. **Save plan** in craft details keeps a separate snapshot. Opening a saved plan adds a working copy. SQLite stores this data under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
+
+### Add your own base
+
+Press **Ctrl+V** to review copied English item text, then **Add to list**. You can also use **Add base** to paste or restore a sample. Hover an item in PoE 2 and press Ctrl+C, select an item in Path of Building's Items tab and [press Ctrl+C](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/cce19dded62c037ef570ebbcb7080dc18adb83cb/src/Classes/ItemListControl.lua#L337-L340), or use a trade listing’s item copy control where available. PoCraft only reads the clipboard on request. Click the selected base name above the editor to inspect, edit or remove it.
 
 ## Trade preferences
 
@@ -41,19 +45,21 @@ The league also determines which currency exchange prices you see. If your previ
 
 A suffix changes the field's unit. Decimal commas, spaces and longer forms such as `0,5 div` also work. Zero is a price. A blank or invalid entry leaves the price unknown. The display currency in the bottom bar is independent of every price field. Exchange updates convert the original amounts using the new hour's rates. If an input currency or a required material is missing, PoCraft withholds the profit estimate.
 
-**Buy** is specific to the base and league. **Sell** applies only to the route you edited. Use **Craft options → Prices** to set shared defaults for matching outcomes. Open a row and choose **Use default resale price** to remove an individual override. Each row represents a target tier or better. For grouped targets, use the lowest price you'd accept for any qualifying result.
+**Buy** applies to all targets on this base in this league. **Sell** belongs to a single target. Editing the successful craft price in a route also updates that target’s price. Use the lowest price you'd accept for any qualifying result, including different rarities if both Magic and Rare upgrades qualify.
 
 ## Compare materials and odds
 
-The comparison below uses example quotes of 20 ex per base and 1.7 div per finished item, with one completed hour of exchange data. Until you enter a base price, the list ranks material cost per success and shows how many fresh bases to add. Incomplete material quotes sort last. A dash means a price is missing.
+The default order ranks total spending per success. Before you set a base price, the list ranks materials per success. Missing material prices sort last. Use the menu above the routes to sort by odds, total profit or material spend.
 
-![Average cost for the same target with and without Omens](docs/compare-costs.png)
+![Cost breakdown for a resistance and life target](docs/compare-costs.png)
 
-Read the icons from left to right. II and III identify Greater and Perfect orbs. Click the percentage per base to inspect each step. The odds table shows the eligible weight, the weight of the qualifying tiers and the effect of minimum modifier level. **Show all eligible tiers** includes competing rolls. **PoE2DB weights** opens the selected base’s modifier pool. The calculation uses a bundled snapshot of community weights. Unverified estimates are marked.
+Read the icons from left to right. II and III identify Greater and Perfect orbs. Click the percentage per base to inspect the roll pool for each step. **Show all eligible tiers** includes competing rolls. **PoE2DB weights** opens the selected base’s modifier pool. The calculation uses a bundled snapshot of community weights.
 
-For the starting Vaal Greaves, after Greater Essence of the Body, the ordinary Exalted Orb has 106 eligible tiers. The Greater Exalted Orb’s level 35 minimum removes 45 of them. The modeled chance of an eligible T1 resistance increases from 2.48% to 4.50%. The more expensive orb can save enough bases to cost less overall. Change the base quote to see the ranking update.
+The 35% speed boots need 66 more resistance to reach 100%. With fire already present, either cold or lightning can roll first. After +21% cold, the other suffix must give +45% lightning. After +40% lightning, cold needs at least +26%. The planner tracks the actual remaining shortfall. In the odds table, **Qualifies** shows the share of a tier’s rolls that can still finish the target, averaged over the items reaching that step.
 
-![How a Greater Exalted Orb changes the pool](docs/level-odds.png)
+![Conditional odds for the last roll](docs/level-odds.png)
+
+A 130% target is out of reach with these regular affixes. The existing 34% plus two rolls of at most 45% each give 124%. You can keep an unreachable target in the middle list. PoCraft explains the limit and leaves the route list empty.
 
 ## Reading the item cards
 
@@ -67,44 +73,37 @@ Click the selected base name to open **Base details** for the full listing. To c
 
 ![PoCraft item details for the example boots](docs/item-cards.png)
 
-The right column uses the same item cards. **Teal rows with a diamond beside the tier** show what the craft added. For instance, the sample boots keep their movement speed and fire resistance. The first craft initially highlights +100 life and +36% cold resistance, the lowest rolls for its qualifying tiers.
+The middle column shows one qualifying example for each target. **Teal rows with a diamond beside the tier** mark added modifiers. Click a sequence on the right for the result of that particular route. **Roll another success** in the details explores other qualifying rolls. This changes the route preview without changing your target, prices or odds.
 
-- **Roll another success** in the craft details explores other qualifying outcomes. The example stays in sync across the list, hover preview, details and saved plan. A fixed outcome has no reroll button. Trade searches use the target minimums and profit still includes all attempts.
 - New rare names are illustrative. Existing rares keep their names. Magic items use their rolled affix names. For an eligible retry, the first preview shows both the earlier miss and the successful second roll. Other examples can succeed on the first roll.
 - The preview updates requirements and supported local properties such as armour, physical damage and attack speed. Rounded clipboard values, omitted stats, special quality effects and unrecognized interactions can affect these estimates.
 
 ## Choosing and pricing tiers
 
-Try **Add base → T1 Strength boots** for level 82 magic boots with movement speed and +32 Strength. The example targets **Any T1 resistance**. Each Regal Orb grade has its own odds. The preview shows one successful roll. Hover over the group name to see every eligible minimum.
+Try **Add base → T1 Strength boots** to target **Any T1 resistance**. Pick this group or **Any T1 attribute** from **+ Modifier** on other bases. A single eligible T1 suffix is enough. Combine the group with maximum life to compare essence and orb sequences.
 
-- Pick **Any T1 resistance** or **Any T1 attribute** under **Craft options → First modifier** to target the group directly. One qualifying suffix is enough. The tool sums the eligible weights for fire, cold, lightning and chaos resistance, or for Strength, Dexterity and Intelligence. Each must reach its own T1. The item level, occupied slots and existing families determine which members are available.
-- To get maximum life first, select it under **First modifier** and choose **Any T1 resistance** under **Final modifier**. The planner compares two-step crafts, including eligible essence upgrades followed by Exalted Orbs. Only the first hit advances to the second step.
-- Each route uses one resale estimate for the whole group. Use the lowest plausible sale price across the qualifying outcomes. **Search finished item** requires the retained modifiers and at least one group member at its own minimum. For the sample boots, the elemental minimums are 41% and the chaos minimum is 24%.
+![Multiple targets including any T1 resistance](docs/resistance-target.png)
 
-![Any T1 resistance in Craft options](docs/resistance-target.png)
+Choose a tier floor in a modifier field to include its entire range and all stronger tiers. For example, enter 36 for T2 lightning resistance or better. If you type a minimum inside a tier, only values at or above the minimum count. The planner assumes values within a tier are equally likely. **Total elemental res.** sums fire, cold and lightning, including actual copied implicit and rune rolls. A roll to all elemental resistances counts three times. Chaos only qualifies for the separate resistance group.
 
-In **Craft options**, choose the first modifier and its minimum tier. Every roll in the selected tier or a stronger one counts. For T2 lightning resistance on the sample boots, 36% and 40% have identical odds of qualifying and use the same sale price. T1 also qualifies. A currency that guarantees a qualifying tier shows 100%.
-
-**Search finished item** uses the lowest roll of the weakest qualifying tier the craft can produce, including eligible retries. For T2 lightning resistance the search starts at 36%. Known tiers on retained modifiers also use their lower bounds. The sample boots’ +34% fire resistance becomes a minimum of 31% for resale, while **Search starting item** keeps the original 34%. Changing the preview has no effect on these filters. Verify the filters on the official site, compare similar low-priced listings and enter your estimate. Equipment prices are entered manually.
-
-Earlier saved minimums are mapped to whole tiers. If expanding a tier would admit weaker rolls, recheck the previous single-modifier quote shown in the price editor. Changing the first target clears that quote. Multi-modifier quotes are specific to their set of goals.
+**Trade** on the middle card uses the requested minimums, including the total elemental resistance filter. Known tiers on retained modifiers use their lowest rolls for resale comparisons. Base searches keep the original rolls. Review the filters on the site, especially if a modifier lacks a trade ID. PoCraft never reads the listings.
 
 ## Cost per successful craft
 
-**Avg. attempts** beside the profit shows how many fresh bases one finished item takes on average. At a 1% success chance, expect 100 bases per success over many crafts. An individual craft may finish earlier or later. A retry on the same base stays within the same attempt. Hover over the count for the chance per fresh base.
+**Avg. attempts** beside the profit shows how many fresh bases one finished item takes on average. At a 1% success chance, expect 100 bases per success over many crafts. An individual craft may finish earlier or later. A retry on the same base stays within the same attempt. The percentage below the icons is the chance per fresh base.
 
 **Avg. cost** below each row of materials is the average spend on all bases and materials for one finished item. It includes the cost of unsuccessful attempts, before any resale of failed items. Compare it with the price of one sale to judge long-term profitability. A single item can take more or fewer attempts.
 
-Choose **Expand costs** to see two figures side by side. Hover over either info icon or focus it with the keyboard for the calculation using that craft's numbers. Click or press Enter to pin the explanation. Click the icon again, click outside or press Esc to dismiss it.
+Choose **Expand costs** to see both figures. Hover over either info icon or focus it with the keyboard for the calculation using that craft's numbers. Click or press Enter to pin the explanation. Click the icon again, click outside or press Esc to dismiss it.
 
 - **Average crafting cost** uses the full average number of attempts, including the fractional part. Each material costs its unit price times its average quantity.
 - **Chance of at least one success** answers “Will I finish at least one item with the bases I have?” The default number of tries is the average rounded up. Edit it to compare supplies of bases or use the reset arrow to return to the default. You can change the count while the explanation is pinned. Each panel starts at its default when reopened. Changing this count leaves the average cost and total profit unchanged.
 
-For Ironmail Gauntlets the first route takes 61.1 attempts on average. If 100 players each have 62 bases, about 64 players will get at least one success. About 36 will use every base without a hit. The probability counts each successful player once, even if they make several items. Assuming independent attempts, the probability of at least one hit in `n` tries is `1 − (1 − p)ⁿ`, where `p` is the success probability on a fresh base.
+Consider a route that takes 61.1 attempts on average. If 100 players each have 62 bases, about 64 players will get at least one success. About 36 will use every base without a hit. The probability counts each successful player once, even if they make several items. Assuming independent attempts, the probability of at least one hit in `n` tries is `1 − (1 − p)ⁿ`, where `p` is the success probability on a fresh base.
 
 The table lists the average quantities, unit prices and totals for a single success. Each new attempt uses a new base. Materials used only on some attempts have lower counts. Hover over a quantity to see the calculation. Click the step odds to inspect the eligible weights or guaranteed tiers. **Edit prices** updates the open breakdown.
 
-The bottom-right number is **total expected profit for one finished item**. Green indicates profit and red indicates loss. Failed items contribute zero by default. To include a resale estimate for each miss, enable **Include failed item sales for this base** in Prices.
+The profit figure on each route is **total expected profit for one finished item**. Green indicates profit and red indicates loss. Failed items contribute zero by default. To include a resale estimate for each miss, enable **Include failed item sales for this base** in Prices.
 
 | Calculation | Formula |
 |---|---|
@@ -116,14 +115,15 @@ The bottom-right number is **total expected profit for one finished item**. Gree
 
 For example, with a guaranteed essence and a 5% chance on the orb, expect to use 20 bases, 20 essences and 20 orbs. At 20, 4 and 3 ex respectively, the total cost is 540 ex. Selling the finished item for 420 ex gives **−120 ex** with no recovery.
 
-To see the sample’s actual odds, expand **Any T1 resistance** on Vaal Greaves. Greater Essence of the Body guarantees +100–119 life. The boots already have fire resistance, so a Greater Exalted Orb can hit T1 cold, lightning or chaos resistance. Their weights total 2,250 out of 50,050. Multiply the current total price of a set of inputs by 22.24 for an approximate average cost. All three outcomes share the same quote, so use a conservative price that also fits the least valuable one.
+For the starter Vaal Greaves, select maximum life 100 and **Any T1 resistance**. Greater Essence of the Body guarantees +100–119 life. The boots already have fire resistance, so a Greater Exalted Orb can hit T1 cold, lightning or chaos resistance. Their weights total 2,250 out of 50,050. This sequence needs about 22.24 sets of inputs per success.
 
 Displayed figures are rounded. Calculations use full precision. A dash means a required quote or rate is missing. Actual costs and sale prices vary, so a positive estimate can still end in a loss.
 
 ## Prices and assumptions
 
-- For multi-step results, stop after the first miss. The cost of the next material is weighted by the chance of reaching it. Misses share a recovery quote. Successful crafts that share a rarity and set of target thresholds can use the same quote. When comparing Magic and Rare single-roll results, you can enter separate resale quotes.
-- **Craft options** lets you change the first target, minimum tier and sort order. The planner suggests up to two further modifiers after a hit, prioritizing movement speed and resistances when available. The list is a selection of possible sequences. Choosing **Retry on a miss** instead models at most one follow-up when the first roll leaves room for the original target.
+- For multi-step results, stop when the remaining materials cannot reach the target. Each step’s cost is weighted by the chance of reaching it. The model accepts any qualifying roll order for the selected sequence.
+- Searches compare the fewest additional affixes needed to meet the target. For four or more new affixes, the search repeats the same Exalted Orb and Omen combination on successive Exalted steps to bound the number of sequences. Single tier goals also include routes with one retry on an eligible miss. Special crafts are separate previews.
+
 - Changing league switches all bases at once. Each base keeps separate equipment quotes for each league. Use the arrows in craft details to review prefilled official searches and enter conservative resale values. Verify filters before relying on listings. Miss searches are broad and can include successes.
 
 ## Currency Exchange
@@ -141,9 +141,9 @@ The **poe.ninja** and **PoE2 Scout** buttons open the selected league’s curren
 
 ## Special crafts and Omens
 
-**Craft options → Compare prefix and suffix Omens** adds Sinistral and Dextral variants for eligible Regal and Exalted Orb rolls, including grouped T1 targets. Activate the Omen before its orb. The odds use only eligible tiers on the chosen side. Both inputs are charged whenever the step is reached. A retry uses its normal pool.
+**Omens** above the routes adds Sinistral and Dextral variants for eligible Regal and Exalted Orb rolls, including grouped T1 targets. Activate the Omen before its orb. The odds use only eligible tiers on the chosen side. Both inputs are charged whenever the step is reached. A retry uses its normal pool.
 
-Choose **Craft options → Special crafts** for the selected base or open **Special crafts** from a finished item’s details. Try the Ruby Ring for Desecration, or select a successful rare boot craft to continue from it. Choose the material, optional Omen and desired result. The preview leaves the original item unchanged.
+Choose **Special crafts** above the editor for the selected base or open **Special crafts** from a finished item’s details. Try the Ruby Ring for Desecration, or select a successful rare boot craft to continue from it. Choose the material, optional Omen and desired result. The preview leaves the original item unchanged.
 
 - Desecration uses Ribs, Jawbones or Collarbones and supports Necromancy or Abyssal Echoes. Inspect regular and exclusive reveal options on a rare item with a free slot.
 - Conquerors of Wraeclast materials let you replace a chosen modifier with a Forgemark or a suffix with a compatible Bloodmark and preview the bench result. The preview covers one mark at a time.
@@ -156,7 +156,7 @@ Choose **Craft options → Special crafts** for the selected base or open **Spec
 
 The inventory pictures, rarity frames and Fontin typefaces are bundled for offline use. The artwork index covers all 1,258 bases in the local catalog, 71 crafting and currency entries and 298 named uniques. An unrecognized item displays a question mark. The planner uses its own window, controls and tier indicators. See [visual sources and credits](DATA_SOURCES.md#inventory-art-and-fonts).
 
-PoCraft models regular affixes on recognized English equipment. It compares eligible Transmutation, Augmentation, Regal and Exalted orbs and matched non-perfect essences. It uses pooled weights, level and slot limits and family exclusion. Only alternate previews sample individual values within a tier. The minimum-level fallback keeps the highest available tier in otherwise excluded families. Modifier tiers marked with weight 1 are treated as missing. Samples allow estimates with an assumed weight of 1,000. For imported items this requires opting in through **Craft options**. Simulations exercise these assumptions. Unidentified affixes, special bases, aggregated hybrid lines, omitted item levels, unique or locked equipment and unmodeled mechanics can limit analysis. See [data sources](DATA_SOURCES.md).
+PoCraft models regular affixes on recognized English equipment. It compares eligible Transmutation, Augmentation, Regal and Exalted orbs and matched non-perfect essences. It uses pooled weights, level and slot limits and family exclusion. It counts eligible numeric rolls when a threshold splits a tier. The minimum-level fallback keeps the highest available tier in otherwise excluded families. Modifier tiers marked with weight 1 are treated as missing. Samples allow estimates with an assumed weight of 1,000. For imported items this requires opting in above the route list. Simulations exercise these assumptions. Unidentified affixes, special bases, aggregated hybrid lines, omitted item levels, unique or locked equipment and unmodeled mechanics can limit analysis. See [data sources](DATA_SOURCES.md).
 
 ## Develop
 

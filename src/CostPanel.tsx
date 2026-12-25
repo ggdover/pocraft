@@ -46,11 +46,16 @@ export function AverageCost({ row, data, amounts, unit, compact }: Metrics & { c
         <p>This craft always succeeds on the first base.</p>
       ) : (
         <p>
-          Divide 1 by the chance per fresh base to get <b>{amount(data.attempts)} tries on average</b>. You
-          might finish on the first try or need more than the average.
+          Divide 1 by the chance of a successful craft per fresh item base to get{' '}
+          <b>{amount(data.attempts)} tries on average</b>. You might finish on the first try or need more than
+          the average.
         </p>
       )}
-      <p>Include failed attempts. Count each material only when you reach its step.</p>
+      {row.success < 1 && (
+        <p>
+          If a craft fails, you still pay for the base and the materials you used. Skipped steps add no cost.
+        </p>
+      )}
       {data.spent !== null && exchange ? (
         <div className="metricMath">
           {row.success < 1 && (

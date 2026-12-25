@@ -264,9 +264,10 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Read an item</h3>
       <p>
-        Values in parentheses show roll ranges. T1 is the highest tier. Hover over an explicit modifier to see
-        its affix name and tier source. T? means the tier is unknown. Stats labeled Base come from the
-        reference catalog when the item text omits them.
+        <b>P2</b> means tier 2 prefix. <b>S1</b> means tier 1 suffix. Tier 1 is the strongest. A question mark
+        means the tier is unknown. Hover over a modifier to see its range, affix name and tier source. Hover
+        over the artwork to see all ranges and socket information together. A dotted underline marks base
+        values supplied by the catalog.
       </p>
       <p>
         Each result shows one successful example. Teal diamonds mark the new modifiers. The game decides the
@@ -304,7 +305,7 @@ export function Help({ close }: { close: () => void }) {
         different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.8.2 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.9.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

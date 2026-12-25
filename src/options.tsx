@@ -96,7 +96,7 @@ export function Choice({
             ))}
           </span>
           <span className="result">
-            <ItemDetails item={result} card />
+            <ItemDetails item={result} />
             <span className="resultFooter">
               <span className="totalLabel">Total profit</span>
               <Profit net={data.profit ?? undefined} amounts={amounts} unit={unit} />
@@ -425,7 +425,7 @@ export function Info({
               </button>
             </div>
             <div aria-live="polite">
-              <ItemDetails item={result} card />
+              <ItemDetails item={result} />
             </div>
           </section>
           {row.steps.length > 1 && (

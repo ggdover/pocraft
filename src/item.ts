@@ -39,6 +39,7 @@ export type Item = {
   level: number
   raw: string
   stats: string[]
+  augmented: string[]
   baseStats: string[]
   requires: string
   baseRequires: boolean
@@ -55,6 +56,14 @@ const bases: Record<string, string> = basesJson
 const pools: Record<string, number[]> = poolsJson
 const orderedBases = Object.keys(bases).sort((a, b) => b.length - a.length)
 const kinds = [...new Set(Object.keys(pools).map(classOf))]
+// Pool names are plural. Trade prints the class of an individual item.
+export function tradeClass(kind: string) {
+  if (kind === 'Boots' || kind === 'Gloves') return kind
+  if (kind === 'Foci') return 'Focus'
+  if (kind === 'Staves') return 'Staff'
+  if (kind === 'Quarterstaves') return 'Quarterstaff'
+  return kinds.includes(kind) ? kind.replace(/s$/, '') : kind
+}
 function classOf(key: string) {
   return key.split(/_(?:str|dex|int)\b|_(?:str|dex|int)_/)[0].replaceAll('_', ' ')
 }
@@ -253,7 +262,11 @@ export function parseItem(raw: string): Item {
     .find((x) => /^Item Class:/i.test(x))
     ?.split(':')[1]
     ?.trim()
-  const kind = classOf(key) || classHeader || (kinds.includes(bareClass) ? bareClass : 'Equipment')
+  const kind =
+    classOf(key) ||
+    classHeader ||
+    kinds.find((k) => k === bareClass || tradeClass(k) === bareClass) ||
+    'Equipment'
   const pool = (pools[key] || []).map((i) => tiersJson[i])
   const level = Number(list.find((x) => /^Item Level:/i.test(x))?.match(/\d+/)?.[0] || 0)
   const listing = list
@@ -266,12 +279,13 @@ export function parseItem(raw: string): Item {
       ? 'chaos'
       : 'ex'
   const stats: string[] = [],
+    augmented: string[] = [],
     lines: string[] = [],
     flags: string[] = []
   let count = 0
   const body = list.slice(index + (named ? 3 : 2))
   for (const s of body) {
-    if (/^-{3,}$/.test(s) || s === kind || s === classHeader) continue
+    if (/^-{3,}$/.test(s) || s === kind || s === classHeader || s === tradeClass(kind)) continue
     if (/^(?:Corrupted|Twice Corrupted|Mirrored|Sanctified|Unidentified|Split|Fractured Item)$/i.test(s)) {
       flags.push(s)
       continue
@@ -281,8 +295,10 @@ export function parseItem(raw: string): Item {
       /^(Armour|Energy Shield|Evasion(?: Rating)?|Quality(?: \([^)]+\))?|Sockets|(?:Physical|Elemental|Chaos|Fire|Lightning|Cold) Damage|Critical (?:Hit|Strike) Chance|Attacks per Second|Weapon Range|Range|Block Chance|Chance to Block|Reload Time|Charm Slots|Spirit|Ward|Grants Skill):/i.test(
         s,
       )
-    )
+    ) {
+      if (/\(augmented\)/i.test(s)) augmented.push(s.split(':')[0])
       stats.push(s.replace(/ \(augmented\)/gi, ''))
+    }
     if (/^[^{}:]+:|^Requires\b|^<|^\(.*\)$|^Right click /i.test(s)) continue
     lines.push(s)
   }
@@ -333,6 +349,7 @@ export function parseItem(raw: string): Item {
     level,
     kind,
     stats,
+    augmented,
     baseStats,
     requires: required || fallback,
     baseRequires: !required && !!fallback,

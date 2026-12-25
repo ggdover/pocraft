@@ -52,7 +52,7 @@ function start(league: string): Board {
 // A change to a sale quote should not have to parse every other item again.
 const SidebarItem = memo(function SidebarItem({ raw }: { raw: string }) {
   const item = useMemo(() => parseItem(raw), [raw])
-  return <ItemDetails item={item} card />
+  return <ItemDetails item={item} />
 })
 
 function Planner() {

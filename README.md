@@ -20,9 +20,13 @@ A local desktop planner for Path of Exile 2. Compare the expected returns of sev
 
 The left column shows the full item name, base, item level, properties, requirements, implicit and explicit modifiers. Scroll it independently to browse more items. The gold border marks the selected item. Select a card to compare its crafts.
 
-- A roll such as **+34(31–35)% to Fire Resistance** means the item has +34% and that tier rolls from +31% to +35%. Fixed values show only the roll. A hybrid modifier shares one tier across both values.
-- **T1** is strongest. Hover over an explicit modifier for its affix name and the source of its tier. Advanced copy text takes precedence. Ordinary copies use the local pool when the roll matches a single tier. **T?** marks an unresolved tier. Unique effects do not automatically get ordinary affix tiers.
-- **Base** marks reference properties, requirements or implicit ranges when the item text lacks them. Base values exclude adjustments to the item. Missing implicit rolls stay unknown. These references only affect the display.
+- Red **P2** means tier 2 prefix. Blue **S1** means tier 1 suffix. Tier 1 is strongest. A hybrid modifier has one tier across its stat lines. A question mark means the tier is unknown. Advanced copy text takes precedence. Ordinary copies use the local pool when the roll matches a single tier.
+- Hover over **+34% to Fire Resistance** to see **+34(31–35)%** and the source of the tier. Hover over the artwork to see all known ranges and socket information. Tabbing to a card also reveals its ranges. Fixed values show only the roll.
+- A dotted underline marks reference properties, requirements or implicit ranges when the item text lacks them. Base values exclude adjustments to the item. Missing implicit rolls stay unknown. A copied listing price appears only on the starting item.
+
+Open **Base details** beside the item name for the full listing. To compare it with the [trade reference](https://unstoppablepoe.com/img/trade/en/trade-resists.jpg), paste the [example boots](tests/fixtures/trade-boots.txt). These boots already have six affixes, so they open for inspection only.
+
+![PoCraft item details for the example boots](docs/item-cards.png)
 
 The right column uses the same item cards. **Teal diamonds** mark new modifiers. For instance, the sample boots keep their movement speed and fire resistance. The first craft initially shows +100 life and +36% cold resistance, the lowest rolls for its qualifying tiers.
 

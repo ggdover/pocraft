@@ -57,6 +57,7 @@ function bonus(key: string, mods: Mod[]) {
 
 export function finalProperties(item: Item, added: Mod[]) {
   const reference = equipment[item.base]?.stats || {}
+  const augmented = new Set(item.augmented)
   const quality = Number(item.stats.join('\n').match(/^Quality: \+?(\d+)%/im)?.[1] || 0)
   const stats: string[] = [],
     baseStats: string[] = []
@@ -90,6 +91,7 @@ export function finalProperties(item: Item, added: Mod[]) {
       const total = (current + (index ? extra.high : extra.flat)) * factor(before.percent + extra.percent)
       return round(total).toFixed(small ? 2 : 0)
     })
+    if (projected !== value) augmented.add(label)
     stats.push(label + ': ' + projected)
   }
   item.stats.forEach((line) => apply(line, false))
@@ -103,9 +105,12 @@ export function finalProperties(item: Item, added: Mod[]) {
         !item.stats.some((s) => s.startsWith(key + ':') || s.startsWith('Elemental Damage:'))
       ) {
         const { flat, high } = bonus(key, added)
-        if (flat) stats.push(key + ': ' + flat + '-' + high)
+        if (flat) {
+          augmented.add(key)
+          stats.push(key + ': ' + flat + '-' + high)
+        }
       }
     }
   }
-  return { stats, baseStats, ...requirements(item, added) }
+  return { stats, baseStats, augmented: [...augmented], ...requirements(item, added) }
 }

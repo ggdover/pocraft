@@ -32,7 +32,7 @@ def market(settings):
         raise ValueError("Check the developer ID and contact.")
     hour = (int(time.time() // 3600) - 1) * 3600
     req = Request(f"https://web.poecdn.com/api/currency-exchange/poe2/{hour}",
-                  headers={"User-Agent":f"OAuth {client}/0.8.2 (contact: {contact})"})
+                  headers={"User-Agent":f"OAuth {client}/0.9.0 (contact: {contact})"})
     with build_opener(NoRedirect()).open(req, timeout=20) as res:
         return res.read(48_000_000).decode("utf-8")
 

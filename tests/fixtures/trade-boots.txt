@@ -1,0 +1,20 @@
+Rarity: Rare
+Corpse Stride
+Apostle Leggings
+Boots
+--------
+Armour: 265 (augmented)
+Energy Shield: 73 (augmented)
+--------
+Requires: Level 70, 51 Str, 51 Int
+--------
+Item Level: 80
+--------
+25% increased Movement Speed
+98% increased Armour and Energy Shield
++112 to maximum Mana
++27% to Fire Resistance
++20% to Cold Resistance
++37% to Lightning Resistance
+--------
+Note: ~price 20 exalted

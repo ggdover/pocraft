@@ -687,23 +687,36 @@ button.base.selected {
     0 0 12px #db983622;
   background: #392e1e;
 }
-.base.selected .inventoryDetails {
-  background: linear-gradient(90deg, #19160e, #0d0c0a 40%, #0d0c0a 60%, #19160e);
+.itemListing {
+  display: grid;
+  grid-template-columns: clamp(68px, 7.5vw, 125px) minmax(0, 1fr);
+  align-items: center;
+  background: #111112;
+}
+dialog:has(.itemListing) {
+  width: min(94%, 842px);
+}
+dialog .itemListing {
+  grid-template-columns: 15% minmax(0, 1fr);
+}
+.base .itemListing {
+  grid-template-columns: clamp(44px, 4.8vw, 76px) minmax(0, 1fr);
+}
+.base.selected .itemListing {
+  background: radial-gradient(ellipse at left, #2c251b, #15130f 34%);
 }
 .mini {
-  width: 54px;
-  height: 54px;
   display: grid;
   place-items: center;
-  flex: none;
-  background: radial-gradient(ellipse at center, #25222e, #10101a);
-  border: 1px solid #383744;
+  padding: 3px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 .mini .gear {
-  width: 52px;
-  height: 52px;
+  height: auto;
+  max-width: 100%;
+  max-height: 160px;
 }
-
 .add {
   margin: 17px 3px 0;
   min-height: 41px;
@@ -892,9 +905,6 @@ main {
   background: #070706;
   border-radius: 0 9px 9px 0;
 }
-.result .inventoryDetails {
-  padding-bottom: 5px;
-}
 .resultFooter {
   display: flex;
   align-items: center;
@@ -925,33 +935,27 @@ main {
 .finishedItem .text + .icon {
   margin-left: 0;
 }
-.newLegend,
-.added .affixSide,
-.added .modTier,
-.explicitLine.added {
-  color: #78d7cb;
-}
 .newLegend {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   font-size: 13px;
   letter-spacing: 0.3px;
+  color: #78d7cb;
 }
 .newLegend::before,
-.added .affixSide::before {
+.explicitLine.added::after {
   content: '';
   display: inline-block;
   width: 5px;
   height: 5px;
-  background: currentColor;
+  background: #78d7cb;
   transform: rotate(45deg);
 }
-.added .affixSide::before {
-  margin: 0 4px 2px 1px;
-}
-.explicitLine.added {
-  background: linear-gradient(90deg, transparent, #62cbb510 25%, #62cbb510 75%, transparent);
+.explicitLine.added::after {
+  position: absolute;
+  top: calc(50% - 2.5px);
+  right: 12px;
 }
 .steps {
   position: relative;
@@ -1236,152 +1240,178 @@ nav button,
   position: fixed;
   pointer-events: none;
   z-index: 20;
-  width: min(390px, 42vw);
+  width: min(672px, 63vw);
   box-shadow: 0 7px 25px #000b;
   max-height: calc(100vh - 16px);
   overflow: hidden;
 }
 
+/* The standard trade result has a separate art column and a black item sheet. */
 .inventoryDetails {
+  --divider: #aaa;
   display: block;
-  line-height: 1.26;
-  padding-bottom: 10px;
-  /* The SmallCaps face has no usable ffi glyph in "Suffix". */
-  font-variant-ligatures: none;
-  font-feature-settings:
-    'liga' 0,
-    'clig' 0;
+  background: #000;
+  border: none;
+  color: #7f7f7f;
+  font:
+    14px/1.2 Fontin,
+    serif;
+  font-variant-numeric: normal;
+  letter-spacing: -0.3px;
+  container-type: inline-size;
+  padding: 0 0 7px;
+  min-width: 0;
+  text-shadow: 1px 1px 1px #000;
 }
-.inventoryDetails > .negative {
-  display: block;
-  padding-inline: 8px;
+.inventoryDetails[data-rarity='Rare'] {
+  --divider: #ad905b;
+}
+.inventoryDetails[data-rarity='Magic'] {
+  --divider: #7474b0;
+}
+.inventoryDetails[data-rarity='Unique'] {
+  --divider: #af6025;
 }
 .inventoryDetails .itemTitle {
-  font-size: 19px;
-  margin-bottom: 0;
+  font:
+    18px/1.1 Fontin,
+    serif;
+  letter-spacing: normal;
+  padding: 6px 30px;
+  margin-bottom: 4px;
   text-wrap: balance;
 }
 .inventoryDetails .itemTitle.double {
-  min-height: 54px;
-  padding-inline: 44px;
+  min-height: 50px;
+  padding: 5px 40px;
 }
-:is(.base, .result) .inventoryDetails {
-  border: none;
-  font-size: 16px;
+.inventoryDetails .itemTitle.Rare {
+  color: #ebd292;
 }
-:is(.base, .result) .inventoryDetails .itemTitle {
-  font-size: 18px;
+.inventoryDetails .itemTitle.Unique {
+  color: #e59650;
 }
-:is(.base, .result) .inventoryDetails .itemTitle.double {
-  min-height: 48px;
-}
-.itemFacts {
-  margin: 9px 10px 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #aa9e89;
-}
-.baseValues {
-  flex: 1;
-  min-width: 0;
-}
-.baseValues b {
-  color: #e7e1d8;
-  font-weight: 400;
-}
-.identityLine {
-  color: #d5c9b5;
+.inventoryDetails > span,
+.propertyList > span,
+.requirements > span,
+.itemFlags > span,
+.modText > span {
   display: block;
 }
-.itemLevel {
-  color: #ada697;
-  white-space: nowrap;
-}
-.itemLevel::before {
-  content: ' · ';
-  margin: 0 3px;
-  color: #806948;
-}
-.propertyList {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  column-gap: 12px;
-}
-.requires {
-  display: block;
-  font-size: 0.9em;
-  margin-top: 1px;
-  color: #a59f92;
-}
-.requires b {
-  color: #d5cec2;
-}
-.affixGroup {
-  display: block;
-  margin: 5px 10px 0;
-}
-.groupLabel {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 2px;
-  font-size: 13px;
-  color: #af9464;
-}
-.groupLabel::before,
-.groupLabel::after {
+.inventoryDetails > span + span::before {
   content: '';
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(to right, transparent, #735834);
+  display: block;
+  margin: 3px auto;
+  height: 2px;
+  width: min(154px, 65%);
+  background:
+    linear-gradient(90deg, transparent, var(--divider) 40% 60%, transparent) center / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent, #bda68a52, transparent);
+  opacity: 0.65;
 }
-.groupLabel::after {
-  transform: scaleX(-1);
+.propertyList,
+.requirements,
+.itemFlags,
+.listingNote {
+  padding: 0 5px;
+}
+.inventoryDetails b {
+  font-weight: normal;
+  color: white;
+}
+.inventoryDetails .augmented,
+.affixGroup {
+  color: #8888ff;
+}
+.baseReference {
+  text-decoration: underline dotted #777;
+  text-underline-offset: 2px;
+}
+.itemFlags {
+  color: #d20000;
+}
+.listingNote {
+  font: 13px/1.25 var(--serif);
+  color: #aa9e82;
 }
 .modLine {
+  position: relative;
   display: block;
-  color: #999aff;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-.rollRange {
-  color: #a7a5a0;
-  font-size: 0.92em;
-}
-.modOrigin {
-  color: #a29162;
-  font-size: 0.9em;
+  padding-inline: 8px;
 }
 .explicitLine {
-  display: grid;
-  grid-template-columns: 41px minmax(0, 1fr) 25px;
-  align-items: baseline;
-  gap: 3px;
-}
-.explicitLine.added,
-.result .explicitLine,
-.finishedItem .explicitLine {
-  grid-template-columns: 52px minmax(0, 1fr) 25px;
-}
-.modLine + .modLine {
-  margin-top: 3px;
-}
-.affixSide {
-  color: #a49d90;
-  font-size: 13px;
-  text-align: left;
-  white-space: nowrap;
+  padding-inline: 29px;
 }
 .modTier {
-  color: #ccb590;
-  text-align: right;
-  font-size: 14px;
-  white-space: nowrap;
+  position: absolute;
+  left: 3px;
+  top: 0;
+  width: 23px;
+  font:
+    bold 13px/1.28 Fontin,
+    serif;
+  letter-spacing: normal;
+  color: #ababab;
 }
-.baseReference .modLine {
-  color: #a7a5a0;
+.modTier.Prefix {
+  color: #ef8585;
+}
+.modTier.Suffix {
+  color: #8eb6eb;
+}
+.modText.fractured {
+  color: #a29160;
+}
+.modText.crafted {
+  color: #b8daf2;
+}
+.rollRange {
+  display: none;
+  color: #aaa;
+}
+.modLine:hover {
+  background: #141414;
+}
+.modLine:hover .rollRange,
+.gearTip .rollRange,
+button:focus-visible .rollRange {
+  display: inline;
+}
+/* Leave the affix name in the native tooltip alone on narrower sheets. */
+@container (min-width: 530px) {
+  .modLine:hover:has([data-affix]) {
+    padding-inline: 21%;
+  }
+  .modLine:hover .modText[data-affix]::after {
+    content: attr(data-affix);
+    position: absolute;
+    top: 0;
+    right: 24px;
+    max-width: calc(20% - 24px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 13px;
+    color: #aaa;
+  }
+}
+@container (max-width: 260px) {
+  .inventoryDetails .itemTitle.double {
+    padding-inline: 32px;
+  }
+  .explicitLine {
+    padding-inline: 21px;
+    text-wrap: balance;
+  }
+  .modTier {
+    left: 0;
+  }
+}
+@container (max-width: 215px) {
+  .inventoryDetails .itemTitle {
+    font-size: 15px;
+    letter-spacing: -0.3px;
+  }
 }
 @media (max-width: 1330px) {
   .steps {
@@ -1408,25 +1438,8 @@ nav button,
   .steps svg.arrow {
     width: 16px;
   }
-  :is(.base, .result) .inventoryDetails {
-    font-size: 15px;
-  }
-  :is(.base, .result) .inventoryDetails .itemTitle {
-    font-size: 17px;
-  }
-  .itemFacts {
-    margin: 8px 7px 0;
-  }
-  .mini {
-    width: 48px;
-    height: 48px;
-  }
-  .mini .gear {
-    width: 45px;
-    height: 45px;
-  }
-  .affixGroup {
-    margin-inline: 7px;
+  .base .inventoryDetails .itemTitle {
+    font-size: 16px;
   }
 }
 @media (max-width: 1040px) {
@@ -1441,26 +1454,14 @@ nav button,
   .steps svg.arrow {
     width: 14px;
   }
-  :is(.base, .result) .inventoryDetails {
-    font-size: 14px;
-  }
-  :is(.base, .result) .inventoryDetails .itemTitle {
-    font-size: 16px;
-  }
-  .affixSide,
-  .groupLabel {
-    font-size: 12px;
-  }
-  .modTier {
+  .base .inventoryDetails {
     font-size: 13px;
   }
-  .explicitLine {
-    grid-template-columns: 34px minmax(0, 1fr) 20px;
+  .itemListing {
+    grid-template-columns: 52px minmax(0, 1fr);
   }
-  .explicitLine.added,
-  .result .explicitLine,
-  .finishedItem .explicitLine {
-    grid-template-columns: 47px minmax(0, 1fr) 20px;
+  .explicitLine {
+    padding-inline: 22px;
   }
   .bar .priceButton,
   .unit select {

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { currencyArt, itemArt } from './art'
 import { units, type Unit } from './market'
-import type { Item, Rarity } from './item'
+import { tradeClass, type Item, type Mod, type Rarity } from './item'
 import type { Method } from './engine'
 
 export function Art({ item, size = 64 }: { item: Item; size?: number }) {
@@ -56,11 +56,12 @@ export function ItemTitle({
   )
 }
 
-// Preserve the rolled value and tint only its possible range.
+// An unrolled base range is the only value we have. Only hide ranges
+// attached to an actual roll, never an unknown or fixed value.
 function Roll({ text }: { text: string }) {
   return (
     <>
-      {text.split(/(\([\d.]+-[\d.]+\))/).map((part, i) =>
+      {text.split(/((?<=\d)\([\d.]+-[\d.]+\))/).map((part, i) =>
         i % 2 ? (
           <span className="rollRange" key={i}>
             {part.replace('-', '–')}
@@ -73,62 +74,116 @@ function Roll({ text }: { text: string }) {
   )
 }
 
-function Properties({ item, card }: { item: Item; card: boolean }) {
-  const values = [...item.stats, ...item.baseStats.map((s) => 'Base ' + s)]
+const referenceHint = 'Base value from the catalog. The copied item omitted this field.'
+function Property({ line, augmented, reference }: { line: string; augmented: string[]; reference: boolean }) {
+  const colon = line.indexOf(':')
+  const label = line.slice(0, colon)
+  const value = line.slice(colon + 1).trim()
+  const modified = augmented.includes(label) || /^Quality/i.test(label)
   return (
-    <span className="itemFacts">
-      {card && <ItemSlot item={item} />}
-      <span className="baseValues">
-        <span className="identityLine">
-          {item.rarity === 'Magic' && item.name !== item.base ? item.base : item.kind}{' '}
-          <span className="itemLevel">
-            iLvl <b>{item.level || '?'}</b>
-          </span>
+    <span className={reference ? 'baseReference' : undefined} title={reference ? referenceHint : undefined}>
+      {label}: <b className={modified ? 'augmented' : undefined}>{value}</b>
+    </span>
+  )
+}
+
+function Properties({ item }: { item: Item }) {
+  const values = item.stats.filter((s) => !/^Sockets:/i.test(s))
+  return (
+    <>
+      <span className="propertyList">
+        <span className="identityLine">{tradeClass(item.kind)}</span>
+        {values.map((line, i) => (
+          <Property key={i} line={line} augmented={item.augmented} reference={false} />
+        ))}
+        {item.baseStats.map((line, i) => (
+          <Property key={i} line={line} augmented={item.augmented} reference />
+        ))}
+      </span>
+      <span className="requirements">
+        <span className="itemLevel">
+          Item Level: <b>{item.level || '?'}</b>
         </span>
-        {values.length > 0 && (
-          <span className="propertyList">
-            {values.map((line, i) => {
-              const colon = line.indexOf(':')
-              return (
-                <span key={i}>
-                  {line.slice(0, colon + 1)} <b>{line.slice(colon + 1).trim()}</b>
-                </span>
-              )
-            })}
-          </span>
-        )}
         {item.requires && (
-          <span className="requires">
-            {item.baseRequires ? 'Base requires' : 'Requires'} <b>{item.requires}</b>
+          <span
+            className={'requires' + (item.baseRequires ? ' baseReference' : '')}
+            title={item.baseRequires ? referenceHint : undefined}
+          >
+            Requires: {item.requires.split(/(\d+)/).map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))}
           </span>
         )}
+      </span>
+    </>
+  )
+}
+
+const nonAffixes = ['Enchant', 'Rune', 'Implicit', 'Scourge']
+function Modifier({ mod, unique }: { mod: Mod; unique: boolean }) {
+  const explicit = !nonAffixes.includes(mod.side)
+  const ranked = explicit && (!unique || mod.rank != null)
+  const side = mod.side === 'Prefix' ? 'P' : mod.side === 'Suffix' ? 'S' : 'T'
+  const title = [
+    mod.added && 'Added by this craft',
+    mod.side !== 'Unknown' && mod.side,
+    mod.affix,
+    mod.origin,
+    mod.rankSource === 'catalog'
+      ? 'Tier from modifier pool'
+      : mod.rankSource === 'copied'
+        ? 'Tier from item text'
+        : ranked
+          ? 'Unverified tier'
+          : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  // The pool joins both lines of a hybrid into one matched affix. Display
+  // its stat lines separately while retaining just one tier marker.
+  const text = mod.display || mod.text
+  const lines =
+    mod.tier && /^[+\d]/.test(text) ? text.split(/ (?=\+\d|\d+(?:\([\d.]+-[\d.]+\))?% increased )/) : [text]
+  return (
+    <span
+      className={'modLine' + (explicit ? ' explicitLine' : '') + (mod.added ? ' added' : '')}
+      title={title || undefined}
+    >
+      {ranked && (
+        <span className={'modTier ' + mod.side}>
+          {side}
+          {mod.rank ?? '?'}
+        </span>
+      )}
+      <span className={'modText ' + (mod.origin?.toLowerCase() || '')} data-affix={mod.affix}>
+        {lines.map((line, i) => (
+          <span key={i}>
+            <Roll text={line} />
+          </span>
+        ))}
       </span>
     </span>
   )
 }
 
-const nonAffixes = ['Implicit', 'Rune', 'Enchant', 'Scourge']
 function Modifiers({ item }: { item: Item }) {
+  const groups = nonAffixes.map((type) => item.mods.filter((m) => m.side === type))
   const explicit = item.mods.filter((m) => !nonAffixes.includes(m.side))
+  const order = (side: string) => (side === 'Prefix' ? 0 : side === 'Suffix' ? 1 : 2)
+  // Sort a copy for display only. Crafting and trade queries use the original order.
+  explicit.sort((a, b) => order(a.side) - order(b.side))
   return (
     <>
-      {nonAffixes.map((type) => {
-        const mods = item.mods.filter((m) => m.side === type)
-        if (!mods.length) return null
-        return (
-          <span key={type} className="affixGroup">
-            <span className="groupLabel">{type}</span>
-            {mods.map((mod, i) => (
-              <span key={i} className="modLine">
-                <Roll text={mod.display || mod.text} />
-              </span>
-            ))}
-          </span>
-        )
-      })}
+      {groups.map(
+        (mods, i) =>
+          mods.length > 0 && (
+            <span key={i} className="affixGroup" aria-label={nonAffixes[i]}>
+              {mods.map((mod, j) => (
+                <Modifier key={j} mod={mod} unique={item.rarity === 'Unique'} />
+              ))}
+            </span>
+          ),
+      )}
       {item.baseImplicit.length > 0 && (
-        <span className="affixGroup baseReference">
-          <span className="groupLabel">Base implicit</span>
+        <span className="affixGroup baseReference" title={referenceHint} aria-label="Base implicit">
           {item.baseImplicit.map((s, i) => (
             <span key={i} className="modLine">
               <Roll text={s} />
@@ -137,57 +192,46 @@ function Modifiers({ item }: { item: Item }) {
         </span>
       )}
       {explicit.length > 0 && (
-        <span className="affixGroup">
-          <span className="groupLabel">Explicit</span>
-          {explicit.map((mod, i) => {
-            const ranked = item.rarity !== 'Unique' || mod.rank != null
-            const title = [
-              mod.added && 'Added by this craft',
-              mod.affix,
-              mod.rankSource === 'catalog'
-                ? 'Tier from modifier pool'
-                : mod.rankSource === 'copied'
-                  ? 'Tier from item text'
-                  : ranked
-                    ? 'Unverified tier'
-                    : '',
-            ]
-              .filter(Boolean)
-              .join(' · ')
-            return (
-              <span
-                key={i}
-                className={'modLine' + (ranked ? ' explicitLine' : '') + (mod.added ? ' added' : '')}
-                title={title}
-              >
-                {ranked && <span className="affixSide">{mod.side === 'Unknown' ? '—' : mod.side}</span>}
-                <span>
-                  <Roll text={mod.display || mod.text} />
-                  {mod.origin && <span className="modOrigin"> ({mod.origin})</span>}
-                </span>
-                {ranked && <span className="modTier">{mod.rank == null ? 'T?' : 'T' + mod.rank}</span>}
-              </span>
-            )
-          })}
+        <span className="affixGroup" aria-label="Explicit">
+          {explicit.map((mod, i) => (
+            <Modifier key={i} mod={mod} unique={item.rarity === 'Unique'} />
+          ))}
         </span>
       )}
     </>
   )
 }
 
-export function ItemDetails({ item, card = false }: { item: Item; card?: boolean }) {
+function ItemSheet({ item, preview = false }: { item: Item; preview?: boolean }) {
+  const sockets = item.stats.find((s) => /^Sockets:/i.test(s))
+  // A copied asking price belongs only to the base, never to its crafted example.
+  const note =
+    !item.mods.some((m) => m.added) && item.raw.match(/^\s*Note:\s*(~(?:price|b\/o) [^\r\n]+)/im)?.[1]
   return (
-    <span className="outcome inventoryDetails">
+    <span className="outcome inventoryDetails" data-rarity={item.rarity}>
       <ItemTitle rarity={item.rarity} base={item.base}>
         {item.name}
       </ItemTitle>
-      <Properties item={item} card={card} />
+      <Properties item={item} />
       <Modifiers item={item} />
-      {item.flags.map((flag, i) => (
-        <span className="negative" key={i}>
-          {flag}
+      {item.flags.length > 0 && (
+        <span className="itemFlags">
+          {item.flags.map((flag, i) => (
+            <span key={i}>{flag}</span>
+          ))}
         </span>
-      ))}
+      )}
+      {note && <span className="listingNote">{note}</span>}
+      {preview && sockets && <span className="socketInfo">{sockets}</span>}
+    </span>
+  )
+}
+
+export function ItemDetails({ item }: { item: Item }) {
+  return (
+    <span className="itemListing">
+      <ItemSlot item={item} />
+      <ItemSheet item={item} />
     </span>
   )
 }
@@ -222,11 +266,11 @@ function ItemSlot({ item }: { item: Item }) {
       onMouseLeave={() => setOpen(false)}
       onMouseDown={() => setOpen(false)}
     >
-      <Art item={item} size={54} />
+      <Art item={item} size={['Rings', 'Amulets'].includes(item.kind) ? 42 : 80} />
       {open &&
         createPortal(
           <span ref={tip} role="tooltip" className="gearTip">
-            <ItemDetails item={item} />
+            <ItemSheet item={item} preview />
           </span>,
           slot.current?.closest('dialog') || document.body,
         )}

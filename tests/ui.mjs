@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
@@ -37,14 +37,23 @@ try {
   assert.equal(await boots.locator('.itemTitle').textContent(), "Cheetah's Vaal Greaves of the Volcano")
   assert.match(await boots.locator('.propertyList').textContent(), /Armour: 268/)
   assert.match(await boots.locator('.requires').textContent(), /Level 75, 101 Str/)
-  assert.deepEqual(await boots.locator('.modTier').allTextContents(), ['T2', 'T3'])
-  assert.deepEqual(await boots.locator('.affixSide').allTextContents(), ['Prefix', 'Suffix'])
+  assert.equal(await boots.locator('.itemLevel').innerText(), 'Item Level: 82')
+  assert.equal(await boots.locator('.identityLine').innerText(), 'Boots')
+  assert.deepEqual(await boots.locator('.modTier').allTextContents(), ['P2', 'S3'])
   assert.equal(await boots.locator('.rollRange').textContent(), '(31–35)')
+  assert.equal(await boots.locator('.rollRange').isVisible(), false)
+  await boots.locator('.modLine').last().hover()
+  assert.equal(await boots.locator('.rollRange').isVisible(), true)
+  await page.mouse.move(0, 0)
+  assert.equal(await boots.locator('.rollRange').isVisible(), false)
+  assert.equal(await boots.locator('.modText').last().innerText(), '+34% to Fire Resistance')
   const ring = bases.nth(1)
   assert.equal(await ring.locator('.itemTitle.double.Rare span').textContent(), 'Ruby Ring')
-  assert.deepEqual(await ring.locator('.groupLabel').allTextContents(), ['Implicit', 'Explicit'])
+  assert.equal(await ring.locator('.identityLine').innerText(), 'Ring')
+  assert.equal(await ring.locator('.affixGroup[aria-label=Implicit]').innerText(), '+25% to Fire Resistance')
   assert.match(await ring.locator('.affixGroup').first().textContent(), /\+25\(20–30\)% to Fire Resistance/)
-  assert.deepEqual(await ring.locator('.modTier').allTextContents(), ['T5', 'T3', 'T2'])
+  assert.deepEqual(await ring.locator('.modTier').allTextContents(), ['P5', 'S3', 'S2'])
+  assert.equal(await bases.nth(2).locator('.listingNote').textContent(), '~price 4 exalted')
   assert.equal(await bases.last().locator('.explicitLine').count(), 0)
   const files = ['headers', 'poe2'].flatMap((dir) =>
     readdirSync('dist/' + dir, { recursive: true })
@@ -83,7 +92,7 @@ try {
       .first()
       .locator('.itemTitle')
       .evaluate((el) => getComputedStyle(el).color),
-    'rgb(255, 255, 119)',
+    'rgb(235, 210, 146)',
   )
   assert.match(await rows.first().locator('.itemArt img').getAttribute('src'), /BootsStr05.webp/)
   const card = rows.first().locator('.inventoryDetails')
@@ -94,7 +103,7 @@ try {
       await boots.locator(selector).allTextContents(),
     )
   }
-  assert.deepEqual(await card.locator('.modTier').allTextContents(), ['T2', 'T3', 'T3', 'T2'])
+  assert.deepEqual(await card.locator('.modTier').allTextContents(), ['P2', 'P3', 'S3', 'S2'])
   assert.match(await card.locator('.added').first().textContent(), /\+100\(100–119\) to maximum Life/)
   assert.match(await card.locator('.added').last().textContent(), /\+36\(36–40\)% to Cold Resistance/)
   const last = rows.nth(1).locator('.token').last()
@@ -107,6 +116,7 @@ try {
   await rows.nth(1).locator('.itemArt').hover()
   const preview = page.getByRole('tooltip')
   assert.match(await preview.innerText(), /34\(31–35\)% to Fire Resistance/)
+  assert.match(await preview.innerText(), /Sockets: S S/)
   assert.equal(await preview.locator('.added').count(), 3)
   await page.mouse.move(0, 0)
   assert.equal(await bases.count(), 4)
@@ -338,6 +348,7 @@ try {
   for (const name of ['Ruby Ring', 'Gold Ring', 'Ironmail Gauntlets']) {
     await bases.filter({ hasText: name }).click()
     await rows.first().filter({ hasText: name }).waitFor()
+    assert.equal(await rows.locator('.listingNote').count(), 0)
     assert((await rows.count()) >= 3)
     if (name === 'Ruby Ring') {
       assert.equal(
@@ -397,8 +408,8 @@ try {
   await check('+56 ex')
   assert.equal(await bases.count(), 5)
   assert.match(await bases.first().locator('.modLine').textContent(), /\+32\(31–35\)% to Fire Resistance/)
-  assert.equal(await bases.first().locator('.modTier').textContent(), 'T3')
-  assert.match(await bases.first().locator('.propertyList').textContent(), /Base Armour: 268/)
+  assert.equal(await bases.first().locator('.modTier').textContent(), 'S3')
+  assert.equal(await bases.first().locator('.propertyList .baseReference').textContent(), 'Armour: 268')
   await click('Market settings')
   const prefix = 'Metadata/Items/Currency/Currency'
   const response = {
@@ -471,6 +482,37 @@ try {
       items.every((b) => b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight),
     ),
   )
+  // Standard result shown in the trade reference linked in DATA_SOURCES.md.
+  await click(/Add base/)
+  await edit('Item text').fill(readFileSync('tests/fixtures/trade-boots.txt', 'utf8'))
+  await click('Add to list')
+  await click('Base details')
+  await page.mouse.move(0, 0)
+  const listing = page.locator('dialog[open] .inventoryDetails')
+  assert.equal(await listing.locator('.itemTitle').innerText(), 'Corpse Stride\nApostle Leggings')
+  assert.equal(await listing.locator('.propertyList').innerText(), 'Boots\nArmour: 265\nEnergy Shield: 73')
+  assert.equal(
+    await listing.locator('.requirements').innerText(),
+    'Item Level: 80\nRequires: Level 70, 51 Str, 51 Int',
+  )
+  assert.deepEqual(await listing.locator('.augmented').allTextContents(), ['265', '73'])
+  assert.deepEqual(await listing.locator('.modTier').allTextContents(), ['P3', 'P1', 'P1', 'S4', 'S6', 'S2'])
+  assert.equal(await listing.locator('.listingNote').innerText(), '~price 20 exalted')
+  assert.equal(await listing.locator('.modText').last().innerText(), '+37% to Lightning Resistance')
+  await listing.locator('.modLine').last().hover()
+  assert.equal(await listing.locator('.modText').last().innerText(), '+37(36–40)% to Lightning Resistance')
+  await escape()
+  await click(/Add base/)
+  await edit('Item text').fill(
+    'Rarity: Magic\nVaal Greaves\nItem Level: 82\n8% increased Armour\n+11 to Stun Threshold',
+  )
+  await click('Add to list')
+  await page.mouse.move(0, 0)
+  assert.equal(await bases.first().locator('.modTier').count(), 1)
+  assert.deepEqual(await bases.first().locator('.modText > span').allInnerTexts(), [
+    '8% increased Armour',
+    '+11 to Stun Threshold',
+  ])
   assert.deepEqual(errors, [])
   console.log(
     'Production UI paste, library, steps, pinned explanations, custom odds, quotes, currency and storage passed',

@@ -24,7 +24,7 @@ def check():
         const option = document.querySelector('.choice[aria-label="Greater Essence of the Body"]')
         if (!option || !option.innerText.includes('+56 ex')) return false
         if (option.querySelectorAll('.explicitLine').length !== 3) return false
-        if (option.querySelector('.added .modTier')?.textContent !== 'T3') return false
+        if (option.querySelector('.added .modTier')?.textContent !== 'P3') return false
         if (option.querySelector('.added .rollRange')?.textContent !== '(100–119)') return false
         const craft = option.closest('.craft')
         if (!craft.querySelector('.costPanel')) { craft.querySelector('.costToggle').click(); return false }
@@ -41,7 +41,9 @@ def check():
             return false
         }
         const selected = document.querySelector('.base.selected')
-        if (selected?.querySelector('.modTier')?.textContent !== 'T2') return false
+        if (selected?.querySelector('.modTier')?.textContent !== 'P2') return false
+        if (selected.querySelector('.itemLevel')?.textContent !== 'Item Level: 82') return false
+        if (selected.querySelector('.rollRange')?.getClientRects().length) return false
         if (selected.querySelector('.rollRange')?.textContent !== '(31–35)') return false
         if (!Array.from(document.images).every(image => image.complete && image.naturalWidth)) return false
         if (!Array.from(document.fonts).some(font => font.family.includes('SmallCaps') && font.status === 'loaded')) return false

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { successfulItem, canReroll } from '../src/outcome'
 import { attemptOdds, breakdown, weightTotals } from '../src/breakdown'
 import { samples } from '../src/samples'
-import { parseItem, type Tier } from '../src/item'
+import { parseItem, tradeClass, type Tier } from '../src/item'
 import { cutoff, eligible, price, targetTier, simulate, strategies, targets, value } from '../src/engine'
 import { exchange, tradeLink, EX, DIV, CHAOS, normalized, inEx, rate } from '../src/market'
 import { economics, fresh, tierPlan, routes, withExamples, resultLine } from '../src/routes'
@@ -67,6 +67,22 @@ test('clipboard with BOM and Windows line endings', () => {
     item.mods.map((m) => m.tier!.family),
     ['MovementVelocity', 'FireResistance'],
   )
+})
+test('trade class names are not parsed as modifiers', () => {
+  for (const [kind, label] of [
+    ['Rings', 'Ring'],
+    ['Boots', 'Boots'],
+    ['Gloves', 'Gloves'],
+    ['Staves', 'Staff'],
+    ['Quarterstaves', 'Quarterstaff'],
+    ['Foci', 'Focus'],
+    ['Body Armours', 'Body Armour'],
+  ]) {
+    assert.equal(tradeClass(kind), label)
+  }
+  const parsed = parseItem(plain.raw.replace('Gold Ring\n', 'Gold Ring\nRing\n'))
+  assert.deepEqual(parsed.mods, plain.mods)
+  assert.equal(parsed.kind, plain.kind)
 })
 test('PoB annotations and implicit count', () => {
   assert.equal(ring.source, 'Path of Building')
@@ -437,6 +453,7 @@ test('base references fill gaps but never replace item values or create unrolled
     'Rarity: Normal\nCrude Bow\nPhysical Damage: 22-32 (augmented)\nQuality: +10%\nCritical Hit Chance: 6%\nRequires: Level 40, 80 Dex\nItem Level: 70',
   )
   assert.deepEqual(weapon.stats, ['Physical Damage: 22-32', 'Quality: +10%', 'Critical Hit Chance: 6%'])
+  assert.deepEqual(weapon.augmented, ['Physical Damage'])
   assert.deepEqual(weapon.baseStats, ['Attacks per Second: 1.2'])
   assert.equal(weapon.requires, 'Level 40, 80 Dex')
   assert.equal(weapon.baseRequires, false)
@@ -543,10 +560,13 @@ test('decimal and integer previews use every roll in the tier, except fixed roll
 test('equipment projections recalculate defences, level and attribute requirements and preserve unrelated stats', () => {
   const flat = successfulItem(boots, singleResult(boots, 'BaseLocalDefences'))
   assert.deepEqual(flat.stats, ['Armour: 396', 'Sockets: S S'])
+  assert.deepEqual(flat.augmented, ['Armour'])
+  assert.deepEqual(boots.augmented, [])
   const reduced = successfulItem(boots, singleResult(boots, 'LocalAttributeRequirements', 35))
   assert.equal(reduced.requires, 'Level 75, 65 Str')
   const scaled = successfulItem(gloves, singleResult(gloves, 'DefencesPercent'))
   assert.deepEqual(scaled.stats, ['Armour: 123', 'Evasion Rating: 111'])
+  assert.deepEqual(scaled.augmented, ['Armour', 'Evasion Rating'])
   assert.equal(scaled.requires, 'Level 52, 32 Str, 32 Dex')
   assert.equal(scaled.baseRequires, false)
   const speed = successfulItem(gloves, singleResult(gloves, 'IncreasedAttackSpeed'))

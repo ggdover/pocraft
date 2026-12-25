@@ -50,6 +50,7 @@
     "electron-builder": "26.18.0",
     "lucide-react": "^0.544.0",
     "playwright-core": "1.61.1",
+    "prettier": "3.6.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tsx": "^4.20.0",

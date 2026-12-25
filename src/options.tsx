@@ -1,12 +1,21 @@
 import { Fragment, useId, useState } from 'react'
 import { ArrowRight, ArrowUpRight, Bookmark, ChartNoAxesColumn, ChevronDown, Dices } from 'lucide-react'
-import { Dialog, Amount, pct, decimal } from './controls'
+import { Dialog, PriceInput, pct, decimal } from './controls'
 import { ItemDetails, Orb, Material } from './inventory'
 import { type PriceMap, type Target, cutoff, suffixTargets } from './engine'
 import { bounds, type Item } from './item'
 import { canReroll, successfulItem } from './outcome'
 import { currencyAmount, rate, searchGoal, units, type Unit } from './market'
-import { changeGoal, economics, resultLine, type Plan, type Route, type Step } from './routes'
+import {
+  changeGoal,
+  rowQuote,
+  saleSource,
+  economics,
+  resultLine,
+  type Plan,
+  type Route,
+  type Step,
+} from './routes'
 import { amount, AverageCost, CostPanel } from './CostPanel'
 import { breakdown } from './breakdown'
 
@@ -19,15 +28,38 @@ type Prices = {
   update: Update
   close: () => void
 }
-export function Profit({ net, unit, amounts }: { net?: number; unit: Unit; amounts: PriceMap }) {
+export function Profit({
+  net,
+  unit,
+  amounts,
+  row,
+}: {
+  net?: number
+  unit: Unit
+  amounts: PriceMap
+  row: Route
+}) {
   const exchange = rate(amounts, unit)
-  if (net === undefined || !exchange)
+  if (net === undefined || !exchange) {
+    const sale = saleSource(row, amounts)
+    const keys = ['base', sale]
+    if (row.success < 1 && amounts.recover === 'yes') keys.push(row.missKey)
+    const noRate =
+      !exchange || keys.some((k) => amounts[k] && !rate(amounts, (amounts[k + 'Unit'] || 'ex') as Unit))
+    const material = row.materials.find((m) => !amounts[m.code])
+    const missing = keys.some((k) => !amounts[k])
+    const reason = noRate
+      ? 'A currency conversion is missing for this league and hour.'
+      : missing
+        ? 'Enter the base and sale prices. If recovery is enabled, include a price for misses.'
+        : 'No exchange quote for ' + (material?.label ?? 'a required material') + '.'
     return (
-      <span className="pending">
+      <span className="pending" title={reason}>
         <img alt="" width="20" height="20" src="./headers/gold.webp" />
-        {!exchange ? 'No rate' : 'Set prices'}
+        {noRate ? 'No rate' : missing ? 'Set prices' : 'No quote'}
       </span>
     )
+  }
   const n = net / exchange
   return (
     <strong
@@ -53,6 +85,7 @@ export function Choice({
   unit,
   item,
   result,
+  update,
   trade,
   openOdds,
   open,
@@ -62,6 +95,7 @@ export function Choice({
   unit: Unit
   item: Item
   result: Item
+  update: Update
   trade: () => void
   openOdds: (s: Step, row?: Route) => void
   open: (prices?: boolean) => void
@@ -70,6 +104,7 @@ export function Choice({
   const id = useId()
   const data = breakdown(row, amounts)
   const attempts = amount(data.attempts)
+  const saleUnit = amounts[saleSource(row, amounts) + 'Unit'] || 'ex'
   const factor = rate(amounts, unit)
   const unknown = row.steps.some((s) => s.method.placeholder)
   const inspect = row.steps.find((s) => !s.method.fixed) ?? row.steps[0]
@@ -148,19 +183,34 @@ export function Choice({
               </span>
               <span className="profitGlance">
                 <span className="totalLabel">Total profit</span>
-                <Profit net={data.profit ?? undefined} amounts={amounts} unit={unit} />
+                <Profit row={row} net={data.profit ?? undefined} amounts={amounts} unit={unit} />
               </span>
             </span>
           </span>
         </button>
-        <button
-          className="text tradeResult"
-          aria-label={'Trade finished item · ' + row.materials.map((m) => m.label).join(' → ')}
-          title="Open this result on PoE 2 trade"
-          onClick={trade}
-        >
-          Trade <ArrowUpRight />
-        </button>
+        <div className="priceStrip saleStrip">
+          <button
+            className="text tradeResult"
+            aria-label={'Trade finished item · ' + row.materials.map((m) => m.label).join(' → ')}
+            title="Open this result on PoE 2 trade in your browser"
+            onClick={trade}
+          >
+            Trade <ArrowUpRight />
+          </button>
+          <span className="push">
+            {saleUnit !== unit && data.sale !== null && factor && (
+              <span className="saleConversion">≈ {currencyAmount(data.sale / factor, unit)}</span>
+            )}
+            Sell
+          </span>
+          {field(
+            row.saleKey,
+            'Sale price · ' + row.materials.map((m) => m.label).join(' → ') + ' · ' + last.target.label,
+            amounts,
+            update,
+            row,
+          )}
+        </div>
         <button
           className="text oddsGlance"
           onClick={() => openOdds(inspect, row)}
@@ -464,15 +514,16 @@ export function Configure({
     </Dialog>
   )
 }
-function field(key: string, label: string, amounts: PriceMap, update: Update, unitPicker = false) {
-  const set = (k: string, s: string) => update({ amounts: { ...amounts, [k]: s } })
+function field(key: string, label: string, amounts: PriceMap, update: Update, row?: Route) {
+  const source = row ? saleSource(row, amounts) : key
+  const target = row ? rowQuote(row) : key
   return (
-    <Amount
+    <PriceInput
       label={label}
-      value={amounts[key]}
-      update={(v) => set(key, v)}
-      unit={unitPicker ? amounts[key + 'Unit'] : 'ex'}
-      setUnit={unitPicker ? (u) => set(key + 'Unit', u) : undefined}
+      value={amounts[source]}
+      unit={amounts[source + 'Unit']}
+      hint={row ? 'Sets the sale price for this route only.' : undefined}
+      onQuote={(value, unit) => update({ amounts: { ...amounts, [target]: value, [target + 'Unit']: unit } })}
     />
   )
 }
@@ -508,8 +559,9 @@ export function PriceDialog({
         <button className="icon" aria-label="Search starting item" onClick={baseTrade}>
           <ArrowUpRight />
         </button>
-        {field('base', 'Starting item price', amounts, update, true)}
+        {field('base', 'Starting item price', amounts, update)}
       </div>
+      <small>Resale prices here apply to matching results unless you set a price on a specific row.</small>
       {plan.finish ? (
         finishes.map(({ saleKey, steps }) => {
           const label = searchGoal(steps[0])
@@ -519,13 +571,13 @@ export function PriceDialog({
                 {label}
                 <small>+ {steps[1].target.label}</small>
               </div>
-              {field(saleKey, label + ' resale price', amounts, update, true)}
+              {field(saleKey, label + ' resale price', amounts, update)}
             </div>
           )
         })
       ) : (
         <div className="row quote">
-          Target tier resale{field('win', 'Successful craft price', amounts, update, true)}
+          Target tier resale{field('win', 'Successful craft price', amounts, update)}
         </div>
       )}
       {!plan.finish && !amounts.win && amounts.winBeforeTier && (
@@ -533,9 +585,7 @@ export function PriceDialog({
       )}
       <Recovery amounts={amounts} update={update} />
       {amounts.recover === 'yes' && (
-        <div className="row quote">
-          Miss recovery{field('miss', 'Failed craft price', amounts, update, true)}
-        </div>
+        <div className="row quote">Miss recovery{field('miss', 'Failed craft price', amounts, update)}</div>
       )}
       {rows.some((r) => r.rarity === 'Magic') && rows.some((r) => r.rarity === 'Rare') && (
         <>
@@ -550,11 +600,11 @@ export function PriceDialog({
           {amounts.separate === 'yes' && (
             <>
               <div className="row quote">
-                Magic hit{field('winMagic', 'Magic hit price', amounts, update, true)}
+                Magic hit{field('winMagic', 'Magic hit price', amounts, update)}
               </div>
               {amounts.recover === 'yes' && (
                 <div className="row quote">
-                  Magic miss{field('missMagic', 'Magic miss price', amounts, update, true)}
+                  Magic miss{field('missMagic', 'Magic miss price', amounts, update)}
                 </div>
               )}
             </>
@@ -704,12 +754,28 @@ export function Info({
               <button className="icon" aria-label={'Search ' + label} onClick={() => search(mode)}>
                 <ArrowUpRight />
               </button>
-              {field(key, label + ' price', amounts, update, true)}
+              {field(key, label + ' price', amounts, update, mode === 'win' ? row : undefined)}
             </div>
           )}
-          {mode === 'win' && !amounts[key] && amounts[key + 'BeforeTier'] && (
-            <small>Recheck the full tier. Previous quote was {amounts[key + 'BeforeTier']}.</small>
+          {mode === 'win' && saleSource(row, amounts) !== key && (
+            <button
+              className="text goldText"
+              onClick={() => {
+                const next = { ...amounts }
+                delete next[rowQuote(row)]
+                delete next[rowQuote(row) + 'Unit']
+                update({ amounts: next })
+              }}
+            >
+              Use default resale price
+            </button>
           )}
+          {mode === 'win' &&
+            saleSource(row, amounts) === key &&
+            !amounts[key] &&
+            amounts[key + 'BeforeTier'] && (
+              <small>Recheck the full tier. Previous quote was {amounts[key + 'BeforeTier']}.</small>
+            )}
         </Fragment>
       ))}
       <div className="overline ruled">Currency Exchange</div>
@@ -759,7 +825,7 @@ export function Info({
           </button>
         )}
         <span className="push">Total profit</span>
-        <Profit net={ev?.profit} amounts={amounts} unit={unit} />
+        <Profit row={row} net={ev?.profit} amounts={amounts} unit={unit} />
       </div>
     </Dialog>
   )

@@ -10,17 +10,32 @@ A desktop crafting calculator for Path of Exile 2. Choose a base and a target ti
 
 ![PoCraft planner](docs/planner.png)
 
+The equipment prices in this screenshot are illustrative. With a 20 ex base, a 3 div sale and the exchange hour shown, the first route costs 965.67 ex on average and returns 73.36 ex profit per finished item.
+
 ## Try it without PoE 2
 
-1. Choose **Vaal Greaves** and check the league at the top. New installations start in Conquerors of Wraeclast. Existing bases keep their own league. Check the source and hour beside the base price. The starting boots have movement speed and fire resistance.
+1. Choose **Vaal Greaves** and check the league at the top. New installations start in Conquerors of Wraeclast. Existing bases keep their own league. Click **Refresh prices** to check the latest completed exchange hour for that league. The starting boots have movement speed and fire resistance.
 2. Select **Compare costs**. Try **Maximum life**, T3 or better, and **Any T1 resistance** as the additional suffix. Toggle **Omens** to compare prefix and suffix restrictions. The list compares routes to the same target, cheapest first. Choose **All crafts** to return to the full list.
 3. Press **Ctrl+V** to review copied English item text, then **Add to list**. You can also use **Add base** to paste or restore a sample. Hover an item in PoE 2 and press Ctrl+C, select an item in Path of Building's Items tab and [press Ctrl+C](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/cce19dded62c037ef570ebbcb7080dc18adb83cb/src/Classes/ItemListControl.lua#L337-L340), or use a trade listing’s item copy control where available. PoCraft only reads the clipboard on request. The menu beside the base name lets you inspect, edit or remove it.
-4. Click **Trade base** and enter a price beside **Base cost**. Each route now includes all the bases required on average. Click **Trade** on a result to compare finished items. Enter a sale quote in the row details to calculate profit. You can compare costs without a sale quote.
+4. Click **Trade** on a base to open a matching search in your browser. Type the price of one base into **Buy**. Each route now includes all the bases required on average. Use the **Trade** button above a finished item to review similar listings, then enter the value of one success into **Sell**. These buttons only open searches. PoCraft never reads your browser.
 5. The base list, selection and edits save automatically. **Save plan** keeps a separate snapshot. Opening a saved plan adds a working copy to the list. Both are stored in SQLite under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
+
+## Enter prices
+
+| Input | Meaning |
+|---|---|
+| `0.5d` | 0.5 Divine Orbs |
+| `17e` | 17 Exalted Orbs |
+| `51.5c` | 51.5 Chaos Orbs |
+| `17` | 17 in the field’s selected currency |
+
+A suffix changes the field's unit. Decimal commas, spaces and longer forms such as `0,5 div` also work. Zero is a price. A blank or invalid entry leaves the price unknown. The display currency in the toolbar is independent of every price field. Exchange updates convert the original amounts using the new hour's rates. If an input currency or a required material is missing, PoCraft withholds the profit estimate.
+
+**Buy** is specific to the base and league. **Sell** applies only to the route you edited. Use **Prices** to set shared defaults for matching outcomes. Open a row and choose **Use default resale price** to remove an individual override. Each row represents a target tier or better. For grouped targets, use the lowest price you'd accept for any qualifying result.
 
 ## Compare materials and odds
 
-The comparison below uses an example base quote of 20 ex and one completed hour of exchange data. Until you enter a base price, the list ranks material cost per success and shows how many fresh bases to add. Incomplete material quotes sort last. A dash means a price is missing.
+The comparison below uses example quotes of 20 ex per base and 1.7 div per finished item, with one completed hour of exchange data. Until you enter a base price, the list ranks material cost per success and shows how many fresh bases to add. Incomplete material quotes sort last. A dash means a price is missing.
 
 ![Average cost for the same target with and without Omens](docs/compare-costs.png)
 
@@ -54,7 +69,7 @@ Try **Add base → T1 Strength boots** for level 82 magic boots with movement sp
 
 - Pick **Any T1 resistance** or **Any T1 attribute** under **Craft options → First modifier** to target the group directly. One qualifying suffix is enough. The tool sums the eligible weights for fire, cold, lightning and chaos resistance, or for Strength, Dexterity and Intelligence. Each must reach its own T1. The item level, occupied slots and existing families determine which members are available.
 - To get maximum life first, select it under **First modifier** and choose **Any T1 resistance** under **Final modifier**. The planner compares two-step crafts, including eligible essence upgrades followed by Exalted Orbs. Only the first hit advances to the second step.
-- Each group uses one resale estimate per set of required modifiers. Use the lowest plausible sale price across the qualifying outcomes. **Search finished item** requires the retained modifiers and at least one group member at its own minimum. For the sample boots, the elemental minimums are 41% and the chaos minimum is 24%.
+- Each route uses one resale estimate for the whole group. Use the lowest plausible sale price across the qualifying outcomes. **Search finished item** requires the retained modifiers and at least one group member at its own minimum. For the sample boots, the elemental minimums are 41% and the chaos minimum is 24%.
 
 ![Any T1 resistance in Craft options](docs/resistance-target.png)
 
@@ -105,7 +120,8 @@ Displayed figures are rounded. Calculations use full precision. A dash means a r
 
 The **poe.ninja** and **PoE2 Scout** buttons open the selected league’s currency pages directly. Use the chart next to the currency menu to search or sort all traded items in PoCraft. Check the hour and league when comparing prices. Other sites may use different windows or conversions.
 
-- **PoE2 Scout · automatic** is the desktop default. PoCraft requests the selected league’s latest completed hour immediately on first launch. With a recent cache, it checks shortly after the [Scout worker’s five-minute publication delay](https://github.com/poe2scout/poe2scout/blob/main/net/Poe2scout.CurrencyExchange.Worker/CurrencyExchangeWorker.cs) each hour. The exchange table shows the next scheduled check. If publication is delayed or a request fails, it retries up to three times at five-minute intervals. The desktop client identifies itself and sends the league. Items, quotes and GGG client details stay local. The supported leagues are Conquerors of Wraeclast, Standard and their Hardcore equivalents.
+- **Refresh prices** checks for the latest available completed hour and respects the same cache, cooldowns and server limits as scheduled updates. If this hour is already loaded, the app confirms that immediately. To fetch only on demand, uncheck **Refresh on startup and each hour** in **Market settings**. In offline mode, the **Offline** button opens settings so you can choose a source.
+- **PoE2 Scout · hourly exchange** is the desktop default. PoCraft requests the selected league’s latest completed hour immediately on first launch. With a recent cache, it checks shortly after the [Scout worker’s five-minute publication delay](https://github.com/poe2scout/poe2scout/blob/main/net/Poe2scout.CurrencyExchange.Worker/CurrencyExchangeWorker.cs) each hour. The exchange table shows the next scheduled check. If publication is delayed or a request fails, it retries up to three times at five-minute intervals. The desktop client identifies itself and sends the league. Items, quotes and GGG client details stay local. The supported leagues are Conquerors of Wraeclast, Standard and their Hardcore equivalents.
 - **GGG · registered client** requires a public client registered specifically for PoCraft under [GGG's developer policy](https://www.pathofexile.com/developer/docs). Enter only the public ID and developer contact. Never supply a secret, cookie or access token. A SQLite guard limits this source to one request per UTC hour across restarts.
 - **GGG JSON · offline** uses an imported digest. Choose **Open GGG JSON** in **Market settings**, save the official response, then choose **Import market JSON** and **Save settings**. Check the hour and exact league. The app validates the structure but cannot authenticate a file. Importing disables automatic updates.
 - The app preserves an existing explicit choice of offline or registered updates. You can switch to automatic Scout pricing in **Market settings**. Each automatic source honors server delays and marks old quotes as out of date. [GGG's historical feed](https://www.pathofexile.com/developer/docs/reference#currencyexchange) excludes the hour in progress. Display times are local.
@@ -122,7 +138,7 @@ The **poe.ninja** and **PoE2 Scout** buttons open the selected league’s curren
 - Desecration uses Ribs, Jawbones or Collarbones and supports Necromancy or Abyssal Echoes. Inspect regular and exclusive reveal options on a rare item with a free slot.
 - Conquerors of Wraeclast materials let you replace a chosen modifier with a Forgemark or a suffix with a compatible Bloodmark and preview the bench result. The preview covers one mark at a time.
 - Vaal Orbs preview the corruption enchantment outcome, optionally with an Omen of Corruption. Chaos Orbs and Orbs of Annulment preview a desired random removal.
-- Special previews show cost per attempt and leave unverified odds unknown. **Test your own estimate** combines a percentage you provide and a finished sale quote with the starting cost and material quotes. On a craft result, each final attempt includes the average gross spend for its previous steps. This scenario assumes the displayed starting outcome, a fresh start after each miss, and no recovery. These temporary estimates are separate from saved plan odds and price sorting.
+- Special previews show cost per attempt and leave unverified odds unknown. **Trade** searches the preview with the available filters. Check special modifiers and fractured properties manually when filters are incomplete. **Test your own estimate** combines a percentage you provide and a finished sale quote with the starting cost and material quotes. On a craft result, each final attempt includes the average gross spend for its previous steps. This scenario assumes the displayed starting outcome, a fresh start after each miss, and no recovery. These temporary estimates are separate from saved plan odds and price sorting.
 
 ![Desecration on a Ruby Ring](docs/special-crafts.png)
 

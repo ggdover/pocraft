@@ -31,7 +31,7 @@ import {
   type Unit,
   type Settings,
 } from './market'
-import { Dialog, Amount, Import, SearchDialog, type SearchProps } from './controls'
+import { Dialog, PriceInput, Import, SearchDialog, type SearchProps } from './controls'
 import { Art, ItemDetails, Orb } from './inventory'
 import { Help, Odds } from './details'
 import { CostTargets, Choice, Configure, Info, PriceDialog } from './options'
@@ -54,7 +54,7 @@ import './fontin.css'
 import { SpecialDialog } from './Special'
 import { breakdown } from './breakdown'
 import './style.css'
-import { Market, Exchange, useExchange, native } from './Exchange'
+import { Market, Exchange, RefreshPrices, useExchange, native } from './Exchange'
 
 type Board = { bases: Plan[]; index: number }
 type Panel =
@@ -198,7 +198,7 @@ function Planner() {
     }
     const next = fresh(raw, sample, settings.league)
     if (panel === 'edit' && !sample) {
-      if (raw !== item.raw) update(next)
+      if (raw !== item.raw) update({ ...next, leagueQuotes: undefined })
       dialog()
     } else add(next)
   }
@@ -212,13 +212,17 @@ function Planner() {
       setMessage('Could not open this page in your browser.'),
     )
   }
-  function openTrade(row?: (typeof rows)[number]) {
+  function openTrade(row?: Route, base = plan) {
+    const subject = base === plan ? item : parseItem(base.raw)
     const [goal, ...extra] = row?.steps ?? []
     const omitted =
-      item.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
+      subject.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
       row?.steps.some(({ target: t }) => (t.alternatives ?? [t.tier]).some((tier) => !tier.stat))
     if (omitted) setMessage('Some modifiers lack trade IDs. Check the filters on the trade site.')
-    launch(tradeLink(item, settings.league, row?.rarity ?? item.rarity, goal?.target, goal?.min, extra), true)
+    launch(
+      tradeLink(subject, base.league, row?.rarity ?? subject.rarity, goal?.target, goal?.min, extra),
+      true,
+    )
   }
   function applyMarket(s: Settings) {
     setMarket(s)
@@ -249,7 +253,7 @@ function Planner() {
     }
   }, [message])
   useEffect(() => {
-    document.querySelector('.base.selected')?.scrollIntoView({ block: 'nearest' })
+    document.querySelector('.base.selected')?.parentElement?.scrollIntoView({ block: 'nearest' })
   }, [index, bases.length])
   useEffect(() => {
     if (!board || panel || chosen || search || odds) return
@@ -371,27 +375,49 @@ function Planner() {
         <div className="shelfTitle row">
           <h2>Item bases</h2>
           <span className="count">{bases.length}</span>
-          {active && (
-            <button
-              className="text jump push"
-              title="Open the selected base on PoE 2 trade"
-              aria-label="Trade base"
-              onClick={() => openTrade()}
-            >
-              Trade base <ArrowUpRight />
-            </button>
-          )}
+          <span className="priceHint push" title="d = Divine, e = Exalted, c = Chaos">
+            0.5d · 17e · 51.5c
+          </span>
         </div>
         <div className="shelf">
           {bases.map((b, i) => (
-            <button
-              key={i}
-              className={'base ' + (i === index ? 'selected' : '')}
-              aria-pressed={i === index}
-              onClick={() => select(i)}
-            >
-              <SidebarItem raw={b.raw} />
-            </button>
+            <div className="baseCard" key={i + ':' + b.raw}>
+              <button
+                className={'base ' + (i === index ? 'selected' : '')}
+                aria-pressed={i === index}
+                onClick={() => select(i)}
+              >
+                <SidebarItem raw={b.raw} />
+              </button>
+              <div className="priceStrip">
+                <button
+                  className="text jump"
+                  title={'Open this base on PoE 2 trade · ' + b.league}
+                  aria-label={i === index ? 'Trade base' : 'Trade base ' + (i + 1)}
+                  onClick={() => openTrade(undefined, b)}
+                >
+                  Trade <ArrowUpRight />
+                </button>
+                <span className="push" title={b.league}>
+                  Buy
+                </span>
+                <PriceInput
+                  key={b.league}
+                  label={i === index ? 'Base cost' : 'Base cost ' + (i + 1)}
+                  hint={'Cost per fresh base in ' + b.league + '.'}
+                  value={b.amounts.base}
+                  unit={b.amounts.baseUnit}
+                  onQuote={(base, baseUnit) =>
+                    setBoard({
+                      index,
+                      bases: bases.map((p, n) =>
+                        n === i ? { ...p, amounts: { ...p.amounts, base, baseUnit } } : p,
+                      ),
+                    })
+                  }
+                />
+              </div>
+            </div>
           ))}
         </div>
         <button className="gold add" onClick={() => dialog('add')}>
@@ -467,14 +493,6 @@ function Planner() {
               </button>
             </header>
             <div className="row quotesBar">
-              <span>Base</span>
-              <Amount
-                label="Base cost"
-                value={plan.amounts.base}
-                unit={plan.amounts.baseUnit}
-                update={(base) => update({ amounts: { ...plan.amounts, base } })}
-                setUnit={(baseUnit) => update({ amounts: { ...plan.amounts, baseUnit } })}
-              />
               <button
                 className="text jump"
                 title="View this base’s modifier pool on PoE2DB"
@@ -493,8 +511,9 @@ function Planner() {
                 onClick={() => dialog('exchange')}
               >
                 <i />
-                {feed.status || feed.label}
+                {feed.notice || feed.status || feed.label}
               </button>
+              <RefreshPrices feed={feed} configure={() => dialog('settings')} />
             </div>
             {focus ? (
               <CostTargets
@@ -544,6 +563,7 @@ function Planner() {
                   <Choice
                     key={index + ':' + row.id}
                     row={row}
+                    update={update}
                     amounts={amounts}
                     result={results.get(row)!}
                     trade={() => openTrade(row)}
@@ -740,6 +760,9 @@ function Planner() {
       )}
       {panel === 'special' && (
         <SpecialDialog
+          trade={(result) =>
+            launch(tradeLink(result, settings.league, result.rarity, undefined, undefined, [], true), true)
+          }
           fromResult={!!chosen}
           item={chosen ? results.get(chosen)! : item}
           amounts={amounts}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, FileUp, Settings2 } from 'lucide-react'
+import { ArrowUpRight, FileUp, Settings2, RefreshCw } from 'lucide-react'
 import { desktop } from './bridge'
 import { Dialog } from './controls'
 import { currencyArt } from './art'
@@ -58,6 +58,14 @@ export function useExchange(settings: Settings, ready: boolean) {
   )
   const book = books[storageKey]
   const [status, setStatus] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const refresh = useRef<() => void>(() => {})
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 4000)
+    return () => clearTimeout(timer)
+  }, [notice])
   const [hour, setHour] = useState(latestHour)
   const [nextCheck, setNextCheck] = useState(0)
   const attempts = useRef(new Map<string, { hour: number; next: number; count: number }>())
@@ -79,27 +87,41 @@ export function useExchange(settings: Settings, ready: boolean) {
     if (!ready) return
     let alive = true
     const id = scout ? storageKey : 'api'
-    const auto = source !== 'file'
+    const online = source !== 'file'
     const supported = !scout || scoutLeagues.includes(scope)
     setStatus(supported ? '' : 'Choose a supported league or import GGG JSON.')
-    function tick() {
+    setBusy(false)
+    setNextCheck(0)
+    function tick(manual = false) {
       const now = Date.now(),
         target = latestHour(now)
       setHour(target)
-      if (!auto || !supported || (!scout && !valid(settings))) return
+      if (!online || !supported || (!scout && !valid(settings)) || (settings.manual && !manual)) return
       const last = attempts.current.get(id)
-      if (last?.next === Infinity) return
+      if (last?.next === Infinity) {
+        if (manual) setNotice('Updates paused. Check Market settings.')
+        return
+      }
       const count = last?.hour === target ? last.count : 0
       const opens = target + HOUR + 10000 + (scout ? scoutDelay : 0)
       // A cold start can use the previous hour immediately. With a recent
       // cache, wait for the provider's publication window before polling.
       const first = scout && (!book || book.hour < target - HOUR) ? now : opens
-      const due =
-        book?.hour === target || count >= (scout ? 4 : 1) ? opens + HOUR : count && last ? last.next : first
+      const current = book?.hour === target
+      const limit = count >= (scout ? 4 : 1)
+      // Manual and scheduled requests share the same in-flight and retry
+      // guards. No second request can improve a completed, current hour.
+      const due = current || limit ? opens + HOUR : count && last ? last.next : first
       if (now < due) {
         setNextCheck(due)
+        if (manual)
+          setNotice(
+            current ? 'Latest completed hour already loaded.' : 'Next check available at ' + stamp(due) + '.',
+          )
         return
       }
+      setBusy(true)
+      setNotice('')
       const request = { hour: target, count: count + 1, next: now + scoutDelay }
       attempts.current.set(id, request)
       setStatus(scout ? 'Updating from PoE2 Scout…' : 'Updating from GGG…')
@@ -120,6 +142,12 @@ export function useExchange(settings: Settings, ready: boolean) {
           }
           if (data.hour < (book?.hour ?? 0)) throw Error('Keeping the newer cached exchange hour.')
           accept(data)
+          if (manual)
+            setNotice(
+              data.hour === target
+                ? 'Exchange updated · ' + stamp(data.hour)
+                : 'New hour pending. Showing the latest available prices.',
+            )
         })
         .catch((e) => {
           if (!alive) return
@@ -132,14 +160,30 @@ export function useExchange(settings: Settings, ready: boolean) {
             )
           } else setStatus(e.message || 'Exchange unavailable.')
         })
+        .finally(() => {
+          if (alive) setBusy(false)
+        })
     }
+    refresh.current = () => tick(true)
     tick()
     const timer = setInterval(tick, 10000)
     return () => {
       alive = false
+      refresh.current = () => {}
       clearInterval(timer)
     }
-  }, [ready, scope, source, settings.client, settings.contact, book, accept, storageKey, scout])
+  }, [
+    ready,
+    scope,
+    source,
+    settings.manual,
+    settings.client,
+    settings.contact,
+    book,
+    accept,
+    storageKey,
+    scout,
+  ])
   const snapshot = book?.snapshots.find((s) => s.league === league)
   const stale = !!book && book.hour < hour
   const name =
@@ -155,9 +199,42 @@ export function useExchange(settings: Settings, ready: boolean) {
           new Date(book.hour + HOUR).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
           (stale ? ' · Out of date' : '')
         : 'No exchange data'
-  return { book, snapshot, label, stale, status, accept, source, nextCheck }
+  useEffect(() => setNotice(''), [source, league])
+  return {
+    book,
+    snapshot,
+    label,
+    stale,
+    status,
+    accept,
+    source,
+    nextCheck,
+    notice,
+    busy,
+    refresh: () => refresh.current(),
+  }
 }
 type Feed = ReturnType<typeof useExchange>
+
+export function RefreshPrices({ feed, configure }: { feed: Feed; configure: () => void }) {
+  const offline = feed.source === 'file'
+  return (
+    <button
+      className="refreshPrices"
+      title={
+        offline
+          ? 'Offline prices. Open settings to select an online source.'
+          : 'Check the latest completed exchange hour for this league. No items are sent.'
+      }
+      aria-label="Refresh exchange prices"
+      disabled={feed.busy}
+      onClick={offline ? configure : feed.refresh}
+    >
+      <RefreshCw size={15} />
+      {feed.busy ? 'Updating…' : offline ? 'Offline' : 'Refresh prices'}
+    </button>
+  )
+}
 
 export function Market({
   settings,
@@ -231,11 +308,21 @@ export function Market({
             update('source', e.target.value)
           }}
         >
-          <option value="scout">PoE2 Scout · automatic</option>
+          <option value="scout">PoE2 Scout · hourly exchange</option>
           <option value="api">GGG · registered client</option>
           <option value="file">GGG JSON · offline</option>
         </select>
       </label>
+      {selected !== 'file' && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!form.manual}
+            onChange={(e) => update('manual', !e.target.checked)}
+          />
+          Refresh on startup and each hour
+        </label>
+      )}
       {selected === 'scout' && (
         <p>
           Uses hourly GGG trade volumes supplied by PoE2 Scout. The desktop app sends only the selected league
@@ -384,12 +471,16 @@ export function Exchange({
           <b>{settings.league}</b>
           <small className={stale ? 'goldText' : ''}>{label}</small>
         </div>
-        <button className="push" onClick={configure}>
+        <div className="push">
+          <RefreshPrices feed={feed} configure={configure} />
+        </div>
+        <button onClick={configure}>
           <Settings2 />
           Market settings
         </button>
       </div>
-      {feed.source !== 'file' && !status && feed.nextCheck > 0 && (
+      {feed.notice && <small role="status">{feed.notice}</small>}
+      {feed.source !== 'file' && !settings.manual && !status && feed.nextCheck > 0 && (
         <small>Hourly updates enabled · Next check around {stamp(feed.nextCheck)}</small>
       )}
       {(status || error) && (

@@ -3,7 +3,15 @@ import { ArrowUpRight, Check, ChevronRight, ClipboardPaste, Copy, Search, X } fr
 import { desktop } from './bridge'
 import { parseItem, type Item } from './item'
 import { resistanceBoots, samples } from './samples'
-import { retainedMinimum, searchGoal, tradeLink, type Settings, type Goal } from './market'
+import {
+  parsePrice,
+  type Unit,
+  retainedMinimum,
+  searchGoal,
+  tradeLink,
+  type Settings,
+  type Goal,
+} from './market'
 import type { Target } from './engine'
 import { Art, ItemTitle } from './inventory'
 
@@ -172,40 +180,56 @@ export function Import({
   )
 }
 
-export function Amount({
+export function PriceInput({
   label,
-  value,
-  update,
+  value = '',
   unit = 'ex',
-  setUnit,
+  onQuote,
+  hint,
 }: {
   label: string
   value?: string
-  update: (s: string) => void
   unit?: string
-  setUnit?: (s: string) => void
+  onQuote: (value: string, unit: Unit) => void
+  hint?: string
 }) {
+  const [draft, setDraft] = useState<string>()
+  const fallback = unit as Unit
+  const invalid = !!draft?.trim() && !parsePrice(draft, fallback)
+  const help = 'Enter 0.5d, 17e or 51.5c. A plain number uses the selected unit.'
   return (
-    <div className={'amount' + (setUnit ? ' convertible' : '')}>
+    <div className="amount convertible" title={invalid ? help : [hint, help].filter(Boolean).join(' ')}>
       <input
         aria-label={label}
-        type="number"
-        min={0}
-        step="any"
+        aria-invalid={invalid}
+        aria-description={help}
+        type="text"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={32}
         placeholder="—"
-        value={value ?? ''}
+        value={draft ?? value}
         onFocus={(e) => e.target.select()}
-        onChange={(e) => update(e.target.value)}
+        onChange={(e) => {
+          const text = e.currentTarget.value
+          setDraft(text)
+          const parsed = parsePrice(text, fallback)
+          onQuote(parsed?.value ?? '', parsed?.unit ?? fallback)
+        }}
+        onBlur={() => setDraft(undefined)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+        }}
       />
-      {setUnit ? (
-        <select aria-label={label + ' unit'} value={unit} onChange={(e) => setUnit(e.target.value)}>
-          <option value="ex">ex</option>
-          <option value="chaos">chaos</option>
-          <option value="div">div</option>
-        </select>
-      ) : (
-        <span>{unit}</span>
-      )}
+      <select
+        aria-label={label + ' unit'}
+        value={unit}
+        onChange={(e) => onQuote(value, e.currentTarget.value as Unit)}
+      >
+        <option value="ex">ex</option>
+        <option value="chaos">chaos</option>
+        <option value="div">div</option>
+      </select>
     </div>
   )
 }

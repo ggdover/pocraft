@@ -1283,3 +1283,70 @@ test('level floor comparison holds side, existing affixes and target constant', 
   for (const name of Object.keys(bases)) assert(permitted.test(weightsLink({ base: name })))
   assert(!permitted.test('https://poe2db.tw/us/Boots_str#untrusted'))
 })
+
+import { parsePrice, equipmentOnly } from '../src/market'
+import { rowQuote, saleSource } from '../src/routes'
+test('price fields accept shorthand and typed currency names, including decimal commas', () => {
+  for (const [raw, value, unit] of [
+    ['0.5d', '0.5', 'div'],
+    ['17e', '17', 'ex'],
+    ['51.5c', '51.5', 'chaos'],
+    [' 0,5 DIV ', '0.5', 'div'],
+    ['.5 chaos orbs', '.5', 'chaos'],
+    ['4 EXALTED', '4', 'ex'],
+    ['0', '0', 'chaos'],
+    ['5.25', '5.25', 'chaos'],
+    ['6 ex', '6', 'ex'],
+  ]) {
+    assert.deepEqual(parsePrice(raw, 'chaos'), { value, unit }, raw)
+  }
+  for (const raw of [
+    '',
+    '-1d',
+    'abc',
+    'd',
+    '17e2',
+    '1e-3',
+    '0.1.1',
+    '2c 1d',
+    '0x11',
+    'Infinity',
+    'NaN',
+    '1q',
+    '...',
+    '1,2.3',
+  ])
+    assert.equal(parsePrice(raw), null, raw)
+})
+
+test('row-specific sales use the true price per finished item and reprice after exchange changes', () => {
+  const results = routes(boots, targets(boots)[0], 100, false, true, false, 'AnyT1Resistance').rows
+  const chain = results.find((r) => r.steps[0].method.fixed && r.steps[1].method.floor === 35)!
+  const other = results.find((r) => r.id !== chain.id && r.saleKey === chain.saleKey)!
+  const key = rowQuote(chain)
+  const quotes = {
+    ...costs,
+    base: '17',
+    baseUnit: 'ex',
+    [chain.saleKey]: '1',
+    [key]: '0.5',
+    [key + 'Unit']: 'div',
+    [DIV]: '317',
+  }
+  const result = breakdown(chain, quotes)
+  const expected = ((17 + 4 + 3) * 50050) / 2250
+  near(result.spent!, expected)
+  near(result.profit!, 158.5 - expected)
+  assert.equal(result.sale, 158.5)
+  assert.equal(breakdown(other, quotes).sale, 1)
+  assert.equal(saleSource(other, quotes), other.saleKey)
+  assert.equal(equipmentOnly(quotes)[key + 'Unit'], 'div')
+  assert.equal(breakdown(chain, { ...quotes, [DIV]: '' }).profit, null)
+  near(breakdown(chain, { ...quotes, [DIV]: '1200' }).profit!, 600 - expected)
+  near(
+    breakdown(chain, { ...quotes, [key]: '51.5', [key + 'Unit']: 'chaos', [CHAOS]: '5' }).profit!,
+    257.5 - expected,
+  )
+  assert.equal(breakdown(chain, { ...quotes, [key]: '' }).profit, null)
+  assert.equal(breakdown(chain, { ...quotes, [key]: '0' }).profit, -result.spent!)
+})

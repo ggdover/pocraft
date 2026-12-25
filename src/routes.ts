@@ -295,9 +295,18 @@ export function routes(
   return { rows: rows.concat(ordered.slice(2)), missing }
 }
 
+// The Prices dialog supplies defaults for equivalent outcomes. A direct
+// quote is scoped to the exact materials, rarity and qualifying tiers.
+export function rowQuote(row: Route) {
+  return 'sale_route_' + row.rarity + '_' + row.id
+}
+export function saleSource(row: Route, amounts: PriceMap) {
+  const key = rowQuote(row)
+  return Object.hasOwn(amounts, key) ? key : row.saleKey
+}
 export function economics(r: Route, amounts: PriceMap) {
   const base = inEx(amounts, 'base')
-  const win = inEx(amounts, r.saleKey)
+  const win = inEx(amounts, saleSource(r, amounts))
   const miss = inEx(amounts, r.missKey)
   if (r.steps.length === 1) return price(r.steps[0].method, { ...amounts, base, win, miss })
   const b = quote(base),

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
-import { Dialog, Amount } from './controls'
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
+import { Dialog, PriceInput } from './controls'
 import { ItemDetails, Material } from './inventory'
 import { currencyAmount, rate, type Unit } from './market'
 import { quote, type PriceMap } from './engine'
@@ -16,6 +16,7 @@ type Props = {
   startCost: number | null
   attempts?: number
   exchangeLabel: string
+  trade: (item: Item) => void
   fromResult: boolean
 }
 export function SpecialDialog({
@@ -26,6 +27,7 @@ export function SpecialDialog({
   startCost,
   attempts = 1,
   exchangeLabel,
+  trade,
   fromResult,
 }: Props) {
   const list = specialCrafts(item)
@@ -46,6 +48,7 @@ export function SpecialDialog({
   const results = specialResults(item, action, orb.code, removed, omen)
   const added = results[target]
   const valid = !!added || action.kind === 'Annulment'
+  const preview = valid ? previewSpecial(item, action.kind, removed, added) : undefined
   const extra = action.omens.find((m) => m.code === omen)
   const materials = extra ? (omen === 'OmenOnAbyssRerollOptions' ? [orb, extra] : [extra, orb]) : [orb]
   const cost = specialCost(materials, amounts)
@@ -162,10 +165,24 @@ export function SpecialDialog({
               </span>
             ))}
           </div>
-          {valid ? (
+          {preview ? (
             <>
-              <ItemDetails item={previewSpecial(item, action.kind, removed, added)} />
-              <small>Example outcome · {added?.origin || action.kind}</small>
+              <ItemDetails item={preview} />
+              <div className="row">
+                <small>Example outcome · {added?.origin || action.kind}</small>
+                <button
+                  className="text jump push"
+                  onClick={() => trade(preview)}
+                  aria-label="Trade special outcome"
+                >
+                  Trade <ArrowUpRight />
+                </button>
+              </div>
+              {preview.mods.some((m) => !m.tier?.stat || m.number === undefined || m.origin) && (
+                <small className="goldText">
+                  Check the trade filters. Some special modifiers or properties can't be matched.
+                </small>
+              )}
             </>
           ) : (
             <p>No compatible outcomes at this level. Choose a different modifier or material.</p>
@@ -194,7 +211,7 @@ export function SpecialDialog({
           money={money}
           attempts={attempts}
           unit={unit}
-          factor={factor}
+          amounts={amounts}
         />
       )}
     </Dialog>
@@ -206,16 +223,18 @@ function Scenario({
   money,
   attempts,
   unit,
-  factor,
+  amounts,
 }: {
   total: number | null
   money: (n: number | null) => string
   attempts: number
   unit: Unit
-  factor: number | null
+  amounts: PriceMap
 }) {
   const [percent, setPercent] = useState('')
   const [sale, setSale] = useState('')
+  const [saleUnit, setSaleUnit] = useState(unit)
+  const factor = rate(amounts, saleUnit)
   const chance = Number(percent) / 100
   const cost = total !== null && chance > 0 && chance <= 1 ? total / chance : null
   const price = quote(sale)
@@ -228,10 +247,30 @@ function Scenario({
       </p>
       <div className="row quote">
         Your success chance{' '}
-        <Amount label="Your success chance" unit="%" value={percent} update={setPercent} />
+        <div className="amount">
+          <input
+            aria-label="Your success chance"
+            type="number"
+            step="any"
+            min={0}
+            max={100}
+            value={percent}
+            onChange={(e) => setPercent(e.target.value)}
+          />
+          <span>%</span>
+        </div>
       </div>
       <div className="row quote">
-        Finished item sale <Amount label="Finished item sale" unit={unit} value={sale} update={setSale} />
+        Finished item sale{' '}
+        <PriceInput
+          label="Finished item sale"
+          unit={saleUnit}
+          value={sale}
+          onQuote={(v, u) => {
+            setSale(v)
+            setSaleUnit(u)
+          }}
+        />
       </div>
       {chance > 0 && chance <= 1 ? (
         <div className="summary">

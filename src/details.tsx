@@ -230,13 +230,19 @@ export function Help({ close }: { close: () => void }) {
       <h3>Compare costs</h3>
       <p>
         Choose <b>Compare costs</b> and set your target tier. The cheapest priced route appears first. Without
-        a base price, the list compares materials per success. Use <b>Trade base</b> to check listings, then
-        enter the price under <b>Base cost</b> to include every attempt.
+        a base price, the list compares materials per success. Use <b>Trade</b> on a base to check listings,
+        then enter its <b>Buy</b> price to include every attempt.
       </p>
       <p>
         Click the success percentage to see which tiers can roll and how a material’s minimum modifier level
         changes the odds. <b>PoE2DB weights</b> opens the pool for this base. Use <b>Trade</b> on the finished
         item to check the sale price.
+      </p>
+      <p>
+        Enter <b>0.5d</b> for half a Divine Orb, <b>17e</b> for 17 Exalted Orbs or <b>51.5c</b> for 51.5 Chaos
+        Orbs. A plain number uses the selected unit.
+        <b> Sell</b> sets the value of one success for this route. Use <b>Prices</b> for shared defaults. Open
+        the row and choose <b>Use default resale price</b> to restore a shared price.
       </p>
       <h3>Read the profit</h3>
       <p>
@@ -260,9 +266,9 @@ export function Help({ close }: { close: () => void }) {
         still lose currency.
       </p>
       <p>
-        PoE2 Scout supplies hourly exchange data automatically. The price bar shows the source and hour. Use{' '}
-        <b>Currency Exchange</b> for all quotes or <b>Market settings</b> to change the source. Equipment
-        prices come from your own quotes.
+        <b>Refresh prices</b> checks the latest completed hour for the selected league. The chart opens all
+        exchange quotes. To update only when you click, turn off <b>Refresh on startup and each hour</b> in{' '}
+        <b>Market settings</b>. Trade searches open in your browser. PoCraft never reads the listings.
       </p>
       <h3>Target any T1 suffix in a group</h3>
       <p>
@@ -284,7 +290,7 @@ export function Help({ close }: { close: () => void }) {
         Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.12.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.13.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

@@ -13,6 +13,27 @@ export const units = {
 }
 export type Unit = keyof typeof units
 
+// Explicit suffixes take precedence over the field's current unit. Keep
+// quotes in their original unit so each new exchange hour can reprice them.
+export function parsePrice(text: string, fallback: Unit = 'ex') {
+  const match =
+    /^(\d+(?:[.,]\d*)?|[.,]\d+)\s*(e|ex|exalts?|exalted(?: orbs?)?|c|chaos(?: orbs?)?|d|divs?|divines?(?: orbs?)?)?$/i.exec(
+      text.trim(),
+    )
+  if (!match) return null
+  const value = match[1].replace(',', '.')
+  if (!Number.isFinite(Number(value))) return null
+  const suffix = match[2]?.toLowerCase()
+  const unit: Unit = !suffix
+    ? fallback
+    : suffix.startsWith('e')
+      ? 'ex'
+      : suffix.startsWith('d')
+        ? 'div'
+        : 'chaos'
+  return { value, unit }
+}
+
 export function rate(values: PriceMap, unit: Unit) {
   if (unit === 'ex') return 1
   const n = Number(values[units[unit].code])
@@ -29,13 +50,17 @@ export function currencyAmount(n: number, unit: Unit, signed = false) {
 export function inEx(values: PriceMap, key: string) {
   const unit = (values[key + 'Unit'] || 'ex') as Unit
   const factor = rate(values, unit)
-  return factor && values[key]?.trim() ? String(Number(values[key]) * factor) : ''
+  const raw = values[key]?.trim()
+  if (!factor || !raw || !/^([0-9]+[.]?[0-9]*|[.][0-9]+)$/.test(raw)) return ''
+  const total = Number(raw) * factor
+  return Number.isFinite(total) ? String(total) : ''
 }
 export type Settings = {
   league: string
   client: string
   contact: string
   auto?: boolean
+  manual?: boolean
   source?: Digest['source']
 }
 export type Snapshot = {
@@ -269,13 +294,14 @@ export function tradeLink(
   target?: Target,
   min?: number,
   extra: Goal[] = [],
+  finished = !!target,
 ) {
   const stats = item.mods.flatMap((m) =>
     m.tier?.stat && m.number !== undefined
       ? [
           {
             id: 'explicit.stat_' + m.tier.stat,
-            value: { min: target ? retainedMinimum(m) : m.number },
+            value: { min: finished ? retainedMinimum(m) : m.number },
             disabled: false,
           },
         ]
@@ -309,7 +335,7 @@ export function tradeLink(
         misc_filters: {
           filters: {
             corrupted: { option: String(item.flags.some((f) => /corrupted/i.test(f))) },
-            ...(item.level && !target ? { ilvl: { min: item.level } } : {}),
+            ...(item.level && !finished ? { ilvl: { min: item.level } } : {}),
           },
         },
       },

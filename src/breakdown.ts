@@ -1,6 +1,6 @@
 import { quote, spawnWeight, type Method, type PriceMap, type Strategy } from './engine'
 import { inEx } from './market'
-import { economics, type Route, type Step } from './routes'
+import { economics, saleSource, type Route, type Step } from './routes'
 
 export function weightTotals(method: Strategy) {
   if (method.fixed) return { total: 1, qualifying: 1 }
@@ -39,7 +39,7 @@ export function breakdown(row: Route, amounts: PriceMap) {
   const batch = Math.ceil(+attempts.toPrecision(14))
   const batchOdds = attemptOdds(row.success, batch)!
   const base = quote(inEx(amounts, 'base'))
-  const sale = quote(inEx(amounts, row.saleKey))
+  const sale = quote(inEx(amounts, saleSource(row, amounts)))
   const recovery = misses === 0 || amounts.recover !== 'yes' ? 0 : quote(inEx(amounts, row.missKey))
   const inputs: Input[] = []
   function add(

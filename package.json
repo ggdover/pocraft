@@ -1,7 +1,7 @@
 {
   "name": "pocraft",
   "productName": "PoCraft",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Local crafting and profitability planner for Path of Exile 2",
   "author": "PoCraft",
@@ -41,8 +41,6 @@
     }
   },
   "devDependencies": {
-    "@fontsource-variable/inter": "^5.2.5",
-    "@fontsource/source-serif-4": "^5.2.5",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

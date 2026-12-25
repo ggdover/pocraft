@@ -1,107 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  ArrowUpRight,
-  Check,
-  ChevronRight,
-  ClipboardPaste,
-  Copy,
-  Search,
-  X,
-  Shield,
-  Sword,
-  Shirt,
-  Crown,
-  Gem,
-  Wand,
-  Crosshair,
-} from 'lucide-react'
+import { ArrowUpRight, Check, ChevronRight, ClipboardPaste, Copy, Search, X } from 'lucide-react'
 import { desktop } from './bridge'
 import { parseItem, type Item } from './item'
 import { samples } from './samples'
-import { tradeLink, type Settings, type Goal, type Unit } from './market'
-import type { Target, Method } from './engine'
+import { tradeLink, type Settings, type Goal } from './market'
+import type { Target } from './engine'
+import { Art, ItemTitle } from './inventory'
 
 export const pct = (p: number) => (p * 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%'
 export const decimal = (n: number) =>
   n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-export function Sprite({ index, size = 34 }: { index: number; size?: number }) {
-  return (
-    <span
-      aria-hidden
-      className="sprite"
-      style={{
-        width: size,
-        height: size,
-        backgroundPosition: (index % 3) * 50 + '% ' + Math.floor(index / 3) * 50 + '%',
-      }}
-    />
-  )
-}
-export function Art({ item, size = 120 }: { item: Item; size?: number }) {
-  const idx = ['Boots', 'Rings', 'Gloves'].indexOf(item.kind)
-  const Shape = /Shield|Targe|Buckler/.test(item.kind)
-    ? Shield
-    : /Helmet/.test(item.kind)
-      ? Crown
-      : /Armour/.test(item.kind)
-        ? Shirt
-        : /Amulet|Belt/.test(item.kind)
-          ? Gem
-          : /Bow|Quiver/.test(item.kind)
-            ? Crosshair
-            : /Wand|Staves|Sceptre/.test(item.kind)
-              ? Wand
-              : Sword
-  return idx !== -1 ? (
-    <Sprite index={idx} size={size} />
-  ) : (
-    <Shape aria-hidden style={{ width: size * 0.63, height: size * 0.63 }} className="goldText" />
-  )
-}
-function Tile({ index, size }: { index: number; size: number }) {
-  return (
-    <span
-      aria-hidden
-      className="material"
-      style={{
-        width: size,
-        height: size,
-        backgroundPosition: ((index % 4) * 100) / 3 + '% ' + (Math.floor(index / 4) * 100) / 3 + '%',
-      }}
-    />
-  )
-}
-export function Orb({ unit, size = 21 }: { unit: Unit; size?: number }) {
-  return unit === 'ex' ? (
-    <Tile index={3} size={size} />
-  ) : (
-    <Sprite index={unit === 'div' ? 8 : 7} size={size} />
-  )
-}
-export function Material({ method, size = 46 }: { method: Method; size?: number }) {
-  const code = method.code
-  const group = code.includes('UpgradeToMagic')
-    ? 0
-    : code.includes('AddModToMagic')
-      ? 1
-      : code.includes('UpgradeMagicToRare')
-        ? 2
-        : 3
-  const index = method.fixed
-    ? /Life/.test(code)
-      ? 12
-      : /Mana|Chaos/.test(code)
-        ? 13
-        : /Cold/.test(code)
-          ? 14
-          : 15
-    : group + (code.endsWith('3') ? 8 : code.endsWith('2') ? 4 : 0)
-  return (
-    <span className="token" title={method.label} aria-label={method.label} role="img">
-      <Tile index={index} size={size} />
-    </span>
-  )
-}
 export function Dialog({
   title,
   close,
@@ -301,7 +209,7 @@ export function Amount({
 export type SearchProps = {
   item: Item
   settings: Settings
-  rarity: string
+  rarity: Item['rarity']
   target?: Target
   extra?: Goal[]
   min?: number
@@ -327,9 +235,7 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
         resale value.
       </p>
       <section className="outcome">
-        <strong>
-          {rarity} · {item.base}
-        </strong>
+        <ItemTitle rarity={rarity}>{item.base}</ItemTitle>
         {item.mods
           .filter((m) => m.tier)
           .map((m, i) => (

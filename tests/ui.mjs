@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
@@ -12,6 +13,9 @@ try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 900 } })
   page.setDefaultTimeout(4500)
   const errors = []
+  page.on('request', (req) => {
+    if (/^https?:/.test(req.url())) errors.push('Expected an offline preview, requested ' + req.url())
+  })
   page.on('pageerror', (err) => errors.push(err))
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
@@ -28,6 +32,58 @@ try {
   const escape = () => page.keyboard.press('Escape')
   const body = 'Greater Essence of the Body'
   await check('+25.5 ex')
+  const files = ['headers', 'poe2'].flatMap((dir) =>
+    readdirSync('dist/' + dir, { recursive: true })
+      .map((f) => dir + '/' + f.replaceAll('\\', '/'))
+      .filter((f) => /\.(webp|png)$/.test(f)),
+  )
+  const broken = await page.evaluate(async (files) => {
+    const errors = []
+    for (let i = 0; i < files.length; i += 20) {
+      await Promise.all(
+        files.slice(i, i + 20).map(async (path) => {
+          const img = new Image()
+          img.src = path
+          try {
+            await img.decode()
+          } catch {
+            errors.push(path)
+          }
+        }),
+      )
+    }
+    return errors
+  }, files)
+  assert.deepEqual(broken, [])
+  console.log('Decoded ' + files.length + ' offline inventory and UI images')
+  assert.equal(
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      return [...document.fonts].filter((font) => font.family.includes('Fontin') && font.status === 'loaded')
+        .length
+    }),
+    3,
+  )
+  assert.equal(
+    await rows
+      .first()
+      .locator('.itemTitle')
+      .evaluate((el) => getComputedStyle(el).color),
+    'rgb(255, 255, 119)',
+  )
+  assert.match(await rows.first().locator('.itemArt img').getAttribute('src'), /BootsStr05.webp/)
+  const last = rows.nth(1).locator('.token').last()
+  await last.hover()
+  await page.getByRole('tooltip').filter({ hasText: 'Perfect Exalted Orb' }).waitFor()
+  await page.mouse.move(0, 0)
+  await page.getByRole('tooltip').waitFor({ state: 'hidden' })
+  await bases.nth(1).locator('.mini').hover()
+  await page.getByRole('tooltip').locator('.itemTitle.double.Rare').filter({ hasText: 'Dusk Coil' }).waitFor()
+  await rows.nth(1).locator('.itemArt').hover()
+  const preview = page.getByRole('tooltip')
+  assert.match(await preview.innerText(), /34% to Fire Resistance/)
+  assert.equal(await preview.locator('.positive').count(), 3)
+  await page.mouse.move(0, 0)
   assert.equal(await bases.count(), 4)
   assert.equal(await rows.count(), 7)
   assert.equal(await rows.nth(1).locator('.steps .token').count(), 3)
@@ -36,8 +92,10 @@ try {
   assert((await rows.locator('.profit.negative').count()) > 0)
   await edit('Profit currency').selectOption('chaos')
   await check('+5.1 chaos')
+  assert.match(await rows.first().locator('.profit img').getAttribute('src'), /CurrencyRerollRare.webp/)
   await edit('Profit currency').selectOption('div')
   await check('+0.255 div')
+  assert.match(await rows.first().locator('.profit img').getAttribute('src'), /CurrencyModValues.webp/)
   await edit('Profit currency').selectOption('ex')
   await click('Prices')
   await edit('Starting item price unit').selectOption('div')

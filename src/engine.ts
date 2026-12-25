@@ -6,7 +6,6 @@ export type Target = { family: string; label: string; min: number; max: number; 
 export type Method = {
   label: string
   code: string
-  icon: number
   floor: number
   fixed?: Tier
   result: 'Magic' | 'Rare'
@@ -112,7 +111,6 @@ function variants(label: string, id: string, magic = false): Method[] {
     label: p + label,
     result: magic ? 'Magic' : 'Rare',
     floor: (magic ? [0, 44, 70] : [0, 35, 50])[i],
-    icon: [5, 6, 4][i],
   }))
 }
 const exalt = variants('Exalted Orb', 'AddModToRare')
@@ -128,7 +126,7 @@ function possible(item: Item, family: string): Method[] {
     const fixed = item.pool.find(
       (t) => t.name === e.name && t.family === family && t.text === e.text && t.level <= item.level,
     )
-    if (fixed) list.push({ code: e.code, label: e.label, icon: 3, floor: 0, result: 'Rare', fixed })
+    if (fixed) list.push({ code: e.code, label: e.label, floor: 0, result: 'Rare', fixed })
   }
   return list
 }

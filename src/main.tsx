@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronRight,
   CircleHelp,
-  Coins,
   Earth,
   Ellipsis,
   LockKeyhole,
@@ -18,13 +17,14 @@ import {
 import { parseItem } from './item'
 import { targets } from './engine'
 import { EX, rate, units, type Unit, type Settings, type Snapshot } from './market'
-import { Art, Dialog, Import, Orb, SearchDialog, type SearchProps } from './controls'
+import { Dialog, Import, SearchDialog, type SearchProps } from './controls'
+import { Art, ItemDetails, ItemSlot, Orb } from './inventory'
 import { Help, Market, Odds } from './details'
 import { Choice, Configure, Info, PriceDialog } from './options'
 import { economics, fresh, routes, withExamples, type Plan, type Saved, type Step } from './routes'
 import { samples } from './samples'
 import { desktop } from './bridge'
-import '@fontsource/source-serif-4/latin-600.css'
+import './fontin.css'
 import './style.css'
 
 type Board = { bases: Plan[]; index: number }
@@ -270,13 +270,11 @@ function Planner() {
             <button
               key={i}
               className={'base ' + (i === index ? 'selected' : '')}
-              title={b.name}
+              aria-description={b.name}
               aria-pressed={i === index}
               onClick={() => select(i)}
             >
-              <span className="mini">
-                <Art item={b} size={45} />
-              </span>
+              <ItemSlot item={b} />
               <span className="baseName">
                 <b>{b.base}</b>
                 <small>
@@ -311,7 +309,7 @@ function Planner() {
                 title="Edit prices"
                 onClick={() => dialog('prices')}
               >
-                <Coins />
+                <img alt="" width="22" height="22" src="./headers/gold.webp" />
                 {plan.sample ? 'Sample prices' : 'Prices'}
               </button>
               <label className="unit" title="Show expected profit in">
@@ -407,20 +405,7 @@ function Planner() {
       {panel === 'help' && <Help close={() => dialog()} />}
       {panel === 'item' && (
         <Dialog title={item.base} close={() => dialog()}>
-          <section className="outcome">
-            <strong className={item.rarity}>{item.name}</strong>
-            <p>
-              {item.rarity} · {item.kind} · iLvl {item.level || '?'}
-            </p>
-            {item.stats
-              .concat(
-                item.flags,
-                item.mods.map((m) => m.text),
-              )
-              .map((s, i) => (
-                <div key={i}>{s}</div>
-              ))}
-          </section>
+          <ItemDetails item={item} />
           <div className="row actions">
             <button
               className="icon"

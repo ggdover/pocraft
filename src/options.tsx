@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
-import { ArrowRight, ArrowUpRight, Bookmark, ChartNoAxesColumn, ChevronDown, Coins } from 'lucide-react'
-import { Dialog, Amount, Art, Orb, Material, pct, decimal } from './controls'
+import { ArrowRight, ArrowUpRight, Bookmark, ChartNoAxesColumn, ChevronDown } from 'lucide-react'
+import { Dialog, Amount, pct, decimal } from './controls'
+import { ItemSlot, Orb, Material, ItemTitle } from './inventory'
 import { type PriceMap, type Target, cutoff } from './engine'
 import { type Item } from './item'
 import { CHAOS, DIV, EX, rate, units, type Unit } from './market'
@@ -13,7 +14,7 @@ export function Profit({ net, unit, amounts }: { net?: number; unit: Unit; amoun
   if (net === undefined || !exchange)
     return (
       <span className="pending">
-        <Coins />
+        <img alt="" width="20" height="20" src="./headers/gold.webp" />
         {!exchange ? 'Set rate' : 'Set prices'}
       </span>
     )
@@ -47,8 +48,14 @@ export function Choice({
   open: () => void
 }) {
   const { ev } = economics(row, amounts)
+  const mods = row.steps.map(resultLine)
   return (
-    <button className="choice" onClick={open} aria-label={row.materials.map((m) => m.label).join(' → ')}>
+    <button
+      className="choice"
+      onClick={open}
+      aria-description={row.rarity + ' ' + item.base + ' · ' + mods.join(', ')}
+      aria-label={row.materials.map((m) => m.label).join(' → ')}
+    >
       <span className="steps">
         {row.materials.map((method, i) => (
           <Fragment key={i}>
@@ -58,15 +65,11 @@ export function Choice({
         ))}
       </span>
       <span className="result">
-        <span className="itemArt">
-          <Art item={item} size={64} />
-        </span>
+        <ItemSlot item={item} result={{ rarity: row.rarity, mods }} />
+        <ItemTitle rarity={row.rarity}>{item.base}</ItemTitle>
         <span className="newStats">
-          <strong className={row.rarity}>
-            {row.rarity} {item.base}
-          </strong>
-          {row.steps.map((s) => (
-            <span key={s.target.family}>{resultLine(s)}</span>
+          {mods.map((text, i) => (
+            <span key={i}>{text}</span>
           ))}
           {row.steps[0].method.follow && <small>Retry if eligible</small>}
         </span>
@@ -290,9 +293,7 @@ export function Info({
     <Dialog title="Craft details" close={close} wide>
       <section className="outcome">
         <div className="row">
-          <strong className={row.rarity}>
-            {row.rarity} {item.base}
-          </strong>
+          <ItemTitle rarity={row.rarity}>{item.base}</ItemTitle>
           <button className="icon push" aria-label="Search finished item" onClick={() => search('win')}>
             <ArrowUpRight />
           </button>

@@ -2,8 +2,11 @@ import { defineConfig } from 'vite'
 
 // A classic script can load from file:// in both webviews without disabling CORS.
 export default defineConfig({
+  // Keep the foundry's attribution beside the embedded Fontin faces.
+  esbuild: { legalComments: 'inline' },
   build: {
-    chunkSizeWarningLimit: 800,
+    // Both desktop shells load the offline catalog from disk in the same file.
+    chunkSizeWarningLimit: 850,
     modulePreload: false,
     cssCodeSplit: false,
     rollupOptions: { output: { format: 'iife', inlineDynamicImports: true } },

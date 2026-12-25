@@ -7,9 +7,44 @@ import { exchange, tradeLink, EX, DIV, CHAOS, normalized, inEx, rate } from '../
 import { economics, fresh, routes, withExamples, resultLine } from '../src/routes'
 import pools from '../src/data/pools.json'
 import tiers from '../src/data/tiers.json'
+import { currencyArt, itemArt } from '../src/art'
+import art from '../src/data/art.json'
+import bases from '../src/data/bases.json'
+import essences from '../src/data/essences.json'
+import { existsSync } from 'node:fs'
 
 const [boots, ring, gloves, plain] = samples.map((s) => parseItem(s.raw))
 const life = 'IncreasedLife'
+test('every equipment base, orb grade and essence resolves to a local inventory image', () => {
+  assert.deepEqual(Object.keys(art.bases).sort(), Object.keys(bases).sort())
+  for (const { code } of essences) assert(currencyArt(code), code)
+  for (const family of [
+    EX,
+    'CurrencyUpgradeMagicToRare',
+    'CurrencyAddModToMagic',
+    'CurrencyUpgradeToMagic',
+  ]) {
+    for (const suffix of ['', '2', '3']) assert(currencyArt(family + suffix))
+  }
+  for (const code of [CHAOS, DIV]) assert(currencyArt(code))
+  const paths = new Set(Object.values(art).flatMap((group) => Object.values(group)))
+  assert.equal(new Set([...paths].map((p) => p.toLowerCase())).size, paths.size)
+  for (const path of paths) {
+    assert.match(path, /^[a-zA-Z0-9_/-]+$/)
+    assert(existsSync('public/poe2/' + path + '.webp'), path)
+  }
+})
+test('art follows exact base and unique identity, without turning pasted text into paths', () => {
+  assert.match(itemArt(boots)!, /BootsStr05\.webp$/)
+  assert.match(itemArt(gloves)!, /GlovesStrDex01\.webp$/)
+  assert.notEqual(itemArt(plain), itemArt(ring))
+  const unique = parseItem('Rarity: Unique\nCracklecreep\nRuby Ring')
+  assert.match(itemArt(unique)!, /Uniques\/Cracklecreep\.webp$/)
+  assert.equal(itemArt({ ...unique, name: '../Ruby Ring' }), undefined)
+  assert.equal(itemArt({ ...ring, base: 'constructor' }), undefined)
+  assert.equal(currencyArt('__proto__'), undefined)
+  assert.notEqual(currencyArt('CurrencyEssenceLife'), currencyArt('CurrencyGreaterEssenceLife'))
+})
 const options = strategies(boots, life, 110).plans
 const regal = options.find((p) => p.label === 'Regal Orb')!
 const essence = options.find((p) => p.fixed)!

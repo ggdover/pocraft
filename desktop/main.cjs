@@ -1,3 +1,4 @@
+const { market, permitted } = require('./exchange.cjs')
 const { app, BrowserWindow, ipcMain, clipboard, shell } = require('electron')
 const { DatabaseSync } = require('node:sqlite')
 const path = require('node:path')
@@ -50,19 +51,12 @@ app.whenReady().then(() => {
         )
           await shell.openExternal(arg)
         return true
-      case 'market': {
-        const { client, contact } = arg
-        if (!/^[a-zA-Z0-9._-]{1,80}$/.test(client) || !/^[\w.+@-]{3,120}$/.test(contact))
-          throw Error('Check the developer ID and contact.')
-        const hour = (Math.floor(Date.now() / 3600000) - 1) * 3600
-        const res = await fetch('https://web.poecdn.com/api/currency-exchange/poe2/' + hour, {
-          redirect: 'error',
-          headers: { 'User-Agent': 'OAuth ' + client + '/0.10.0 (contact: ' + contact + ')' },
-          signal: AbortSignal.timeout(20000),
-        })
-        if (!res.ok) throw Error('Exchange responded ' + res.status)
-        return res.text()
-      }
+      case 'external':
+        if (typeof arg !== 'string' || !permitted.test(arg)) throw Error('Unsupported address')
+        await shell.openExternal(arg)
+        return true
+      case 'market':
+        return market(db, arg)
       default:
         throw Error('Unrecognized operation')
     }

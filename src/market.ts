@@ -1,3 +1,4 @@
+import currencyNames from './data/exchangeNames.json'
 import { bounds, type Item, type Mod } from './item'
 import { targetTier, type PriceMap, type Target } from './engine'
 
@@ -29,8 +30,14 @@ export function inEx(values: PriceMap, key: string) {
   const factor = rate(values, unit)
   return factor && values[key]?.trim() ? String(Number(values[key]) * factor) : ''
 }
-export type Settings = { league: string; client: string; contact: string }
-export type Snapshot = { league: string; hour: number; prices: PriceMap }
+export type Settings = { league: string; client: string; contact: string; auto?: boolean }
+export type Snapshot = {
+  league: string
+  hour: number
+  prices: PriceMap
+  volume: Record<string, number>
+  via: PriceMap
+}
 export const equipmentKeys = ['base', 'win', 'miss', 'winMagic', 'missMagic']
 
 // Keep the original quote in its entered unit. Only the calculation uses normalized values.
@@ -46,27 +53,117 @@ export function normalized(values: PriceMap, separateMagic = false) {
   return amounts
 }
 
-type Market = { league: string; volume_traded: Record<string, number> }
-export function exchange(data: { markets: Market[]; next_change_id: number }, league: string): Snapshot {
-  if (!Array.isArray(data?.markets) || !Number.isInteger(data.next_change_id))
-    throw Error('Expected a Currency Exchange JSON digest.')
-  const prefix = 'Metadata/Items/Currency/'
-  const prices: PriceMap = { [EX]: '1' }
-  for (const market of data.markets) {
-    if (market.league !== league) continue
-    const volumes = market.volume_traded
-    const ex = volumes[prefix + EX]
-    if (!(ex > 0)) continue
-    for (const [id, n] of Object.entries(volumes)) {
-      if (n > 0 && /^Metadata\/Items\/Currency\/Currency\w+$/.test(id) && Number.isFinite(ex / n))
-        prices[id.slice(prefix.length)] = String(+(ex / n).toPrecision(6))
-    }
-  }
-  if (Object.keys(prices).length === 1)
-    throw Error('No direct Exalted Orb quotes for this league and hour. Previous prices kept.')
-  return { league, hour: (data.next_change_id - 3600) * 1000, prices }
+// An exchange snapshot is shared between plans. Keep only user equipment
+// quotes, their original units and resale settings on individual plans.
+export function equipmentOnly(values: PriceMap): PriceMap {
+  return Object.fromEntries(
+    Object.entries(values).filter(([k]) =>
+      /^(?:base|win(?:Magic)?|miss(?:Magic)?)(?:BeforeTier|Unit)?$|^(?:recover|separate)$|^sale_/.test(k),
+    ),
+  )
 }
 
+export const HOUR = 3600000
+export const latestHour = (now = Date.now()) => Math.floor(now / HOUR) * HOUR - HOUR
+export type Digest = { hour: number; snapshots: Snapshot[]; source: 'file' | 'api' }
+type Market = { league: string; volume_traded: Record<string, number> }
+
+function codeFor(id: string) {
+  if (!/^Metadata\/Items\/[\w./-]+$/.test(id)) return
+  const path = id.slice('Metadata/Items/'.length)
+  if (!path.includes('/') || path.includes('..')) return
+  // Only short known currency namespaces can overlap the plan key space.
+  const code = path.slice(9)
+  return path.startsWith('Currency/') && Object.hasOwn(currencyNames, code) ? code : path
+}
+export function digest(
+  data: { markets: Market[]; next_change_id: number },
+  source: Digest['source'] = 'file',
+  requested?: number,
+): Digest {
+  const next = data?.next_change_id
+  if (
+    !Array.isArray(data?.markets) ||
+    !Number.isSafeInteger(next) ||
+    next < 3600 ||
+    next % 3600 ||
+    next * 1000 > Date.now()
+  )
+    throw Error('Expected a completed GGG Currency Exchange hourly digest.')
+  const hour = next * 1000 - HOUR
+  if (requested !== undefined && hour !== requested)
+    throw Error('GGG has not published the requested hour. Waiting until the next hour.')
+  type Pair = [string, number]
+  const groups = new Map<string, [Pair, Pair][]>()
+  for (const market of data.markets) {
+    if (typeof market?.league !== 'string' || !market.league.trim() || !market.volume_traded) continue
+    const entries = Object.entries(market.volume_traded)
+    if (entries.length !== 2 || entries.some(([, n]) => !Number.isSafeInteger(n) || n <= 0)) continue
+    const [[a, x], [b, y]] = entries
+    const left = codeFor(a),
+      right = codeFor(b)
+    if (!left || !right || left === right) continue
+    if (!groups.has(market.league)) groups.set(market.league, [])
+    groups.get(market.league)!.push([
+      [left, x],
+      [right, y],
+    ])
+  }
+  if (!groups.size) throw Error('This digest contains no valid currency pairs.')
+  const snapshots: Snapshot[] = []
+  for (const [league, pairs] of groups) {
+    const prices: PriceMap = { [EX]: '1' },
+      via: PriceMap = {},
+      volume: Record<string, number> = {}
+    // Prefer a direct pair. Only allow a single bridge backed by an
+    // independent direct divine/ex or chaos/ex market in the same digest.
+    const book = new Map<string, Map<string, number>>()
+    for (const [a, b] of pairs) {
+      for (const [[code, qty], [other, n]] of [
+        [a, b],
+        [b, a],
+      ]) {
+        volume[code] = (volume[code] || 0) + qty
+        if (!book.has(other)) book.set(other, new Map())
+        book.get(other)!.set(code, n / qty)
+      }
+    }
+    const direct = book.get(EX)
+    for (const [code, n] of direct || []) {
+      prices[code] = String(n)
+      via[code] = EX
+    }
+    for (const bridge of [DIV, CHAOS]) {
+      const factor = direct?.get(bridge)
+      if (!factor) continue
+      for (const [code, n] of book.get(bridge) || []) {
+        if (prices[code]) continue
+        prices[code] = String(n * factor)
+        via[code] = bridge
+      }
+    }
+    snapshots.push({ league, hour, prices, via, volume })
+  }
+  return { hour, source, snapshots }
+}
+
+export function exchange(data: Parameters<typeof digest>[0], league: string) {
+  const snapshot = digest(data).snapshots.find((s) => s.league === league)
+  if (!snapshot) throw Error('League missing from the exchange digest.')
+  return snapshot
+}
+
+export function compareLinks(league: string) {
+  const slug = league
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 70)
+  const scout = slug === 'conquerorsofwraeclast' ? 'conquerors' : slug === 'standard' ? 'standard' : ''
+  return {
+    ninja: 'https://poe.ninja/poe2/economy' + (slug ? '/' + slug + '/currency' : ''),
+    scout: 'https://poe2scout.com/' + (scout ? 'poe2/' + scout + '/economy/currencies/currency' : ''),
+  }
+}
 // Construct a user-opened link. No requests to the game's internal trade API.
 export type Goal = { target: Target; min: number }
 // Use the verified first stat range on a retained modifier. Unknown tiers

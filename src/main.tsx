@@ -5,7 +5,9 @@ import {
   Bookmark,
   ChevronDown,
   CircleHelp,
+  ChartCandlestick,
   Earth,
+  Hammer,
   Ellipsis,
   LockKeyhole,
   Pencil,
@@ -14,22 +16,37 @@ import {
   Trash2,
 } from 'lucide-react'
 import { parseItem } from './item'
-import { targets } from './engine'
-import { EX, rate, units, type Unit, type Settings, type Snapshot } from './market'
+import { targets, quote } from './engine'
+import { EX, inEx, equipmentOnly, rate, units, type Unit, type Settings } from './market'
 import { Dialog, Import, SearchDialog, type SearchProps } from './controls'
 import { Art, ItemDetails, Orb } from './inventory'
-import { Help, Market, Odds } from './details'
+import { Help, Odds } from './details'
 import { Choice, Configure, Info, PriceDialog } from './options'
 import { MetricHelp } from './MetricInfo'
-import { economics, fresh, routes, tierPlan, withExamples, type Plan, type Saved, type Step } from './routes'
+import { economics, fresh, routes, tierPlan, type Plan, type Saved, type Step } from './routes'
 import { successfulItem } from './outcome'
 import { samples } from './samples'
 import { desktop } from './bridge'
 import './fontin.css'
+import { SpecialDialog } from './Special'
+import { breakdown } from './breakdown'
 import './style.css'
+import { Market, Exchange, useExchange } from './Exchange'
 
 type Board = { bases: Plan[]; index: number }
-type Panel = 'add' | 'edit' | 'saved' | 'settings' | 'help' | 'prices' | 'configure' | 'item' | 'remove' | ''
+type Panel =
+  | 'special'
+  | 'exchange'
+  | 'add'
+  | 'edit'
+  | 'saved'
+  | 'settings'
+  | 'help'
+  | 'prices'
+  | 'configure'
+  | 'item'
+  | 'remove'
+  | ''
 function read<T>(key: string, fallback: T): T {
   try {
     return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback
@@ -59,7 +76,7 @@ function Planner() {
   const [settings, setSettings] = useState<Settings>(() =>
     read('settings', { league: 'Standard', client: '', contact: '' }),
   )
-  const [snapshot, setSnapshot] = useState<Snapshot | undefined>(() => read('snapshot', undefined))
+  const feed = useExchange(settings)
   const [unit, setUnit] = useState<Unit>(() => read('displayUnit', 'ex'))
   const [board, setBoard] = useState<Board>()
   const [library, setLibrary] = useState<Saved[]>([])
@@ -84,14 +101,26 @@ function Planner() {
   const separate = plan.amounts.separate === 'yes'
   const { rows, missing } = useMemo(
     () =>
-      routes(item, target, plan.min === '' ? NaN : +plan.min, plan.retry, plan.approx, separate, plan.finish),
-    [item, target, plan.min, plan.retry, plan.approx, separate, plan.finish],
+      routes(
+        item,
+        target,
+        plan.min === '' ? NaN : +plan.min,
+        plan.retry,
+        plan.approx,
+        separate,
+        plan.finish,
+        plan.omens,
+      ),
+    [item, target, plan.min, plan.retry, plan.approx, separate, plan.finish, plan.omens],
   )
   const results = useMemo(
     () => new Map(rows.map((row) => [row, successfulItem(item, row, plan.previewSeeds?.[row.id])])),
     [item, rows, plan.previewSeeds],
   )
-  const amounts = withExamples(plan, rows)
+  const amounts = useMemo(
+    () => ({ ...plan.amounts, [EX]: '1', ...feed.snapshot?.prices }),
+    [plan.amounts, feed.snapshot],
+  )
   const ranked =
     sort === 'Crafting steps'
       ? rows
@@ -107,7 +136,14 @@ function Planner() {
     (r) => r.id === detail || (r.steps.length === 1 && r.steps[0].method.code === detail),
   )
   const update = (change: Partial<Plan>) =>
-    setBoard({ index, bases: bases.map((b, i) => (i === index ? { ...b, ...change } : b)) })
+    setBoard({
+      index,
+      bases: bases.map((b, i) =>
+        i === index
+          ? { ...b, ...change, amounts: change.amounts ? equipmentOnly(change.amounts) : b.amounts }
+          : b,
+      ),
+    })
   function select(index: number) {
     setBoard({ index, bases })
     inspect('')
@@ -133,38 +169,22 @@ function Planner() {
         return
       }
     }
-    const next = fresh(raw, sample, settings.league, snapshot)
+    const next = fresh(raw, sample, settings.league)
     if (panel === 'edit' && !sample) {
       if (raw !== item.raw) update(next)
       dialog()
     } else add(next)
   }
-  function applyMarket(s: Settings, sp?: Snapshot) {
-    const changed = s.league !== settings.league
-    if (sp) {
-      setSnapshot(sp)
-      localStorage.setItem('snapshot', JSON.stringify(sp))
-      setMessage('Exchange prices updated')
-    }
-    setBoard({
-      index,
-      bases: bases.map((b, i) => {
-        const base =
-          changed && i === index
-            ? { ...b, league: s.league, sample: false, amounts: { [EX]: '1' }, asOf: undefined }
-            : b
-        return sp && base.league === s.league
-          ? { ...base, amounts: { ...base.amounts, ...sp.prices }, asOf: sp.hour }
-          : base
-      }),
-    })
+  function applyMarket(s: Settings) {
+    if (active && s.league !== settings.league) update({ league: s.league, amounts: {}, sample: false })
     setSettings(s)
-    dialog()
+    dialog('exchange')
   }
   useEffect(() => {
     Promise.all([desktop('loadBases'), desktop('load')])
       .then(([raw, saved]) => {
         const state: Board = JSON.parse(raw) ?? initial
+        if (state.bases[state.index]) setSettings((s) => ({ ...s, league: state.bases[state.index].league }))
         setLibrary(JSON.parse(saved))
         setBoard({ ...state, bases: state.bases.map(tierPlan) })
       })
@@ -241,7 +261,14 @@ function Planner() {
       miss: mode === 'miss',
     })
   }
-  const editing = { plan, amounts, update, close: () => dialog() }
+  const editing = {
+    plan,
+    amounts,
+    update,
+    exchangeLabel: feed.label,
+    openExchange: () => dialog('exchange'),
+    close: () => dialog(),
+  }
   if (!board)
     return (
       <div className="empty">
@@ -309,13 +336,22 @@ function Planner() {
                 <Ellipsis />
               </button>
               <button
-                className="push priceButton"
+                className="push specialButton"
+                title="Special crafts"
+                aria-label="Special crafts"
+                onClick={() => dialog('special')}
+              >
+                <Hammer />
+                <span>Special crafts</span>
+              </button>
+              <button
+                className="priceButton"
                 aria-label="Prices"
                 title="Edit prices"
                 onClick={() => dialog('prices')}
               >
                 <img alt="" width="22" height="22" src="./headers/gold.webp" />
-                {plan.sample ? 'Sample prices' : 'Prices'}
+                Prices
               </button>
               <label className="unit" title="Show total profit in">
                 <Orb unit={unit} size={22} />
@@ -325,7 +361,7 @@ function Planner() {
                   onChange={(e) => {
                     const next = e.target.value as Unit
                     setUnit(next)
-                    if (!rate(amounts, next)) dialog('prices')
+                    if (!rate(amounts, next)) dialog('exchange')
                   }}
                 >
                   {Object.entries(units).map(([v, u]) => (
@@ -336,6 +372,14 @@ function Planner() {
                 </select>
                 <ChevronDown />
               </label>
+              <button
+                className={'exchangeButton ' + (!feed.snapshot || feed.stale || feed.status ? 'warning' : '')}
+                title={feed.status || feed.label}
+                aria-label="Currency Exchange"
+                onClick={() => dialog('exchange')}
+              >
+                <ChartCandlestick />
+              </button>
               <button
                 className="filter"
                 title="Craft options"
@@ -360,7 +404,6 @@ function Planner() {
                     amounts={amounts}
                     result={results.get(row)!}
                     item={item}
-                    sample={plan.sample}
                     openOdds={showOdds}
                     unit={unit}
                     open={(prices = false) => {
@@ -417,7 +460,15 @@ function Planner() {
         />
       )}
       {panel === 'settings' && (
-        <Market settings={settings} snapshot={snapshot} close={() => dialog()} apply={applyMarket} />
+        <Market settings={settings} feed={feed} close={() => dialog()} apply={applyMarket} />
+      )}
+      {panel === 'exchange' && (
+        <Exchange
+          settings={settings}
+          feed={feed}
+          configure={() => dialog('settings')}
+          close={() => dialog()}
+        />
       )}
       {panel === 'help' && <Help close={() => dialog()} />}
       {panel === 'item' && (
@@ -466,22 +517,7 @@ function Planner() {
       {panel === 'configure' && (
         <Configure {...editing} item={item} options={options} rows={rows} sort={sort} changeSort={setSort} />
       )}
-      {panel === 'prices' && (
-        <PriceDialog
-          {...editing}
-          rows={rows}
-          baseTrade={() => openSearch('base')}
-          clear={() => {
-            const current = snapshot?.league === settings.league ? snapshot : undefined
-            update({
-              sample: false,
-              amounts: { [EX]: '1', ...current?.prices },
-              asOf: current?.hour,
-              approx: false,
-            })
-          }}
-        />
-      )}
+      {panel === 'prices' && <PriceDialog {...editing} rows={rows} baseTrade={() => openSearch('base')} />}
       {panel === 'saved' && (
         <Dialog title="Saved plans" wide close={() => dialog()}>
           {!library.length && <p>No saved plans yet. Open a craft to save a copy.</p>}
@@ -543,6 +579,7 @@ function Planner() {
           item={item}
           row={chosen}
           startAtPrices={startAtPrices}
+          special={() => dialog('special')}
           result={results.get(chosen)!}
           unit={unit}
           close={() => inspect('')}
@@ -555,6 +592,18 @@ function Planner() {
             )
             inspect('')
           }}
+        />
+      )}
+      {panel === 'special' && (
+        <SpecialDialog
+          fromResult={!!chosen}
+          item={chosen ? results.get(chosen)! : item}
+          amounts={amounts}
+          unit={unit}
+          exchangeLabel={feed.label}
+          startCost={chosen ? breakdown(chosen, amounts).spent : quote(inEx(amounts, 'base'))}
+          attempts={chosen ? 1 / chosen.success : 1}
+          close={() => dialog()}
         />
       )}
       {odds && (

@@ -1960,3 +1960,157 @@ button:focus-visible .rollRange {
     bottom: 10px;
   }
 }
+
+.exchangeButton {
+  position: relative;
+  color: var(--gold) !important;
+}
+.exchangeButton.warning:after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  background: #e0ad5d;
+  border-radius: 50%;
+}
+.exchangeFilters {
+  margin: 18px 0 12px;
+}
+.exchangeFilters input {
+  flex: 1;
+}
+.exchangeFilters select {
+  width: auto;
+}
+.exchangeScroll {
+  overflow: auto;
+  max-height: 47vh;
+  min-height: 110px;
+  border: 1px solid #383b42;
+}
+.exchangeTable {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.exchangeTable th {
+  position: sticky;
+  top: 0;
+  color: var(--gold);
+  background: #202329;
+  z-index: 1;
+}
+.exchangeTable td,
+.exchangeTable th {
+  padding: 9px 10px;
+  text-align: right;
+  font-size: 14px;
+  border-bottom: 1px solid #30333b;
+}
+.exchangeTable :is(th, td):first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+  width: 38%;
+}
+.exchangeTable td:nth-child(2) {
+  color: var(--gold);
+}
+.exchangeTable td:last-child {
+  color: var(--second);
+}
+.exchangeTable tr:hover {
+  background: #242831;
+}
+.unknownArt {
+  color: #b59e79;
+  font-size: 19px;
+  min-width: 30px;
+  text-align: center;
+}
+.exchangeEmpty {
+  margin: 18px 0;
+  padding: 24px;
+  text-align: center;
+  background: #14161a;
+  border: 1px solid #363940;
+}
+.steps.longSteps {
+  padding-inline: 6px;
+  gap: 4px;
+}
+.steps.longSteps .token {
+  width: clamp(32px, 3.5vw, 47px);
+  height: clamp(32px, 3.5vw, 47px);
+}
+.steps.longSteps .material {
+  width: 86%;
+  height: 86%;
+}
+.steps.longSteps svg.arrow {
+  width: 14px;
+}
+dialog:has(.exchangeTable),
+dialog:has(.specialGrid) {
+  width: min(820px, 94vw);
+}
+.specialGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 26px;
+}
+.specialGrid section,
+.specialGrid .field {
+  min-width: 0;
+}
+.specialGrid select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.specialSequence {
+  justify-content: center;
+  margin-bottom: 12px;
+  color: var(--gold);
+}
+.specialGrid .inventoryDetails {
+  display: block;
+}
+.specialGrid .quote {
+  min-height: 32px;
+  font-size: 15px;
+}
+.specialGrid .modText.corrupted {
+  color: #ec6666;
+}
+@media (max-width: 1180px) {
+  .specialButton span {
+    display: none;
+  }
+}
+.specialGrid .field + .field {
+  margin-top: 10px;
+}
+.exchangeFilters input {
+  min-height: 38px;
+  padding: 0 12px;
+  font-size: 15px;
+  background: #101318;
+  color: var(--text);
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+}
+.exchangeTable img {
+  object-fit: contain;
+  flex: none;
+}
+@media (max-width: 899px) {
+  .steps.longSteps {
+    padding-inline: 2px;
+    gap: 2px;
+  }
+  .steps.longSteps svg.arrow {
+    width: 10px;
+  }
+}

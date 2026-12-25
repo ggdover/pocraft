@@ -32,6 +32,125 @@ try {
   const rows = page.locator('.choice')
   const escape = () => page.keyboard.press('Escape')
   const body = 'Greater Essence of the Body'
+  await check('Set prices')
+  assert.equal(await page.locator('.profit').count(), 0)
+  assert.doesNotMatch(await page.locator('body').innerText(), /Sample prices/i)
+  await click('Currency Exchange')
+  await check('No prices loaded')
+  await page.locator('dialog').getByRole('button', { name: 'Market settings' }).click()
+  const prefix = 'Metadata/Items/Currency/Currency'
+  const nextHour = Math.floor(Date.now() / 3600000) * 3600
+  const fixture = (prices) => ({
+    next_change_id: nextHour - 3600,
+    markets: Object.entries(prices).map(([code, n]) => ({
+      league: 'Standard',
+      volume_traded: {
+        [prefix + 'AddModToRare']: Math.round(10 * n),
+        ['Metadata/Items/Currency/' + code]: 10,
+      },
+    })),
+  })
+  const rates = fixture({
+    CurrencyRerollRare: 5,
+    CurrencyModValues: 100,
+    CurrencyGreaterEssenceLife: 4,
+    CurrencyAddModToRare2: 3,
+    CurrencyAddModToRare3: 7,
+    CurrencyUpgradeMagicToRare: 0.3,
+    CurrencyUpgradeMagicToRare2: 1.2,
+    CurrencyUpgradeMagicToRare3: 5,
+    OmenOnRegalPrefix: 6,
+    ConquerorsReforgeEzomyte: 9,
+    AbyssalBenchTicketArmour: 5,
+    CurrencyCorrupt: 3,
+  })
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'quotes.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(rates)),
+    })
+  await page.getByText(/Ready to import/).waitFor()
+  await click('Save settings')
+  await page.locator('.exchangeTable').getByText('Divine Orb', { exact: true }).waitFor()
+  await edit('Search currencies').fill('regal orb')
+  assert.equal(await page.locator('.exchangeTable tbody tr').count(), 3)
+  await edit('Search currencies').fill('divine')
+  assert.deepEqual(await page.locator('.exchangeTable tbody td').allTextContents(), [
+    'Divine Orb',
+    '100',
+    '20',
+    '1',
+    '10',
+  ])
+  await page.evaluate(() => {
+    window.open = (url) => (window.lastURL = url)
+  })
+  await click('PoE2 Scout')
+  assert.match(await page.evaluate(() => window.lastURL), /^https:\/\/poe2scout\.com\//)
+  await click('poe.ninja')
+  assert.match(
+    await page.evaluate(() => window.lastURL),
+    /^https:\/\/poe\.ninja\/poe2\/economy\/standard\/currency$/,
+  )
+  await escape()
+  // Supply equipment quotes only in this isolated test board.
+  await page.evaluate(() => {
+    const board = JSON.parse(localStorage.bases)
+    board.bases[0].amounts = {
+      base: '20',
+      win: '80',
+      miss: '19',
+      'sale_Rare_IncreasedLife-100_ColdResistance-36': '420',
+      'sale_Rare_IncreasedLife-100_ColdResistance-36_LightningResistance-36': '2400',
+      'sale_Rare_IncreasedLife-100_AnyT1Resistance-24': '420',
+    }
+    board.bases[2].amounts = {
+      base: '4',
+      win: '80',
+      miss: '19',
+      'sale_Rare_IncreasedLife-100_ColdResistance-31': '420',
+    }
+    localStorage.bases = JSON.stringify(board)
+  })
+  await page.reload()
+  await check('+56 ex')
+  await click('Special crafts')
+  assert.equal(await select('Material').locator('option:checked').textContent(), 'Bloodvial of Eldra')
+  assert.match(await page.locator('.specialGrid').innerText(), /29 ex/)
+  await select('Craft').selectOption({ label: 'Corruption' })
+  assert.equal(await page.locator('dialog .itemFlags').innerText(), 'Corrupted')
+  await page.locator('dialog summary').click()
+  await edit('Your success chance').fill('10')
+  await edit('Finished item sale').fill('250')
+  assert.match(await page.locator('dialog .summary').innerText(), /20 ex/)
+  await check('230 ex')
+  await escape()
+  await click(body)
+  await page.locator('dialog').getByRole('button', { name: 'Special crafts' }).click()
+  assert.equal(await select('Craft').inputValue(), '0')
+  await select('Omen').selectOption('OmenOnAbyssAddSuffixes')
+  assert.equal(
+    await page
+      .locator('.specialGrid .added .modTier')
+      .textContent()
+      .then((x) => x[0]),
+    'S',
+  )
+  await escape()
+  await escape()
+  await click('Craft options')
+  const omens = page.getByRole('checkbox', { name: /Compare prefix/ })
+  await omens.check()
+  await click('Done')
+  const paired = page.locator('.craft').filter({ has: button('Omen of Sinistral Coronation → Regal Orb') })
+  await paired.locator('.costToggle').click()
+  assert.equal(await paired.locator('tbody tr').count(), 3)
+  assert.match(await paired.innerText(), /6 ex/)
+  await click('Craft options')
+  await omens.uncheck()
+  await click('Done')
   await check('+56 ex')
   const boots = bases.first()
   assert.equal(await boots.locator('.itemTitle').textContent(), "Cheetah's Vaal Greaves of the Volcano")
@@ -55,7 +174,7 @@ try {
   assert.equal(await ring.locator('.affixGroup[aria-label=Implicit] .tierLabel').count(), 0)
   assert.match(await ring.locator('.affixGroup').first().textContent(), /\+25\(20–30\)% to Fire Resistance/)
   assert.deepEqual(await ring.locator('.modTier').allTextContents(), ['P5', 'S3', 'S2'])
-  assert.equal(await bases.nth(2).locator('.listingNote').textContent(), '~price 4 exalted')
+  assert.equal(await bases.nth(2).locator('.listingNote').count(), 0)
   assert.equal(await bases.last().locator('.explicitLine').count(), 0)
   const files = ['headers', 'poe2'].flatMap((dir) =>
     readdirSync('dist/' + dir, { recursive: true })
@@ -312,7 +431,7 @@ try {
   await click('Prices')
   await edit('Starting item price unit').selectOption('div')
   await edit('Starting item price').fill('0.2')
-  await edit('Exalted per Divine').fill('100')
+  assert.equal(await edit('Exalted per Divine').count(), 0)
   await click('Done')
   await check('+56 ex')
   await click(body)
@@ -361,7 +480,8 @@ try {
   await page.getByRole('checkbox', { name: /Retry on a miss/ }).uncheck()
   await click('Done')
   await click(body)
-  await edit(body + ' cost').fill('72.5')
+  assert.equal(await edit(body + ' cost').count(), 0)
+  await edit('Successful craft price').fill('11.5')
   await check('−12.5 ex')
   await click('Save plan')
   await check('Plan saved locally')
@@ -369,7 +489,7 @@ try {
   await check('−12.5 ex')
   await click('Saved plans')
   await click('Open')
-  assert.equal(await edit(body + ' cost').inputValue(), '72.5')
+  assert.equal(await edit('Successful craft price').inputValue(), '11.5')
   assert.equal(await detail.textContent(), rerolled)
   await escape()
   assert.equal(await bases.count(), 5)
@@ -424,17 +544,16 @@ try {
   assert(Number(await effort.textContent()) > 0)
   await toggle.click()
   assert.equal(await report.locator('.costEquation strong').textContent(), '—')
-  await check('Enter missing prices or rates.')
+  await check('Check equipment prices and Currency Exchange.')
   assert.equal(await avg.textContent(), '—')
   assert.notEqual(await chance.textContent(), '—')
   await toggle.click()
   await click(body)
   assert.equal(await edit('Starting item price').inputValue(), '')
   await edit('Starting item price unit').selectOption('chaos')
-  await edit('Starting item price').fill('2')
-  await edit('Exalted per Chaos').pressSequentially('10')
+  await edit('Starting item price').fill('4')
   await edit('Successful craft price').fill('80')
-  await edit(body + ' cost').fill('4')
+  assert.equal(await edit(body + ' cost').count(), 0)
   await escape()
   await check('+56 ex')
   await page.reload()
@@ -444,10 +563,13 @@ try {
   assert.equal(await bases.first().locator('.modTier').textContent(), 'S3')
   assert.equal(await bases.first().locator('.propertyList .baseReference').textContent(), 'Armour: 268')
   await click('Market settings')
-  const prefix = 'Metadata/Items/Currency/Currency'
   const response = {
-    next_change_id: 7200,
+    next_change_id: nextHour,
     markets: [
+      {
+        league: 'Standard',
+        volume_traded: { [prefix + 'AddModToRare']: 5, [prefix + 'RerollRare']: 1 },
+      },
       {
         league: 'Standard',
         volume_traded: { [prefix + 'AddModToRare']: 3, [prefix + 'GreaterEssenceLife']: 2 },
@@ -459,36 +581,19 @@ try {
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(response)),
   })
-  await check('+58.5 ex')
-  // A slow market response must not restore a previous item after closing settings.
-  await page.evaluate(() => {
-    window.pocraft = (op, arg) => {
-      if (op === 'saveBases') {
-        localStorage.setItem('bases', arg)
-        return Promise.resolve('')
-      }
-      if (op !== 'market') throw new Error('Unexpected bridge call')
-      return new Promise((resolve) => {
-        window.completeRequest = resolve
-      })
-    }
-  })
-  await click('Market settings')
-  await edit('Public client ID').fill('offline-test')
-  await edit('Developer contact').fill('test@example.invalid')
-  await click('Refresh prices')
-  await check('Loading…')
+  await page.getByText(/Ready to import/).waitFor()
+  await click('Save settings')
   await escape()
+  await check('+58.5 ex')
+  assert.equal(
+    await page.evaluate(() => JSON.parse(localStorage.bases).bases[0].amounts.CurrencyGreaterEssenceLife),
+    undefined,
+  )
   await bases.filter({ hasText: 'Gold Ring' }).click()
-  await page.evaluate(async (data) => {
-    window.completeRequest(JSON.stringify(data))
-    delete window.pocraft
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  }, response)
-  await page.getByRole('heading', { name: 'Gold Ring' }).waitFor()
   await click('Market settings')
   await edit('Trade league').fill('Hardcore')
   await click('Save settings')
+  await escape()
   await click('Prices')
   assert.equal(await edit('Starting item price').inputValue(), '')
   await click('Done')
@@ -599,8 +704,8 @@ try {
           const middle = box('.attemptsGlance')
           return (
             box('.costToggle').right < middle.left &&
-            middle.right < box('.profit').left &&
-            box('.profit').right <= box('.result').right &&
+            middle.right < box('.pending').left &&
+            box('.pending').right <= box('.result').right &&
             middle.width > 0
           )
         }),
@@ -609,7 +714,7 @@ try {
   }
   await click('Prices')
   const groupedPrice = edit('Maximum life · T3 ≥ 100 resale price')
-  assert.equal(await groupedPrice.inputValue(), '420')
+  assert.equal(await groupedPrice.inputValue(), '')
   await groupedPrice.fill('600')
   await click('Done')
   await rows.first().click()
@@ -627,6 +732,67 @@ try {
   await select('Final modifier').selectOption('AnyT1Resistance')
   assert.doesNotMatch(await page.locator('.groupMembers').innerText(), /Fire/)
   await click('Done')
+  // Drive the real scheduler with a fake clock and a stubbed native bridge.
+  const instant = (nextHour + 90) * 1000
+  await page.clock.install({ time: instant })
+  await page.evaluate(() => {
+    localStorage.removeItem('exchangeDigest')
+  })
+  await page.reload()
+  await page.locator('.choice').first().waitFor()
+  await page.evaluate(() => {
+    window.calls = []
+    window.pocraft = async (op, arg) => {
+      if (op === 'saveBases') {
+        localStorage.setItem('bases', arg)
+        return ''
+      }
+      if (op !== 'market') throw Error('Unexpected request')
+      window.calls.push(arg)
+      if (window.calls.length === 1)
+        return new Promise((resolve) => {
+          window.finishMarket = resolve
+        })
+      if (window.calls.length === 2)
+        return JSON.stringify({
+          next_change_id: Math.floor(Date.now() / 3600000) * 3600,
+          markets: [
+            {
+              league: 'Standard',
+              volume_traded: {
+                'Metadata/Items/Currency/CurrencyAddModToRare': 100,
+                'Metadata/Items/Currency/CurrencyModValues': 1,
+              },
+            },
+          ],
+        })
+      throw Error('Exchange responded 403')
+    }
+  })
+  await click('Market settings')
+  await page.getByRole('checkbox', { name: /Update automatically/ }).check()
+  assert(await button('Save settings').isDisabled())
+  await edit('Public client ID').fill('offline-test')
+  await edit('Developer contact').fill('test@example.invalid')
+  await click('Save settings')
+  await check('Updating from GGG…')
+  await escape()
+  await bases.filter({ hasText: 'Ruby Ring' }).first().click()
+  await page.evaluate((data) => window.finishMarket(JSON.stringify(data)), response)
+  await page.getByRole('heading', { name: 'Ruby Ring' }).waitFor()
+  await page.waitForFunction(() => !!localStorage.getItem('exchangeDigest'))
+  await page.clock.fastForward(20000)
+  assert.equal(await page.evaluate(() => window.calls.length), 1)
+  await page.clock.fastForward(3600000)
+  await page.waitForFunction(() => window.calls.length === 2)
+  await click('Currency Exchange')
+  await page.locator('.exchangeTable').getByText('Divine Orb', { exact: true }).waitFor()
+  assert.equal(await page.locator('.exchangeTable tbody tr').count(), 2)
+  await page.clock.fastForward(3600000)
+  await page.getByText(/GGG rejected/).waitFor()
+  await page.clock.fastForward(3600000)
+  assert.equal(await page.evaluate(() => window.calls.length), 3)
+  await page.getByText(/Out of date/).waitFor()
   assert.deepEqual(errors, [])
   console.log(
     'Production UI paste, library, steps, pinned explanations, custom odds, quotes, currency and storage passed',

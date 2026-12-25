@@ -11,6 +11,16 @@ The gameplay tables under `src/data` are normalized, combined and deduplicated e
 - The [PoE 2 Wiki](https://www.poe2wiki.net/wiki/Version_0.5.0) documents transmutation and augmentation minimum levels. Special rules outside the modeled pool may change the result.
 - Equipment searches are experimental user-opened links to [the official trade site](https://www.pathofexile.com/trade2/search/poe2/Standard). Equipment prices require user input. The [GGG exchange feed](https://www.pathofexile.com/developer/docs/reference#currencyexchange) provides historical hourly aggregates. Follow [GGG's developer policies](https://www.pathofexile.com/developer/docs) before configuring access.
 
+## Exchange and special crafting
+
+[GGG's documented Currency Exchange](https://www.pathofexile.com/developer/docs/reference#currencyexchange) is the sole exchange source. The program uses traded quantities for a completed hour, with league-specific calculations. [PoE2 Scout](https://poe2scout.com/) and [poe.ninja](https://poe.ninja/poe2/economy) are user-opened comparisons.
+
+Special action rules and images use PoE2DB's [Omens](https://poe2db.tw/us/Omen), [Abyss](https://poe2db.tw/us/Abyss), [Conquerors of Wraeclast](https://poe2db.tw/us/Conquerors_of_Wraeclast), [Forgemarks](https://poe2db.tw/us/Forgemarks), [Bloodmarks](https://poe2db.tw/us/Bloodmarks), [Vaal Orb](https://poe2db.tw/us/Vaal_Orb), [Chaos Orb](https://poe2db.tw/us/Chaos_Orb) and [Orb of Annulment](https://poe2db.tw/us/Orb_of_Annulment). Also see the wiki's [desecrated modifiers](https://www.poe2wiki.net/wiki/Desecrated_modifier) and [corruption](https://www.poe2wiki.net/wiki/Corrupted). The selected outcome previews do not infer probabilities from missing weights.
+
+Run `python3 scripts/special.py /path/to/cache` with the saved pool pages, the PoB Community exchange ID mapping saved as `curnames.lua` and a `market11` subdirectory of English Omen pages named by slug and original PoE2DB inventory WebPs named by currency ID. The script indexes the desecrated, bloodmark and corrupted pools. The extra inventory images in `public/poe2/Exchange` are © Grinding Gear Games. Each item's English name in `exchangeNames.json` identifies the corresponding PoE2DB page.
+
+## Rebuilding the regular pools
+
 To rebuild the snapshot offline, place saved PoE2DB pages named after each pool (for example `Boots_str.html`) alongside the corresponding PoB `src/Data/Bases/*.lua` files, `ModItem.lua` and `Essence.lua` in a flat directory. Run `python3 scripts/catalog.py /path/to/reference-directory` and review the diff. Three all-attribute variants of gloves, helmets and boots lack matching public tables and are inspection-only. Test for changes before replacing data.
 
 ## Item details

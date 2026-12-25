@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 import re
 import sqlite3
-import time
 from concurrent.futures import ThreadPoolExecutor
-from urllib.request import build_opener, Request, HTTPRedirectHandler
+if __package__:
+    from .exchange import market, PERMITTED
+else:
+    from exchange import market, PERMITTED
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -22,20 +24,6 @@ db = sqlite3.connect(storage / "pocraft.sqlite")
 db.execute("CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
 worker = ThreadPoolExecutor(max_workers=1)
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-def market(settings):
-    client, contact = settings["client"], settings["contact"]
-    if not (re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", client) and re.fullmatch(r"[\w.+@-]{3,120}", contact, re.ASCII)):
-        raise ValueError("Check the developer ID and contact.")
-    hour = (int(time.time() // 3600) - 1) * 3600
-    req = Request(f"https://web.poecdn.com/api/currency-exchange/poe2/{hour}",
-                  headers={"User-Agent":f"OAuth {client}/0.10.0 (contact: {contact})"})
-    with build_opener(NoRedirect()).open(req, timeout=20) as res:
-        return res.read(48_000_000).decode("utf-8")
-
 def answer(number, value=None, error=None):
     args = json.dumps([number, value, error])
     view.evaluate_javascript(f"window.receive(...{args})", -1, None, None, None, None, None)
@@ -43,7 +31,7 @@ def answer(number, value=None, error=None):
 
 def remote(number, settings):
     try:
-        GLib.idle_add(answer, number, market(settings))
+        GLib.idle_add(answer, number, market(storage / "pocraft.sqlite", settings))
     except Exception as exc:
         GLib.idle_add(answer, number, None, str(exc))
 
@@ -66,6 +54,9 @@ def on_request(manager, message):
             text = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text()
             answer(number, (text or "")[:32001])
         elif op == "trade" and re.match(r"https://www\.pathofexile\.com/trade2/search/poe2/[^?#]+\?q=",arg):
+            Gtk.show_uri_on_window(window, arg, Gdk.CURRENT_TIME)
+            answer(number, True)
+        elif op == "external" and PERMITTED.fullmatch(arg):
             Gtk.show_uri_on_window(window, arg, Gdk.CURRENT_TIME)
             answer(number, True)
         elif op == "market":

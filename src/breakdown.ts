@@ -42,11 +42,18 @@ export function breakdown(row: Route, amounts: PriceMap) {
   const sale = quote(inEx(amounts, row.saleKey))
   const recovery = misses === 0 || amounts.recover !== 'yes' ? 0 : quote(inEx(amounts, row.missKey))
   const inputs: Input[] = []
-  function add(each: number | null, reach: number, step?: Step, chance?: number, retry = false) {
+  function add(
+    each: number | null,
+    reach: number,
+    step?: Step,
+    chance?: number,
+    retry = false,
+    omen?: Method,
+  ) {
     const quantity = reach * attempts
     inputs.push({
       step,
-      method: retry ? step!.method.follow : step?.method,
+      method: omen ?? (retry ? step!.method.follow : step?.method),
       retry,
       chance,
       reach,
@@ -60,6 +67,7 @@ export function breakdown(row: Route, amounts: PriceMap) {
   for (const step of row.steps) {
     const m = step.method
     const direct = m.follow ? m.rolls.reduce((sum, r) => sum + r.chance * r.hit, 0) : m.success
+    if (m.omen) add(quote(amounts[m.omen.code]), reach, undefined, undefined, false, m.omen)
     add(quote(amounts[m.code]), reach, step, direct)
     // Only eligible misses spend another orb. The retry chance is conditional
     // on reaching that branch, with a different pool for each first miss.

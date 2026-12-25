@@ -76,8 +76,8 @@ export function AverageCost({ row, data, amounts, unit, compact }: Metrics & { c
       ) : (
         <p>
           {exchange
-            ? 'Enter missing base and material prices or exchange rates to see the cost.'
-            : 'Set the exchange rate in Prices to see the cost.'}
+            ? 'Enter a starting price and check Currency Exchange for missing materials.'
+            : 'Open Currency Exchange to check this rate.'}
         </p>
       )}
       {amounts.recover === 'yes' && data.misses > 0 && (
@@ -231,13 +231,11 @@ export function CostPanel({
   amounts,
   unit,
   item,
-  sample,
   openOdds,
   edit,
 }: Metrics & {
   id: string
   item: Item
-  sample: boolean
   openOdds: (step: Step) => void
   edit: () => void
 }) {
@@ -288,6 +286,8 @@ export function CostPanel({
                           ) : (
                             resultLine(step, 'first')
                           )
+                        ) : method ? (
+                          'Activate before the next orb'
                         ) : (
                           item.rarity + ' base · iLvl ' + item.level
                         )}
@@ -380,7 +380,6 @@ export function CostPanel({
         <strong className={tone}>{money(data.profit, true)}</strong>
       </div>
       <small className="costSource">
-        {sample && 'Sample prices · '}
         {row.steps.every((s) => s.method.fixed) ? 'Essence rolls' : 'PoE2DB weights'} · 25 Dec 2026
         {retry
           ? ' · Retry only after an eligible miss.'
@@ -389,9 +388,11 @@ export function CostPanel({
             : ''}
         {assumed && <span className="goldText"> Missing weights use 1,000.</span>}
         {!exchange ? (
-          <span className="goldText"> Set the exchange rate.</span>
+          <span className="goldText"> Check Currency Exchange for this rate.</span>
         ) : (
-          data.profit === null && <span className="goldText"> Enter missing prices or rates.</span>
+          data.profit === null && (
+            <span className="goldText"> Check equipment prices and Currency Exchange.</span>
+          )
         )}
       </small>
     </section>

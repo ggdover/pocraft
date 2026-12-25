@@ -321,6 +321,11 @@ export function Material({ method, size = 48 }: { method: Method; size?: number 
             }}
           >
             <ItemTitle rarity="Currency">{method.label}</ItemTitle>
+            {method.restrict && (
+              <span>
+                {method.restrict === 'Prefix' ? 'Prefixes' : 'Suffixes'} only with {method.omen?.label}
+              </span>
+            )}
             {method.fixed ? (
               <span>{method.fixed.text}</span>
             ) : (

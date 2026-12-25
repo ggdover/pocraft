@@ -1,3 +1,4 @@
+import exchangeArt from './data/exchangeArt.json'
 import catalog from './data/art.json'
 import type { Item } from './item'
 
@@ -11,5 +12,5 @@ export function itemArt(item: Pick<Item, 'rarity' | 'name' | 'base'>) {
 }
 
 export function currencyArt(code: string) {
-  return lookup(catalog.currencies, code)
+  return lookup(catalog.currencies, code) ?? lookup(exchangeArt, code)
 }

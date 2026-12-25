@@ -1,11 +1,10 @@
-import { useState, useRef, useEffect } from 'react'
-import { Dices, FileUp, RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { Dices } from 'lucide-react'
 import { Dialog, pct } from './controls'
 import { Material } from './inventory'
 import { simulate, type Strategy, type Target } from './engine'
 import { bounds, rankOf, type Item } from './item'
-import { exchange, searchGoal, type Settings, type Snapshot } from './market'
-import { desktop } from './bridge'
+import { searchGoal } from './market'
 import { weightTotals } from './breakdown'
 
 export function Odds({
@@ -42,7 +41,12 @@ export function Odds({
       <p>
         {plan.fixed
           ? 'This essence guarantees a qualifying tier. Every roll in its range succeeds.'
-          : 'Each qualifying tier contributes its entire weight. The pool includes all eligible prefixes and suffixes.'}
+          : plan.omen
+            ? plan.omen.label +
+              ' limits this roll to eligible ' +
+              (plan.restrict === 'Prefix' ? 'prefixes' : 'suffixes') +
+              '. Any retry uses its normal pool.'
+            : 'Each qualifying tier contributes its entire weight. The pool includes all eligible prefixes and suffixes.'}
       </p>
       {!plan.fixed && (
         <p>
@@ -131,128 +135,6 @@ export function Odds({
   )
 }
 
-export function Market({
-  settings,
-  snapshot,
-  close,
-  apply,
-}: {
-  settings: Settings
-  snapshot?: Snapshot
-  close: () => void
-  apply: (s: Settings, sp?: Snapshot) => void
-}) {
-  const active = useRef(true)
-  useEffect(
-    () => () => {
-      active.current = false
-    },
-    [],
-  )
-  const [form, set] = useState(settings)
-  const [error, warn] = useState('')
-  const [busy, wait] = useState(false)
-  const update = (k: keyof Settings, v: string) => set({ ...form, [k]: v })
-  const current = { ...form, league: form.league.trim() }
-  async function load(file?: File) {
-    wait(true)
-    warn('')
-    try {
-      const hour = Math.floor(Date.now() / 3600000)
-      if (!file && localStorage.getItem('lastRequest') === String(hour))
-        throw Error('A digest was already requested this hour. Try again after the next hour or import JSON.')
-      if (!file) localStorage.setItem('lastRequest', String(hour))
-      const raw = file
-        ? await file.text()
-        : await desktop('market', { client: form.client, contact: form.contact })
-      const snap = exchange(JSON.parse(raw), current.league)
-      if (active.current) apply(current, snap)
-    } catch (e) {
-      warn((e as Error).message)
-      wait(false)
-    }
-  }
-  return (
-    <Dialog title="Market settings" close={close}>
-      <label className="field">
-        Trade league
-        <input
-          disabled={busy}
-          maxLength={70}
-          value={form.league}
-          onChange={(e) => update('league', e.target.value)}
-        />
-      </label>
-      {current.league !== settings.league && (
-        <p className="goldText">
-          Changing leagues clears prices for the selected base. Saved plans stay intact.
-        </p>
-      )}
-      <h3 className="ruled">Currency Exchange</h3>
-      <p>
-        Import an hourly GGG market digest, or use your registered public app details to fetch the previous
-        hour. Quotes use direct trade volume in Exalted Orbs. Only matching material prices are replaced.
-      </p>
-      {snapshot && (
-        <p>
-          Last digest · {snapshot.league} · {new Date(snapshot.hour).toLocaleString()}
-        </p>
-      )}
-      <label className="button">
-        <FileUp />
-        Import market JSON
-        <input
-          hidden
-          disabled={busy || !current.league}
-          type="file"
-          accept=".json,application/json"
-          onChange={(e) => {
-            const f = e.target.files?.[0]
-            if (f) void load(f)
-            e.target.value = ''
-          }}
-        />
-      </label>
-      <div className="fields">
-        <label className="field">
-          Public client ID
-          <input
-            value={form.client}
-            onChange={(e) => update('client', e.target.value)}
-            placeholder="Optional"
-          />
-        </label>
-        <label className="field">
-          Developer contact
-          <input
-            value={form.contact}
-            onChange={(e) => update('contact', e.target.value)}
-            placeholder="Email or handle"
-          />
-        </label>
-      </div>
-      <p className="note">
-        The ID and contact go in the request header. Never enter a secret or session cookie. One request per
-        hour. Equipment prices stay manual.
-      </p>
-      {error && (
-        <p className="negative" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="row actions">
-        <button disabled={busy || !current.league || !form.contact || !form.client} onClick={() => load()}>
-          <RefreshCw />
-          {busy ? 'Loading…' : 'Refresh prices'}
-        </button>
-        <button className="gold" disabled={busy || !current.league} onClick={() => apply(current)}>
-          Save settings
-        </button>
-      </div>
-    </Dialog>
-  )
-}
-
 export function Help({ close }: { close: () => void }) {
   return (
     <Dialog title="Using PoCraft" close={close}>
@@ -296,10 +178,13 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <p>
         Total profit is one finished sale minus the average cost of all bases and materials used to get it.
-        Failed items contribute nothing unless you enable their resale in Prices. Sample prices are
-        illustrative. A positive estimate can still lose currency.
+        Failed items contribute nothing unless you enable their resale in Prices. A positive estimate can
+        still lose currency.
       </p>
-      <p>Set prices and exchange rates in Prices. Use the orb menu to switch currencies.</p>
+      <p>
+        Set equipment prices in Prices. Currency Exchange beside the orb menu shows hourly GGG rates and
+        material quotes. Use Market settings to import a digest or enable updates.
+      </p>
       <h3>Target any T1 suffix in a group</h3>
       <p>
         Under <b>Craft options</b>, choose <b>Any T1 resistance</b> or <b>Any T1 attribute</b> as the first
@@ -307,14 +192,20 @@ export function Help({ close }: { close: () => void }) {
         <b> Final modifier</b>. One eligible suffix is enough. Use the lowest resale estimate among those
         outcomes.
       </p>
+      <h3>Special crafts</h3>
+      <p>
+        Enable Omen comparisons in Craft options to target prefixes or suffixes with Regal and Exalted Orbs.
+        Open Special crafts on a base or a finished item to preview other actions. The preview uses the
+        specific item shown. Choosing an outcome does not guarantee it will roll.
+      </p>
       <h3>Data and limitations</h3>
       <p>
-        Standard modifier pools only. Special bases, non-English items, hybrid stats and patch changes can
-        affect results. Check estimates before spending currency. Use separate resale quotes when comparing
-        different resulting rarities.
+        Special crafts preview selected outcomes. Unverified chances stay unknown. Special bases, non-English
+        items, hybrid stats and patch changes can affect results. Check estimates before spending currency.
+        Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.10.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.11.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

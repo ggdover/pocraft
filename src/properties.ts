@@ -55,7 +55,7 @@ function bonus(key: string, mods: Mod[]) {
   return { flat, high, percent }
 }
 
-export function finalProperties(item: Item, added: Mod[]) {
+export function finalProperties(item: Item, added: Mod[], removed?: Mod) {
   const reference = equipment[item.base]?.stats || {}
   const augmented = new Set(item.augmented)
   const quality = Number(item.stats.join('\n').match(/^Quality: \+?(\d+)%/im)?.[1] || 0)
@@ -65,6 +65,12 @@ export function finalProperties(item: Item, added: Mod[]) {
     const [label, value] = line.split(/:\s*/, 2)
     const key = propertyKey(label)
     const extra = bonus(key, added)
+    if (removed) {
+      const prior = bonus(key, [removed])
+      extra.flat -= prior.flat
+      extra.high -= prior.high
+      extra.percent -= prior.percent
+    }
     const before = bonus(key, item.mods)
     const scale = ['Armour', 'Evasion Rating', 'Energy Shield', 'Physical Damage'].includes(key)
       ? 1 + quality / 100
@@ -112,5 +118,10 @@ export function finalProperties(item: Item, added: Mod[]) {
       }
     }
   }
-  return { stats, baseStats, augmented: [...augmented], ...requirements(item, added) }
+  return {
+    stats,
+    baseStats,
+    augmented: [...augmented],
+    ...requirements(removed ? { ...item, mods: item.mods.filter((m) => m !== removed) } : item, added),
+  }
 }

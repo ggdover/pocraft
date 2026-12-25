@@ -6,7 +6,7 @@ import { resistanceBoots, samples } from '../src/samples'
 import { parseItem, tradeClass, type Tier } from '../src/item'
 import { cutoff, eligible, price, targetTier, simulate, strategies, targets, value } from '../src/engine'
 import { exchange, tradeLink, searchGoal, EX, DIV, CHAOS, normalized, inEx, rate } from '../src/market'
-import { economics, fresh, tierPlan, routes, withExamples, resultLine } from '../src/routes'
+import { economics, fresh, tierPlan, routes, resultLine, type Plan, type Route } from '../src/routes'
 import pools from '../src/data/pools.json'
 import tiers from '../src/data/tiers.json'
 import { currencyArt, itemArt } from '../src/art'
@@ -15,7 +15,41 @@ import bases from '../src/data/bases.json'
 import essences from '../src/data/essences.json'
 import { existsSync } from 'node:fs'
 
-const [boots, ring, gloves, plain] = samples.map((s) => parseItem(s.raw))
+type PriceMap = Record<string, string>
+const [boots, ring, gloves, plain] = samples.map((s, i) =>
+  parseItem(s.raw + (i === 2 ? '\n--------\nNote: ~price 4 exalted' : '')),
+)
+export const demoCosts: PriceMap = {
+  CurrencyUpgradeMagicToRare: '0.3',
+  CurrencyUpgradeMagicToRare2: '1.2',
+  CurrencyUpgradeMagicToRare3: '5',
+  CurrencyAddModToRare: '1',
+  CurrencyAddModToRare2: '3',
+  CurrencyAddModToRare3: '7',
+  CurrencyAddModToMagic: '0.1',
+  CurrencyAddModToMagic2: '0.4',
+  CurrencyAddModToMagic3: '1.1',
+  CurrencyUpgradeToMagic: '0.1',
+  CurrencyUpgradeToMagic2: '0.5',
+  CurrencyUpgradeToMagic3: '1.5',
+}
+
+export function withExamples(plan: Plan, rows: Route[]): PriceMap {
+  const result: PriceMap = plan.sample
+    ? { ...demoCosts, base: parseItem(plan.raw).price || '20', win: '80', miss: '19' }
+    : { ...plan.amounts }
+  if (plan.sample) {
+    result[CHAOS] ??= '5'
+    result[DIV] ??= '100'
+    for (const r of rows) {
+      result[r.saleKey] ??= r.steps.length === 3 ? '2400' : r.steps.length === 2 ? '420' : '80'
+      result[r.missKey] ??= result.miss
+      for (const m of r.materials) result[m.code] ??= '4'
+    }
+  }
+  return result
+}
+
 const life = 'IncreasedLife'
 test('every equipment base, orb grade and essence resolves to a local inventory image', () => {
   assert.deepEqual(Object.keys(art.bases).sort(), Object.keys(bases).sort())
@@ -850,6 +884,7 @@ test('old saved plans keep selection and costs and flag narrower quotes for revi
   const current = rows[0]
   const old = {
     ...samplePlan,
+    amounts: costs,
     sample: false,
     min: '110',
     selected: current.id.replace('Life-100', 'Life-110').replace('ColdResistance-36', 'ColdResistance-30'),
@@ -941,4 +976,214 @@ test('costs remain available without resale quotes and missing inputs never beco
   const mix = breakdown(chain, { ...costs, base: '0.2', baseUnit: 'div', miss: '3.8', missUnit: 'chaos' })
   near(mix.netCost!, noSale.netCost!)
   assert.equal(breakdown(chain, { ...costs, baseUnit: 'div', [DIV]: '' }).spent, null)
+})
+
+import { compareLinks, digest, latestHour, HOUR } from '../src/market'
+import { specialCrafts, specialResults, previewSpecial, specialCost } from '../src/special'
+import exchangeArt from '../src/data/exchangeArt.json'
+import { DatabaseSync } from 'node:sqlite'
+import { reserve, delay, permitted, market } from '../desktop/exchange.cjs'
+
+test('fresh plans have no synthetic prices, legacy user quotes survive rate cleanup', () => {
+  for (const s of samples)
+    assert.deepEqual(fresh(s.raw, true, 'Standard').amounts, { base: '', baseUnit: 'ex' })
+  const sale = 'sale_Rare_IncreasedLife-100_ColdResistance-36'
+  const legacy = {
+    ...samplePlan,
+    equipmentOnly: undefined,
+    amounts: { base: '20', win: '80', miss: '19', [sale]: '420', [DIV]: '100', [EX]: '1' },
+  }
+  assert.deepEqual(tierPlan(legacy).amounts, {})
+  assert.deepEqual(tierPlan({ ...legacy, sample: false }).amounts, {
+    base: '20',
+    win: '80',
+    miss: '19',
+    [sale]: '420',
+  })
+  const user = tierPlan({ ...legacy, amounts: { base: '20', baseUnit: 'div', win: '345', [sale]: '210' } })
+  assert.deepEqual(user.amounts, { base: '20', baseUnit: 'div', win: '345', [sale]: '210' })
+  assert.deepEqual(tierPlan(user), user)
+})
+test('completed digest handles omens, non-orbs, indirect and disconnected pairs without stale fallback', () => {
+  const prefix = 'Metadata/Items/Currency/'
+  const pair = (a: string, x: number, b: string, y: number, league = 'Standard') => ({
+    league,
+    volume_traded: { [prefix + a]: x, [prefix + b]: y },
+  })
+  const now = latestHour()
+  const file = {
+    next_change_id: (now + HOUR) / 1000,
+    markets: [
+      pair(EX, 634, DIV, 2),
+      pair(DIV, 1, 'OmenOnRegalSuffix', 10),
+      pair(EX, 2, 'AbyssalBenchTicketArmour', 3),
+      pair(DIV, 2, 'AbyssalBenchTicketArmour', 2),
+      pair('ConquerorsReforgeArmour', 4, 'CurrencyCorrupt', 1),
+      pair(EX, 0, CHAOS, 5),
+      pair(EX, 40, CHAOS, 10, 'Hardcore'),
+      {
+        league: 'Standard',
+        volume_traded: { [prefix + EX]: 10, 'Metadata/Items/AtlasExiles/ApplyInfluence': 2 },
+      },
+    ],
+  }
+  const data = digest(file, 'api', now)
+  const [s, h] = data.snapshots
+  assert.equal(s.prices[DIV], '317')
+  near(+s.prices.OmenOnRegalSuffix, 31.7)
+  assert.equal(s.via.OmenOnRegalSuffix, DIV)
+  near(+s.prices.AbyssalBenchTicketArmour, 2 / 3)
+  assert.equal(s.volume.AbyssalBenchTicketArmour, 5)
+  assert.equal(s.prices['AtlasExiles/ApplyInfluence'], '5')
+  assert.equal(s.prices.ConquerorsReforgeArmour, undefined)
+  assert.equal(s.volume.ConquerorsReforgeArmour, 4)
+  assert.equal(s.prices[CHAOS], undefined)
+  assert.equal(h.prices[CHAOS], '4')
+  assert.equal(h.prices[DIV], undefined)
+  assert.throws(() => digest(file, 'api', now + HOUR))
+  assert.throws(() => digest({ ...file, next_change_id: file.next_change_id + 3600 }))
+  assert.throws(() => digest({ ...file, markets: [pair(EX, 1, DIV, -1)] }))
+})
+test('native exchange gate respects UTC boundaries, contact checks, site allowlists and server backoff', async () => {
+  const db = new DatabaseSync(':memory:')
+  db.exec('CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  await assert.rejects(market(db, { client: '', contact: '' }))
+  assert.equal(reserve(db, 7201000), 3600)
+  assert.throws(() => reserve(db, 10799999))
+  assert.equal(reserve(db, 10800000), 7200)
+  db.close()
+  assert.equal(
+    delay(new Headers({ 'retry-after': '90', 'x-rate-limit-ip-state': '8:60:330,4:90:80' }), 12000),
+    342000,
+  )
+  assert.equal(delay(new Headers({ 'retry-after': 'Thu, 01 Jan 1970 01:00:00 GMT' }), 1), 3600000)
+  for (const league of ['Standard', 'Conquerors of Wraeclast', 'Other']) {
+    const links = compareLinks(league)
+    assert(permitted.test(links.ninja) && permitted.test(links.scout))
+  }
+  assert(!permitted.test('https://poe2scout.com.evil.example/'))
+  assert(!permitted.test('https://poe.ninja/poe2/economy/standard/currency?x=1'))
+})
+test('coronation and exaltation constrain the paid roll, excluding other slots and charging at reach', () => {
+  const base = parseItem(resistanceBoots.raw)
+  const goal = targets(base).find((t) => t.family === 'AnyT1Resistance')!
+  const direct = routes(base, goal, goal.min, false, true, false, undefined, true).rows
+  const plain = direct[0]
+  const paired = direct.find((r) => r.materials[0].code === 'OmenOnRegalSuffix')!
+  assert(paired.success > plain.success)
+  assert(paired.steps[0].method.rolls.every((r) => r.tier.side === 'Suffix'))
+  assert.equal(
+    weightTotals(paired.steps[0].method).qualifying,
+    weightTotals(plain.steps[0].method).qualifying,
+  )
+  assert.equal(breakdown(paired, costs).profit, null)
+  const first = targets(base)[0]
+  const chain = routes(base, first, 100, false, true, false, goal.family, true).rows.find((r) =>
+    r.steps.every((s) => s.method.omen),
+  )!
+  const q: PriceMap = { base: '10', [chain.saleKey]: '500' }
+  for (const m of chain.materials) q[m.code] = '2'
+  assert.deepEqual(
+    chain.materials.map((m) => m.code).filter((c) => c.startsWith('Omen')),
+    ['OmenOnRegalPrefix', 'OmenOnExaltAddSuffixes'],
+  )
+  const data = breakdown(chain, q)
+  near(data.inputs[3].quantity, chain.steps[0].method.success / chain.success)
+  near(data.inputs[3].quantity, data.inputs[4].quantity)
+  near(
+    data.spent!,
+    data.inputs.reduce((n, r) => n + r.total!, 0),
+  )
+  near(data.profit!, 500 - data.spent!)
+  const retry = strategies(base, goal.family, goal.min, true, true, true).plans.find((p) => p.omen)!
+  assert(retry.rolls.some((r) => r.next?.some((x) => x.tier.side === 'Prefix')))
+})
+test('special crafts respect affix slots, bloodline, level, item class and fracture constraints', () => {
+  const blood = specialCrafts(boots).find((a) => a.kind === 'Bloodmark')!
+  assert.equal(blood.materials[0].label, 'Bloodvial of Eldra')
+  assert.equal(blood.remove.length, 1)
+  const outcomes = specialResults(boots, blood, blood.materials[0].code, blood.remove[0])
+  assert.equal(outcomes.length, 3)
+  assert(outcomes.every((m) => m.side === 'Suffix'))
+  const hit = previewSpecial(boots, blood.kind, blood.remove[0], outcomes[0])
+  assert.equal(hit.mods.length, boots.mods.length)
+  assert(hit.flags.includes('Fractured Item'))
+  assert(!boots.flags.length)
+  assert(!specialCrafts({ ...boots, level: 64 }).some((a) => a.kind === 'Bloodmark'))
+  assert(!specialCrafts({ ...boots, flags: ['Fractured Item'] }).some((a) => a.kind === 'Forgemark'))
+  assert(!specialCrafts({ ...boots, flags: ['Corrupted'] }).length)
+  const ringActions = specialCrafts(ring)
+  assert.equal(ringActions.find((a) => a.kind === 'Bloodmark')!.materials[0].label, 'Bloodvial of Rithva')
+  const abyss = ringActions.find((a) => a.kind === 'Desecration')!
+  assert.deepEqual(
+    abyss.materials.map((m) => m.label),
+    ['Preserved Collarbone', 'Ancient Collarbone'],
+  )
+  const suffix = specialResults(ring, abyss, abyss.materials[1].code, undefined, 'OmenOnAbyssAddSuffixes')
+  assert(suffix.length > 0 && suffix.every((m) => m.side === 'Suffix' && (m.tier?.level ?? 40) >= 40))
+  assert(!suffix.some((m) => m.tier?.family === 'ColdResistance'))
+  const vaal = ringActions.find((a) => a.kind === 'Corruption')!
+  const enchant = specialResults(ring, vaal, vaal.materials[0].code)[0]
+  const corrupted = previewSpecial(ring, vaal.kind, undefined, enchant)
+  assert(corrupted.mods.some((m) => m.origin === 'Corrupted' && m.side === 'Enchant'))
+  assert(corrupted.flags.includes('Corrupted'))
+  assert.equal(specialCost([...vaal.materials, ...vaal.omens], { CurrencyCorrupt: '2' }), null)
+  assert.equal(
+    specialCost([...vaal.materials, ...vaal.omens], {
+      CurrencyCorrupt: '2',
+      OmenOnVaalRemoveDoNothingOutcome: '7',
+    }),
+    9,
+  )
+  for (const code of Object.keys(exchangeArt)) assert(existsSync('public/' + currencyArt(code)!))
+})
+
+test('repeating Omen comparisons neither mutates the Exalted Orb pool nor duplicates routes', () => {
+  const base = parseItem(resistanceBoots.raw)
+  const first = targets(base)[0]
+  const compare = (omens: boolean) =>
+    routes(base, first, 100, false, true, false, 'AnyT1Resistance', omens).rows
+  const baseline = compare(false).map((r) => r.id)
+  assert.equal(baseline.length, 12)
+  for (let i = 0; i < 3; i++) {
+    const rows = compare(true)
+    assert.equal(rows.length, 42)
+    assert.equal(new Set(rows.map((r) => r.id)).size, 42)
+    assert.equal(rows.filter((r) => r.materials.length === 4).length, 9)
+    assert.deepEqual(
+      compare(false).map((r) => r.id),
+      baseline,
+    )
+  }
+})
+
+test('desktop requests identify the app, use the public PoE 2 hour and retain a long 429 delay', async () => {
+  const db = new DatabaseSync(':memory:')
+  db.exec('CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  const real = globalThis.fetch
+  const details = { client: 'offline-test', contact: 'test@example.invalid' }
+  const started = Date.now()
+  let calls = 0
+  try {
+    globalThis.fetch = async (url, options) => {
+      calls++
+      assert.equal(url, 'https://web.poecdn.com/api/currency-exchange/poe2/' + latestHour(started) / 1000)
+      assert.equal(options?.redirect, 'error')
+      const headers = new Headers(options?.headers)
+      assert.match(
+        headers.get('User-Agent')!,
+        /^OAuth offline-test\/[\d.]+ \(contact: test@example.invalid\)$/,
+      )
+      assert.equal(headers.has('Authorization'), false)
+      return new Response('', { status: 429, headers: { 'Retry-After': '7200' } })
+    }
+    await assert.rejects(market(db, details), /429/)
+    await assert.rejects(market(db, details), /paused/)
+    assert.equal(calls, 1)
+    assert.throws(() => reserve(db, started + HOUR))
+    assert.equal(reserve(db, started + 3 * HOUR), (latestHour(started) + 3 * HOUR) / 1000)
+  } finally {
+    globalThis.fetch = real
+    db.close()
+  }
 })

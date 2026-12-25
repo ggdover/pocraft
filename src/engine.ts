@@ -1,3 +1,4 @@
+import exchangeNames from './data/exchangeNames.json'
 import essences from './data/essences.json'
 import { bounds, rankOf, shape, type Item, type Tier } from './item'
 
@@ -16,6 +17,8 @@ export type Method = {
   code: string
   floor: number
   fixed?: Tier
+  omen?: Method
+  restrict?: string
   result: 'Magic' | 'Rare'
 }
 export type Roll = { tier: Tier; chance: number; hit: 0 | 1; next?: Roll[] }
@@ -26,21 +29,6 @@ export type Strategy = Method & {
   follow?: Method
   placeholder: boolean
 }
-export const demoCosts: PriceMap = {
-  CurrencyUpgradeMagicToRare: '0.3',
-  CurrencyUpgradeMagicToRare2: '1.2',
-  CurrencyUpgradeMagicToRare3: '5',
-  CurrencyAddModToRare: '1',
-  CurrencyAddModToRare2: '3',
-  CurrencyAddModToRare3: '7',
-  CurrencyAddModToMagic: '0.1',
-  CurrencyAddModToMagic2: '0.4',
-  CurrencyAddModToMagic3: '1.1',
-  CurrencyUpgradeToMagic: '0.1',
-  CurrencyUpgradeToMagic2: '0.5',
-  CurrencyUpgradeToMagic3: '1.5',
-}
-
 export function eligible(pool: Tier[], existing: Tier[], level: number, magic: boolean, floor: number) {
   if (level < floor) return []
   const blocked = new Set(existing.map((m) => m.family))
@@ -190,7 +178,28 @@ function possible(item: Item, family: string): Method[] {
   return list
 }
 
-export function strategies(item: Item, family: string, min: number, retry = false, approximate = false) {
+function paired(method: Method, side: string): Method[] {
+  const prefix = side === 'Prefix'
+  const code = method.code.startsWith('CurrencyUpgradeMagicToRare')
+    ? prefix
+      ? 'OmenOnRegalPrefix'
+      : 'OmenOnRegalSuffix'
+    : method.code.startsWith('CurrencyAddModToRare')
+      ? prefix
+        ? 'OmenOnExaltAddPrefixes'
+        : 'OmenOnExaltAddSuffixes'
+      : undefined
+  if (!code) return []
+  return [{ ...method, restrict: side, omen: { label: exchangeNames[code], code, result: 'Rare', floor: 0 } }]
+}
+export function strategies(
+  item: Item,
+  family: string,
+  min: number,
+  retry = false,
+  approximate = false,
+  omens = false,
+) {
   const plans: Strategy[] = []
   let missing = false
   if (!family || item.blocked) return { plans, missing }
@@ -199,10 +208,14 @@ export function strategies(item: Item, family: string, min: number, retry = fals
   const accepted = group && new Set(groupTiers(item, group.members))
   const qualifies = (t: Tier) =>
     accepted ? accepted.has(t) : t.family === family && (bounds(t.text)?.high ?? -Infinity) >= min
-  for (const method of possible(item, family)) {
+  const methods = [...possible(item, family)]
+  const side = group ? 'Suffix' : item.pool.find((t) => t.family === family)?.side
+  if (omens && side) methods.push(...methods.flatMap((m) => paired(m, side)))
+  for (const method of methods) {
     let placeholder = false
     const roll = (m: Method, prior: Tier[]): Roll[] => {
-      const pool = m.fixed ? [m.fixed] : eligible(item.pool, prior, item.level, m.result === 'Magic', m.floor)
+      let pool = m.fixed ? [m.fixed] : eligible(item.pool, prior, item.level, m.result === 'Magic', m.floor)
+      if (m.restrict) pool = pool.filter((t) => t.side === m.restrict)
       if (!pool.some(qualifies)) return []
       if (!m.fixed && pool.some((t) => t.weight <= 1)) placeholder = true
       return weightedPool(pool, (t) => (qualifies(t) ? 1 : 0))
@@ -254,9 +267,14 @@ export function value(p: number, base: number, cost: number, win: number, miss: 
   const profit = revenue - spent
   return { revenue, profit, roi: spent > 0 ? profit / spent : null, bid: revenue * p - cost }
 }
+export function materialPrice(method: Method, amounts: PriceMap) {
+  const orb = quote(amounts[method.code])
+  const omen = method.omen ? quote(amounts[method.omen.code]) : 0
+  return orb === null || omen === null ? null : orb + omen
+}
 export function price(plan: Strategy, amounts: PriceMap) {
-  const { success, second, code, follow } = plan
-  const first = quote(amounts[code]),
+  const { success, second, follow } = plan
+  const first = materialPrice(plan, amounts),
     extra = follow ? quote(amounts[follow.code]) : 0
   const cost = first === null || extra === null ? null : first + second * extra
   const base = quote(amounts.base),

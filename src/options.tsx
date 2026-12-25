@@ -5,20 +5,27 @@ import { ItemDetails, Orb, Material } from './inventory'
 import { type PriceMap, type Target, cutoff, suffixTargets } from './engine'
 import { bounds, type Item } from './item'
 import { canReroll, successfulItem } from './outcome'
-import { CHAOS, DIV, EX, currencyAmount, rate, searchGoal, units, type Unit } from './market'
+import { currencyAmount, rate, searchGoal, units, type Unit } from './market'
 import { economics, resultLine, type Plan, type Route, type Step } from './routes'
 import { amount, AverageCost, CostPanel } from './CostPanel'
 import { breakdown } from './breakdown'
 
 type Update = (delta: Partial<Plan>) => void
-type Prices = { plan: Plan; amounts: PriceMap; update: Update; close: () => void }
+type Prices = {
+  exchangeLabel: string
+  openExchange: () => void
+  plan: Plan
+  amounts: PriceMap
+  update: Update
+  close: () => void
+}
 export function Profit({ net, unit, amounts }: { net?: number; unit: Unit; amounts: PriceMap }) {
   const exchange = rate(amounts, unit)
   if (net === undefined || !exchange)
     return (
       <span className="pending">
         <img alt="" width="20" height="20" src="./headers/gold.webp" />
-        {!exchange ? 'Set rate' : 'Set prices'}
+        {!exchange ? 'No rate' : 'Set prices'}
       </span>
     )
   const n = net / exchange
@@ -46,7 +53,6 @@ export function Choice({
   unit,
   item,
   result,
-  sample,
   openOdds,
   open,
 }: {
@@ -55,7 +61,6 @@ export function Choice({
   unit: Unit
   item: Item
   result: Item
-  sample: boolean
   openOdds: (s: Step) => void
   open: (prices?: boolean) => void
 }) {
@@ -88,7 +93,7 @@ export function Choice({
           aria-description={description}
           aria-label={row.materials.map((m) => m.label).join(' → ') + (group ? ' · ' + group : '')}
         >
-          <span className="steps">
+          <span className={row.materials.length > 3 ? 'steps longSteps' : 'steps'}>
             {(group || row.steps[0].method.follow) && (
               <small title={group ? searchGoal(last) : undefined}>
                 {group}
@@ -140,7 +145,6 @@ export function Choice({
           row={row}
           amounts={amounts}
           unit={unit}
-          sample={sample}
           openOdds={openOdds}
           edit={() => open(true)}
         />
@@ -179,8 +183,7 @@ export function Configure({
   const range = essence?.fixed && bounds(essence.fixed.text)
   const setGoal = (family: string, min: string) => {
     const amounts = { ...plan.amounts }
-    if (!plan.sample)
-      for (const key of ['win', 'winMagic', 'winBeforeTier', 'winMagicBeforeTier']) amounts[key] = ''
+    for (const key of ['win', 'winMagic', 'winBeforeTier', 'winMagicBeforeTier']) amounts[key] = ''
     update({ family, min, amounts, finish: family === plan.family ? plan.finish : undefined })
   }
   return (
@@ -300,6 +303,16 @@ export function Configure({
           ))}
         </select>
       </label>
+      {item.rarity !== 'Normal' && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!plan.omens}
+            onChange={(e) => update({ omens: e.target.checked })}
+          />
+          Compare prefix and suffix Omens
+        </label>
+      )}
       {!finish && (
         <label className="check">
           <input type="checkbox" checked={plan.retry} onChange={(e) => update({ retry: e.target.checked })} />
@@ -333,23 +346,6 @@ function field(key: string, label: string, amounts: PriceMap, update: Update, un
     />
   )
 }
-function Rates({ amounts, update }: { amounts: PriceMap; update: Update }) {
-  return (
-    <div className="rates">
-      {(
-        [
-          ['chaos', CHAOS],
-          ['div', DIV],
-        ] as const
-      ).map(([unit, key]) => (
-        <div className="row quote" key={key}>
-          <Orb unit={unit} />1 {units[unit].name}
-          {field(key, 'Exalted per ' + (unit === 'div' ? 'Divine' : 'Chaos'), amounts, update)}
-        </div>
-      ))}
-    </div>
-  )
-}
 function Recovery({ amounts, update }: Pick<Prices, 'amounts' | 'update'>) {
   return (
     <label className="check">
@@ -369,13 +365,14 @@ export function PriceDialog({
   update,
   close,
   rows,
-  clear,
+  exchangeLabel,
+  openExchange,
   baseTrade,
-}: Prices & { rows: Route[]; clear: () => void; baseTrade: () => void }) {
+}: Prices & { rows: Route[]; baseTrade: () => void }) {
   const materials = [...new Map(rows.flatMap((r) => r.materials).map((m) => [m.code, m])).values()]
   const finishes = plan.finish ? [...new Map(rows.map((r) => [r.saleKey, r])).values()] : []
   return (
-    <Dialog title={plan.sample ? 'Sample prices' : 'Prices'} close={close}>
+    <Dialog title="Prices" close={close}>
       <div className="row quote">
         Starting item
         <button className="icon" aria-label="Search starting item" onClick={baseTrade}>
@@ -439,23 +436,21 @@ export function PriceDialog({
           ? 'Use the lowest resale estimate among the eligible suffixes.'
           : 'Open a result to price a multi-step craft or a stronger guaranteed tier.'}
       </small>
-      <div className="overline ruled">Exchange rates</div>
-      <Rates amounts={amounts} update={update} />
+      <button onClick={openExchange}>
+        Currency Exchange <ArrowUpRight />
+      </button>
+      <small>{exchangeLabel}</small>
       {materials.length > 0 && <div className="overline ruled">Materials</div>}
       {materials.map((m) => (
         <div className="row quote" key={m.code}>
           <Material method={m} size={28} />
           {m.label}
-          {m.code === EX ? (
-            <span className="push">1 ex</span>
-          ) : (
-            field(m.code, m.label + ' cost', amounts, update)
-          )}
+          <span className="push">
+            {amounts[m.code] ? currencyAmount(+amounts[m.code], 'ex') : 'No quote'}
+          </span>
         </div>
       ))}
-      {plan.asOf && <p className="note">Exchange digest · {new Date(plan.asOf).toLocaleString()}</p>}
       <div className="row actions">
-        {plan.sample && <button onClick={clear}>Clear sample prices</button>}
         <button className="gold push" onClick={close}>
           Done
         </button>
@@ -475,6 +470,8 @@ export function Info({
   unit,
   openOdds,
   startAtPrices,
+  exchangeLabel,
+  special,
   search,
   save,
 }: Prices & {
@@ -483,6 +480,7 @@ export function Info({
   row: Route
   unit: Unit
   openOdds: (s: Step) => void
+  special: () => void
   startAtPrices: boolean
   search: (mode: 'base' | 'win' | 'miss') => void
   save: () => void
@@ -538,12 +536,14 @@ export function Info({
             <p className="note">Continue only after each target hits. Stop on the first miss.</p>
           )}
           {row.steps[0].method.follow && (
-            <p className="note">Use {row.materials[1].label} only after an eligible miss.</p>
+            <p className="note">Use {row.steps[0].method.follow.label} only after an eligible miss.</p>
           )}
           {row.steps.map((s, i) => (
             <div key={i} className="row stage">
+              {s.method.omen && <Material method={s.method.omen} size={32} />}
               <Material method={s.method} size={36} />
               <div>
+                {s.method.omen && <small>{s.method.omen.label}</small>}
                 {s.method.label}
                 <small>{resultLine(s, 'first')}</small>
                 {s.method.follow && <small>Retry · {resultLine(s, 'retry')}</small>}
@@ -564,7 +564,7 @@ export function Info({
           )}
         </>
       )}
-      <div className="overline ruled">{plan.sample ? 'Sample prices' : 'Market prices'}</div>
+      <div className="overline ruled">Equipment prices</div>
       {fields.map(([key, label, mode]) => (
         <Fragment key={key}>
           {mode === 'miss' && row.success < 1 && <Recovery amounts={amounts} update={update} />}
@@ -582,18 +582,15 @@ export function Info({
           )}
         </Fragment>
       ))}
-      {(unit !== 'ex' || fields.some(([k]) => (amounts[k + 'Unit'] || 'ex') !== 'ex')) && (
-        <Rates amounts={amounts} update={update} />
-      )}
+      <div className="overline ruled">Currency Exchange</div>
+      <small>{exchangeLabel}</small>
       {unique.map((m) => (
         <div key={m.code} className="row quote">
           <Material method={m} size={26} />
           {m.label}
-          {m.code === EX ? (
-            <span className="push">1 ex</span>
-          ) : (
-            field(m.code, m.label + ' cost', amounts, update)
-          )}
+          <span className="push">
+            {amounts[m.code] ? currencyAmount(+amounts[m.code], 'ex') : 'No quote'}
+          </span>
         </div>
       ))}
       <details>
@@ -620,6 +617,7 @@ export function Info({
         </div>
       </details>
       <div className="row actions">
+        {!startAtPrices && <button onClick={special}>Special crafts</button>}
         {startAtPrices ? (
           <button className="gold" onClick={close}>
             Done

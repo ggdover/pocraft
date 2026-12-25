@@ -1,7 +1,7 @@
 import {
   cutoff,
-  demoCosts,
   price,
+  materialPrice,
   quote,
   strategies,
   suffixTargets,
@@ -14,7 +14,7 @@ import {
   type Target,
 } from './engine'
 import { bounds, parseItem, type Item, type Tier } from './item'
-import { CHAOS, DIV, EX, inEx, type Goal, type Snapshot } from './market'
+import { EX, equipmentOnly, inEx, type Goal } from './market'
 import { resistanceBoots } from './samples'
 
 export type Plan = {
@@ -28,7 +28,8 @@ export type Plan = {
   selected: string
   sample: boolean
   league: string
-  asOf?: number
+  equipmentOnly?: boolean
+  omens?: boolean
   previewSeeds?: Record<string, number>
 }
 export type Saved = { plan: Plan; time: number }
@@ -46,11 +47,28 @@ export type Route = {
 // Old plans saved raw roll thresholds. Reopen them on the corresponding
 // whole tier without transferring a stricter sale quote to a broader search.
 export function tierPlan(plan: Plan): Plan {
+  const amounts = equipmentOnly(plan.amounts)
+  if (plan.sample && !plan.equipmentOnly) {
+    // Previous starter plans stored synthetic prices in the same fields as user edits.
+    const defaults: PriceMap = {
+      base: parseItem(plan.raw).price || '20',
+      win: '80',
+      winMagic: '80',
+      miss: '19',
+      missMagic: '19',
+    }
+    for (const key of Object.keys(amounts)) {
+      const old = key.startsWith('sale_') ? ['80', '420', '2400'][key.split('_').length - 3] : defaults[key]
+      if (amounts[key] === old && (!amounts[key + 'Unit'] || amounts[key + 'Unit'] === 'ex'))
+        delete amounts[key]
+    }
+    plan = { ...plan, raw: plan.raw.replace(/\n--------\nNote: ~price 4 exalted$/, '') }
+  }
+  plan = { ...plan, equipmentOnly: true, amounts }
   const item = parseItem(plan.raw)
   const target = targets(item).find((t) => t.family === plan.family)
   if (!target) return plan
   const min = (plan.min !== '' ? targetTier(target, +plan.min)?.low : undefined) ?? cutoff(target)
-  const amounts = { ...plan.amounts }
   if (!plan.sample && min < +plan.min) {
     for (const key of ['win', 'winMagic']) {
       if (amounts[key]) {
@@ -70,6 +88,7 @@ export function tierPlan(plan: Plan): Plan {
       plan.approx,
       amounts.separate === 'yes',
       plan.finish,
+      plan.omens,
     )
     if (!rows.some((r) => r.id === selected))
       selected = rows.find((r) => signature(r.id) === signature(selected))?.id ?? selected
@@ -77,22 +96,19 @@ export function tierPlan(plan: Plan): Plan {
   return { ...plan, selected, amounts, min: String(min) }
 }
 
-export function fresh(raw: string, sample: boolean, league: string, snapshot?: Snapshot): Plan {
+export function fresh(raw: string, sample: boolean, league: string): Plan {
   const item = parseItem(raw)
   const choices = targets(item)
   const target =
     sample && raw === resistanceBoots.raw ? choices.find((t) => t.family === 'AnyT1Resistance') : choices[0]
-  const current = snapshot?.league === league ? snapshot : undefined
-  const amounts = sample
-    ? { ...demoCosts, base: item.price || '20', win: '80', miss: '19', [CHAOS]: '5', [DIV]: '100' }
-    : { ...current?.prices, base: item.price || '', baseUnit: item.unit, [EX]: '1' }
+  const amounts = { base: sample ? '' : item.price || '', baseUnit: item.unit }
   return {
     raw,
     finish: undefined,
     sample,
     league,
     amounts,
-    asOf: sample ? undefined : current?.hour,
+    equipmentOnly: true,
     selected: '',
     previewSeeds: {},
     family: target?.family || '',
@@ -126,7 +142,11 @@ function pricedStep(step: Step): Step {
 function route(goals: Step[], separate: boolean): Route {
   const steps = goals.map(pricedStep)
   const rarity = steps[steps.length - 1].method.result
-  const materials = steps.flatMap(({ method: m }) => (m.follow ? [m, m.follow] : [m]))
+  const materials = steps.flatMap(({ method: m }) => [
+    ...(m.omen ? [m.omen] : []),
+    m,
+    ...(m.follow ? [m.follow] : []),
+  ])
   const outcome = steps.map((s) => s.target.family + '-' + s.min).join('_')
   const saleKey =
     steps.length === 1 && steps[0].min === goals[0].min
@@ -183,11 +203,11 @@ function nextStep(item: Item, variant: number, approx: boolean) {
 
 // A group is terminal. Resolve its members after the first hit, since
 // that affix may have filled the last suffix or blocked one of the families.
-function finishes(item: Item, first: Step, family: string, approx: boolean) {
+function finishes(item: Item, first: Step, family: string, approx: boolean, omens = false) {
   const base = afterHit(item, first)
   const target = suffixTargets(base).find((t) => t.family === family)
   if (!target) return { steps: [], missing: false }
-  const { plans, missing } = strategies(base, family, target.min, false, approx)
+  const { plans, missing } = strategies(base, family, target.min, false, approx, omens)
   return { steps: plans.map((method) => ({ target, min: target.min, method })), missing }
 }
 
@@ -199,19 +219,22 @@ export function routes(
   approx: boolean,
   separate: boolean,
   finish?: string,
+  omens = false,
 ) {
   if (!target || !Number.isFinite(min) || min < 0 || min > target.max) return { rows: [], missing: false }
   min = target.alternatives ? target.min : targetTier(target, min)!.low
-  const { plans, missing } = strategies(item, target.family, min, retry, approx)
+  const { plans, missing } = strategies(item, target.family, min, retry, approx, omens)
   const singles = plans.map((method) => route([{ method, target, min }], separate))
   if (retry || !plans.length || target.alternatives) return { rows: singles, missing }
-  const ordered = [...singles].sort((a, b) => b.success - a.success)
+  const ordered = [...singles].sort(
+    (a, b) => Number(!!a.steps[0].method.omen) - Number(!!b.steps[0].method.omen) || b.success - a.success,
+  )
   const rows: Route[] = []
   if (finish) {
     let incomplete = missing
     for (const single of ordered) {
       const first = single.steps[0]
-      const last = finishes(item, first, finish, approx)
+      const last = finishes(item, first, finish, approx, omens)
       incomplete ||= last.missing
       for (const step of last.steps) rows.push(route([first, step], separate))
     }
@@ -222,7 +245,7 @@ export function routes(
     const first = single.steps[0]
     const intermediate = afterHit(item, first)
     const second = nextStep(intermediate, index, approx)
-    if (second) {
+    if (second && !first.method.omen) {
       rows.push(route([first, second], separate))
       if (index === 0) {
         const alt = nextStep(intermediate, 1, approx)!
@@ -236,26 +259,12 @@ export function routes(
   for (const single of ordered) {
     const first = single.steps[0]
     if (!first.method.fixed || !first.method.code.startsWith('CurrencyGreaterEssence')) continue
-    const last = finishes(item, first, 'AnyT1Resistance', approx).steps.find(
+    const last = finishes(item, first, 'AnyT1Resistance', approx, omens).steps.filter(
       (s) => s.method.code === EX + '2',
     )
-    if (last) rows.splice(2, 0, route([first, last], separate))
+    rows.splice(2, 0, ...last.map((step) => route([first, step], separate)))
   }
   return { rows: rows.concat(ordered.slice(2)), missing }
-}
-
-export function withExamples(plan: Plan, rows: Route[]): PriceMap {
-  const result = { ...plan.amounts }
-  if (plan.sample) {
-    result[CHAOS] ??= '5'
-    result[DIV] ??= '100'
-    for (const r of rows) {
-      result[r.saleKey] ??= r.steps.length === 3 ? '2400' : r.steps.length === 2 ? '420' : '80'
-      result[r.missKey] ??= result.miss
-      for (const m of r.materials) result[m.code] ??= '4'
-    }
-  }
-  return result
 }
 
 export function economics(r: Route, amounts: PriceMap) {
@@ -271,7 +280,7 @@ export function economics(r: Route, amounts: PriceMap) {
     spent = 0,
     loss = 0
   for (const { method } of r.steps) {
-    const c = quote(amounts[method.code])
+    const c = materialPrice(method, amounts)
     if (c === null) return { cost: null, ev: null }
     cost += reach * c
     spent += c

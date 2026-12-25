@@ -45,9 +45,7 @@ Evasion Rating: 58
 --------
 Item Level: 78
 --------
-+32% to Fire Resistance
---------
-Note: ~price 4 exalted`,
++32% to Fire Resistance`,
   },
   {
     title: 'Gold Ring',

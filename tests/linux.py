@@ -26,6 +26,7 @@ def check():
         if (option.querySelectorAll('.explicitLine').length !== 3) return false
         if (option.querySelector('.added .modTier')?.textContent !== 'P3') return false
         if (option.querySelector('.added .tierLabel')?.textContent !== 'T3') return false
+        if (option.querySelector('.attemptsGlance b')?.textContent !== '1') return false
         if (getComputedStyle(option.querySelector('.added .modText')).color !== getComputedStyle(document.querySelector('.newLegend')).color) return false
         if (option.querySelector('.added .rollRange')?.textContent !== '(100–119)') return false
         const craft = option.closest('.craft')

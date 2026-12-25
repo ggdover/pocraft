@@ -85,7 +85,13 @@ export function searchGoal({ target, min }: Goal) {
     return (
       'Any T1 · ' +
       target.alternatives
-        .map((t) => t.family.replace('Resistance', '') + ' ≥ ' + bounds(t.text)!.low + '%')
+        .map(
+          (t) =>
+            t.family.replace('Resistance', '') +
+            ' ≥ ' +
+            bounds(t.text)!.low +
+            (t.text.includes('%') ? '%' : ''),
+        )
         .join(' / ')
     )
   const tier = targetTier(target, min)
@@ -111,14 +117,9 @@ export function tradeLink(
         ]
       : [],
   )
-  if (target?.tier.stat && min !== undefined)
-    stats.push({
-      id: 'explicit.stat_' + target.tier.stat,
-      value: { min: goalMinimum(target, min) },
-      disabled: false,
-    })
   const groups = []
-  for (const g of extra) {
+  const goals = target && min !== undefined ? [{ target, min }, ...extra] : extra
+  for (const g of goals) {
     if (g.target.alternatives) {
       const filters = g.target.alternatives.flatMap((t) =>
         t.stat

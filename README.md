@@ -36,6 +36,14 @@ The right column uses the same item cards. **Teal rows with a diamond beside the
 
 ## Choosing and pricing tiers
 
+Try **Add base → T1 Strength boots** for level 82 magic boots with movement speed and +32 Strength. The example targets **Any T1 resistance**. Each Regal Orb grade has its own odds. The preview shows one successful roll. Hover over the group name to see every eligible minimum.
+
+- Pick **Any T1 resistance** or **Any T1 attribute** under **Craft options → First modifier** to target the group directly. One qualifying suffix is enough. The tool sums the eligible weights for fire, cold, lightning and chaos resistance, or for Strength, Dexterity and Intelligence. Each must reach its own T1. The item level, occupied slots and existing families determine which members are available.
+- To get maximum life first, select it under **First modifier** and choose **Any T1 resistance** under **Final modifier**. The planner compares two-step crafts, including eligible essence upgrades followed by Exalted Orbs. Only the first hit advances to the second step.
+- Each group uses one resale estimate per set of required modifiers. Use the lowest plausible sale price across the qualifying outcomes. **Search finished item** requires the retained modifiers and at least one group member at its own minimum. For the sample boots, the elemental minimums are 41% and the chaos minimum is 24%.
+
+![Any T1 resistance in Craft options](docs/resistance-target.png)
+
 In **Craft options**, choose the first modifier and its minimum tier. Every roll in the selected tier or a stronger one counts. For T2 lightning resistance on the sample boots, 36% and 40% have identical odds of qualifying and use the same sale price. T1 also qualifies. A currency that guarantees a qualifying tier shows 100%.
 
 **Search finished item** uses the lowest roll of the weakest qualifying tier the craft can produce, including eligible retries. For T2 lightning resistance the search starts at 36%. Known tiers on retained modifiers also use their lower bounds. The sample boots’ +34% fire resistance becomes a minimum of 31% for resale, while **Search starting item** keeps the original 34%. Changing the preview has no effect on these filters. Verify the filters on the official site, compare similar low-priced listings and enter your estimate. Equipment prices are entered manually.
@@ -43,6 +51,8 @@ In **Craft options**, choose the first modifier and its minimum tier. Every roll
 Earlier saved minimums are mapped to whole tiers. If expanding a tier would admit weaker rolls, recheck the previous single-modifier quote shown in the price editor. Changing the first target clears that quote. Multi-modifier quotes are specific to their set of goals.
 
 ## Cost per successful craft
+
+**Avg. attempts** beside the profit shows how many fresh bases one finished item takes on average. At a 1% success chance, expect 100 bases per success over many crafts. An individual craft may finish earlier or later. A retry on the same base stays within the same attempt. Hover over the count for the chance per fresh base.
 
 **Avg. cost** below each row of materials is the average spend on all bases and materials for one finished item. It includes the cost of unsuccessful attempts, before any resale of failed items. Compare it with the price of one sale to judge long-term profitability. A single item can take more or fewer attempts.
 

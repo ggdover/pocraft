@@ -61,3 +61,21 @@ Item Level: 82
 12% increased Rarity of Items found (implicit)`,
   },
 ]
+
+// An opt-in example for Add base. Keep the starter list unchanged.
+export const resistanceBoots = {
+  title: 'T1 Strength boots',
+  source: 'Any T1 resistance',
+  raw: `Item Class: Boots
+Rarity: Magic
+Cheetah's Vaal Greaves of the Titan
+--------
+Armour: 268
+--------
+Requires: Level 75, 101 Str
+--------
+Item Level: 82
+--------
+30% increased Movement Speed
++32 to Strength`,
+}

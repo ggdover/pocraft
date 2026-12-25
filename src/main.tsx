@@ -83,8 +83,9 @@ function Planner() {
   const target = options.find((t) => t.family === plan.family)
   const separate = plan.amounts.separate === 'yes'
   const { rows, missing } = useMemo(
-    () => routes(item, target, plan.min === '' ? NaN : +plan.min, plan.retry, plan.approx, separate),
-    [item, target, plan.min, plan.retry, plan.approx, separate],
+    () =>
+      routes(item, target, plan.min === '' ? NaN : +plan.min, plan.retry, plan.approx, separate, plan.finish),
+    [item, target, plan.min, plan.retry, plan.approx, separate, plan.finish],
   )
   const results = useMemo(
     () => new Map(rows.map((row) => [row, successfulItem(item, row, plan.previewSeeds?.[row.id])])),
@@ -377,7 +378,9 @@ function Planner() {
                     {item.blocked ||
                       (missing
                         ? 'This pool has missing weights. Enable estimates in Craft options to explore it.'
-                        : 'Choose another modifier or a more common tier.')}
+                        : plan.finish
+                          ? 'No selected T1 suffix can roll after this first modifier. Change the final modifier in Craft options.'
+                          : 'Choose another modifier or a more common tier.')}
                   </p>
                   <button onClick={() => dialog(item.blocked ? 'edit' : 'configure')}>
                     {item.blocked ? 'Review item text' : 'Craft options'}
@@ -461,7 +464,7 @@ function Planner() {
         </Dialog>
       )}
       {panel === 'configure' && (
-        <Configure {...editing} options={options} rows={rows} sort={sort} changeSort={setSort} />
+        <Configure {...editing} item={item} options={options} rows={rows} sort={sort} changeSort={setSort} />
       )}
       {panel === 'prices' && (
         <PriceDialog
@@ -484,14 +487,17 @@ function Planner() {
           {!library.length && <p>No saved plans yet. Open a craft to save a copy.</p>}
           {library.map(({ time, plan: p }) => {
             const i = parseItem(p.raw)
+            const choices = targets(i)
+            const goals = [p.family, p.finish]
+              .map((f) => choices.find((t) => t.family === f)?.label)
+              .filter(Boolean)
             return (
               <div key={time} className="row saved">
                 <Art item={i} size={44} />
                 <div>
                   <h3>{i.base}</h3>
                   <small>
-                    {targets(i).find((t) => t.family === p.family)?.label || i.kind} · {p.league} ·{' '}
-                    {new Date(time).toLocaleString()}
+                    {goals.join(' → ') || i.kind} · {p.league} · {new Date(time).toLocaleString()}
                   </small>
                 </div>
                 <button

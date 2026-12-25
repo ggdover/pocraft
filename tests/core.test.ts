@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { successfulItem, canReroll } from '../src/outcome'
 import { attemptOdds, breakdown, weightTotals } from '../src/breakdown'
-import { samples } from '../src/samples'
+import { resistanceBoots, samples } from '../src/samples'
 import { parseItem, tradeClass, type Tier } from '../src/item'
 import { cutoff, eligible, price, targetTier, simulate, strategies, targets, value } from '../src/engine'
-import { exchange, tradeLink, EX, DIV, CHAOS, normalized, inEx, rate } from '../src/market'
+import { exchange, tradeLink, searchGoal, EX, DIV, CHAOS, normalized, inEx, rate } from '../src/market'
 import { economics, fresh, tierPlan, routes, withExamples, resultLine } from '../src/routes'
 import pools from '../src/data/pools.json'
 import tiers from '../src/data/tiers.json'
@@ -703,6 +703,134 @@ test('the sample T1 pool excludes fire and cannot promote a lower tier when item
   }
   assert.equal(resistanceRoute(missing), undefined)
   assert(resistanceRoute(missing, 100, true)!.steps[1].method.placeholder)
+})
+
+const anyRes = 'AnyT1Resistance'
+const strengthBoots = parseItem(resistanceBoots.raw)
+const resGoal = targets(strengthBoots).find((t) => t.family === anyRes)!
+test('movement boots with a T1 attribute can hit any of four T1 suffixes on a single Regal', () => {
+  for (const [base, attribute] of [
+    ['Vaal Greaves', 'Strength'],
+    ['Studded Boots', 'Dexterity'],
+    ['Wrapped Sandals', 'Intelligence'],
+  ]) {
+    const item = parseItem(
+      'Rarity: Magic\n' + base + '\nItem Level: 82\n30% increased Movement Speed\n+32 to ' + attribute,
+    )
+    assert.equal(item.mods[1].rank, 1)
+    const target = targets(item).find((t) => t.family === anyRes)!
+    const { rows } = routes(item, target, cutoff(target), false, true, false)
+    assert.deepEqual(
+      rows.map((row) => row.materials[0].label),
+      ['Regal Orb', 'Greater Regal Orb', 'Perfect Regal Orb'],
+    )
+    for (const row of rows) {
+      const method = row.steps[0].method
+      assert.equal(row.steps.length, 1)
+      assert.deepEqual(
+        method.rolls.filter((r) => r.hit).map((r) => r.tier.family),
+        ['FireResistance', 'ColdResistance', 'LightningResistance', 'ChaosResistance'],
+      )
+      assert(!method.rolls.some((r) => r.tier.family === attribute))
+      const { qualifying, total } = weightTotals(method)
+      near(row.success, qualifying / total)
+      near(breakdown(row, {}).attempts, total / qualifying)
+    }
+    const hits = new Set()
+    for (let seed = 0; seed < 3200; seed += 79) {
+      const result = successfulItem(item, rows[0], seed)
+      assert.deepEqual(result.mods.slice(0, 2), item.mods)
+      const hit = result.mods.at(-1)!
+      assert.equal(hit.rank, 1)
+      assert.equal(hit.side, 'Suffix')
+      hits.add(hit.tier!.family)
+    }
+    assert.equal(hits.size, 4)
+  }
+  const { rows } = routes(strengthBoots, resGoal, cutoff(resGoal), false, false, false)
+  assert.deepEqual(weightTotals(rows[0].steps[0].method), { qualifying: 3250, total: 99550 })
+  const template = fresh(resistanceBoots.raw, true, 'Standard')
+  assert.equal(template.family, anyRes)
+  assert.equal(tierPlan({ ...template, selected: rows[1].id }).selected, rows[1].id)
+})
+
+test('a first-step trade group keeps movement and strength required with one resistance at its own floor', () => {
+  const url = new URL(tradeLink(strengthBoots, 'Standard', 'Rare', resGoal, cutoff(resGoal)))
+  const [required, group] = JSON.parse(url.searchParams.get('q')!).query.stats
+  assert.equal(required.type, 'and')
+  assert.deepEqual(
+    required.filters.map((f: { value: { min: number } }) => f.value.min),
+    [30, 31],
+  )
+  assert.equal(group.type, 'count')
+  assert.equal(group.value.min, 1)
+  assert.deepEqual(
+    group.filters.map((f: { value: { min: number } }) => f.value.min),
+    [41, 41, 41, 24],
+  )
+  assert.equal(new Set(group.filters.map((f: { id: string }) => f.id)).size, 4)
+  const attributes = targets(plain).find((t) => t.family === 'AnyT1Attribute')!
+  assert.deepEqual(attributes.alternatives!.map((t) => t.family).sort(), [
+    'Dexterity',
+    'Intelligence',
+    'Strength',
+  ])
+  assert(!searchGoal({ target: attributes, min: attributes.min }).includes('%'))
+})
+
+test('group retries stop on a hit and remove only the failed family when a suffix remains', () => {
+  const { rows } = routes(strengthBoots, resGoal, resGoal.min, true, false, false)
+  const step = rows[0].steps[0].method
+  const lowFire = step.rolls.find((r) => !r.hit && r.tier.family === 'FireResistance')!
+  assert(step.rolls.every((r) => !r.hit || !r.next))
+  assert(!lowFire.next!.some((r) => r.tier.family === 'FireResistance'))
+  assert.equal(lowFire.next!.filter((r) => r.hit).length, 3)
+  const p = step.rolls.reduce(
+    (sum, r) =>
+      sum + r.chance * (r.hit || r.next!.filter((x) => x.hit).reduce<number>((s, x) => s + x.chance, 0)),
+    0,
+  )
+  near(rows[0].success, p)
+  const data = breakdown(rows[0], {})
+  near(data.inputs[2].quantity, (1 - 3250 / 99550) / p)
+  const twoSuffixes = parseItem(
+    'Rarity: Rare\nDusk Tread\nVaal Greaves\nItem Level: 82\n+32 to Strength\n+32% to Fire Resistance',
+  )
+  const next = strategies(twoSuffixes, anyRes, 24, true).plans[0]
+  assert(next.rolls.filter((r) => r.tier.side === 'Suffix').every((r) => !r.next?.length))
+  assert(next.rolls.some((r) => r.tier.side === 'Prefix' && r.next?.length))
+})
+
+test('an explicit group finish follows a single target, recomputes blocked families and keeps separate quotes', () => {
+  const first = targets(strengthBoots).find((t) => t.family === life)!
+  const { rows } = routes(strengthBoots, first, 100, false, false, false, anyRes)
+  assert.equal(rows.length, 12)
+  assert.equal(new Set(rows.map((r) => r.id)).size, rows.length)
+  assert(
+    rows.every(
+      (row) => row.steps.length === 2 && row.steps[1].target.family === anyRes && row.saleKey !== 'win',
+    ),
+  )
+  for (const row of rows) near(row.success, row.steps[0].method.success * row.steps[1].method.success)
+  const fixed = rows.find((r) => r.steps[0].method.fixed && r.steps[1].method.code === EX + '2')!
+  const plan = {
+    ...fresh(resistanceBoots.raw, true, 'Standard'),
+    family: life,
+    min: '100',
+    finish: anyRes,
+    selected: fixed.id,
+  }
+  assert.deepEqual(tierPlan(plan), plan)
+  const fire = targets(strengthBoots).find((t) => t.family === 'FireResistance')!
+  const second = routes(strengthBoots, fire, 31, false, false, false, anyRes).rows[0].steps[1]
+  assert.equal(second.target.alternatives!.length, 3)
+  assert(!second.method.rolls.some((r) => r.tier.family === 'FireResistance'))
+  assert(!targets({ ...strengthBoots, level: 80 }).some((t) => t.family === anyRes))
+  const lower = targets({ ...strengthBoots, level: 81 }).find((t) => t.family === anyRes)!
+  assert.deepEqual(
+    lower.alternatives!.map((t) => t.family),
+    ['ChaosResistance'],
+  )
 })
 
 test('all legacy thresholds within the life tier share odds and costs', () => {

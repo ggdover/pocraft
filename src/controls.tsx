@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Check, ChevronRight, ClipboardPaste, Copy, Search, X } from 'lucide-react'
 import { desktop } from './bridge'
 import { parseItem, type Item } from './item'
-import { samples } from './samples'
+import { resistanceBoots, samples } from './samples'
 import { retainedMinimum, searchGoal, tradeLink, type Settings, type Goal } from './market'
 import type { Target } from './engine'
 import { Art, ItemTitle } from './inventory'
@@ -158,7 +158,7 @@ export function Import({
       </div>
       <div className="overline ruled">Try a sample</div>
       <div className="examples">
-        {samples.map((s) => (
+        {[...samples, resistanceBoots].map((s) => (
           <button key={s.title} onClick={() => accept(s.raw, true)}>
             <Art item={parseItem(s.raw)} size={40} />
             <span>
@@ -225,7 +225,7 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
   const url = tradeLink(item, settings.league, rarity, target, min, data.extra)
   const omitted =
     item.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
-    (target && !target.tier.stat) ||
+    (target && (!target.tier.stat || target.alternatives?.some((t) => !t.stat))) ||
     data.extra?.some((g) => !g.target.tier.stat || g.target.alternatives?.some((t) => !t.stat))
   return (
     <Dialog

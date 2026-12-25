@@ -3,8 +3,8 @@ import {
   demoCosts,
   price,
   quote,
-  resistanceFinish,
   strategies,
+  suffixTargets,
   targetTier,
   targets,
   value,
@@ -15,10 +15,12 @@ import {
 } from './engine'
 import { bounds, parseItem, type Item, type Tier } from './item'
 import { CHAOS, DIV, EX, inEx, type Goal, type Snapshot } from './market'
+import { resistanceBoots } from './samples'
 
 export type Plan = {
   raw: string
   family: string
+  finish?: string
   min: string
   amounts: PriceMap
   retry: boolean
@@ -60,7 +62,15 @@ export function tierPlan(plan: Plan): Plan {
   let selected = plan.selected
   if (selected) {
     const signature = (id: string) => id.replace(/-[\d.]+(?=_|$)/g, '')
-    const { rows } = routes(item, target, min, plan.retry, plan.approx, amounts.separate === 'yes')
+    const { rows } = routes(
+      item,
+      target,
+      min,
+      plan.retry,
+      plan.approx,
+      amounts.separate === 'yes',
+      plan.finish,
+    )
     if (!rows.some((r) => r.id === selected))
       selected = rows.find((r) => signature(r.id) === signature(selected))?.id ?? selected
   }
@@ -69,13 +79,16 @@ export function tierPlan(plan: Plan): Plan {
 
 export function fresh(raw: string, sample: boolean, league: string, snapshot?: Snapshot): Plan {
   const item = parseItem(raw)
-  const target = targets(item)[0]
+  const choices = targets(item)
+  const target =
+    sample && raw === resistanceBoots.raw ? choices.find((t) => t.family === 'AnyT1Resistance') : choices[0]
   const current = snapshot?.league === league ? snapshot : undefined
   const amounts = sample
     ? { ...demoCosts, base: item.price || '20', win: '80', miss: '19', [CHAOS]: '5', [DIV]: '100' }
     : { ...current?.prices, base: item.price || '', baseUnit: item.unit, [EX]: '1' }
   return {
     raw,
+    finish: undefined,
     sample,
     league,
     amounts,
@@ -145,7 +158,7 @@ function afterHit(item: Item, step: Step): Item {
 }
 
 function nextStep(item: Item, variant: number, approx: boolean) {
-  const next = targets(item)
+  const next = targets(item).filter((t) => !t.alternatives)
   // Prefer movement and resistance rolls when a useful slot is available.
   const preferred = [
     'MovementVelocity',
@@ -168,6 +181,16 @@ function nextStep(item: Item, variant: number, approx: boolean) {
   }
 }
 
+// A group is terminal. Resolve its members after the first hit, since
+// that affix may have filled the last suffix or blocked one of the families.
+function finishes(item: Item, first: Step, family: string, approx: boolean) {
+  const base = afterHit(item, first)
+  const target = suffixTargets(base).find((t) => t.family === family)
+  if (!target) return { steps: [], missing: false }
+  const { plans, missing } = strategies(base, family, target.min, false, approx)
+  return { steps: plans.map((method) => ({ target, min: target.min, method })), missing }
+}
+
 export function routes(
   item: Item,
   target: Target | undefined,
@@ -175,14 +198,25 @@ export function routes(
   retry: boolean,
   approx: boolean,
   separate: boolean,
+  finish?: string,
 ) {
   if (!target || !Number.isFinite(min) || min < 0 || min > target.max) return { rows: [], missing: false }
-  min = targetTier(target, min)!.low
+  min = target.alternatives ? target.min : targetTier(target, min)!.low
   const { plans, missing } = strategies(item, target.family, min, retry, approx)
   const singles = plans.map((method) => route([{ method, target, min }], separate))
-  if (retry || !plans.length) return { rows: singles, missing }
+  if (retry || !plans.length || target.alternatives) return { rows: singles, missing }
   const ordered = [...singles].sort((a, b) => b.success - a.success)
   const rows: Route[] = []
+  if (finish) {
+    let incomplete = missing
+    for (const single of ordered) {
+      const first = single.steps[0]
+      const last = finishes(item, first, finish, approx)
+      incomplete ||= last.missing
+      for (const step of last.steps) rows.push(route([first, step], separate))
+    }
+    return { rows, missing: incomplete }
+  }
   // Include different lengths and entry methods, keeping the complete one-step list.
   for (const [index, single] of ordered.slice(0, 2).entries()) {
     const first = single.steps[0]
@@ -202,8 +236,10 @@ export function routes(
   for (const single of ordered) {
     const first = single.steps[0]
     if (!first.method.fixed || !first.method.code.startsWith('CurrencyGreaterEssence')) continue
-    const finish = resistanceFinish(afterHit(item, first), approx)
-    if (finish) rows.splice(2, 0, route([first, finish], separate))
+    const last = finishes(item, first, 'AnyT1Resistance', approx).steps.find(
+      (s) => s.method.code === EX + '2',
+    )
+    if (last) rows.splice(2, 0, route([first, last], separate))
   }
   return { rows: rows.concat(ordered.slice(2)), missing }
 }

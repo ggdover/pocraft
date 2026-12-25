@@ -10,7 +10,8 @@ import { currencyAmount, rate, type Unit } from './market'
 import { resultLine, type Route, type Step } from './routes'
 
 const preciseOdds = (p: number) => +(100 * p).toPrecision(6) + '%'
-const amount = (n: number, precision = 2) => n.toLocaleString('en-US', { maximumFractionDigits: precision })
+export const amount = (n: number, precision = 2) =>
+  n.toLocaleString('en-US', { maximumFractionDigits: precision })
 
 function oddsLine(row: Route) {
   const { method } = row.steps[0]

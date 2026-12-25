@@ -99,14 +99,17 @@ export function Odds({
           </b>{' '}
           on the first roll.
           {target.alternatives &&
-            ' Only unblocked T1 resistances at this item level count. The resale price applies to any one of them.'}
+            ' Only available T1 suffixes in the group count. The same resale price applies to any one of them.'}
         </p>
       )}
       {plan.follow && (
         <p>
           Spend one {plan.follow.label} after {pct(plan.second)} of attempts. Its average hit chance is{' '}
           {pct((plan.success - base) / plan.second)} across the remaining pools. This adds{' '}
-          {pct(plan.success - base)} to the overall chance. A weaker tier of the same family blocks a retry.
+          {pct(plan.success - base)} to the overall chance.{' '}
+          {target.alternatives
+            ? 'A lower tier blocks that family. Other members can still hit if there is a free suffix.'
+            : 'A weaker tier of the same family blocks a retry.'}
         </p>
       )}
       <div className="row actions">
@@ -277,7 +280,8 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Read the profit</h3>
       <p>
-        <b>Avg. cost</b> under the materials is the long-run spend per finished item. Choose{' '}
+        <b>Avg. attempts</b> is the average number of fresh bases for one success. Retrying on the same base
+        still counts as one attempt. <b>Avg. cost</b> is the average spend per finished item. Choose{' '}
         <b>Expand costs</b> to see the quantities and the chance of finishing at least one item. Change the
         number of tries to match your supply of bases. This only changes the odds for that many tries.
       </p>
@@ -295,9 +299,13 @@ export function Help({ close }: { close: () => void }) {
         Failed items contribute nothing unless you enable their resale in Prices. Sample prices are
         illustrative. A positive estimate can still lose currency.
       </p>
+      <p>Set prices and exchange rates in Prices. Use the orb menu to switch currencies.</p>
+      <h3>Target any T1 suffix in a group</h3>
       <p>
-        Set prices and exchange rates in Prices. Use the orb menu to switch currencies and Craft options to
-        change the first modifier or sort the list.
+        Under <b>Craft options</b>, choose <b>Any T1 resistance</b> or <b>Any T1 attribute</b> as the first
+        modifier. To land a specific modifier first, pick that modifier and choose the group under
+        <b> Final modifier</b>. One eligible suffix is enough. Use the lowest resale estimate among those
+        outcomes.
       </p>
       <h3>Data and limitations</h3>
       <p>
@@ -306,7 +314,7 @@ export function Help({ close }: { close: () => void }) {
         different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.9.1 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.10.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

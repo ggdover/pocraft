@@ -154,6 +154,8 @@ try {
   const crafts = page.locator('.craft')
   const report = page.getByRole('region', { name: 'Cost breakdown' })
   const toggle = crafts.first().locator('.costToggle')
+  const effort = crafts.first().locator('.attemptsGlance b')
+  assert.equal(await effort.textContent(), '45.28')
   assert.equal(await report.count(), 0)
   // The average spend and single-sale profit use long-run quantities, even
   // when the user changes the number of bases in the probability example.
@@ -162,6 +164,7 @@ try {
   const help = page.locator('.metricTip')
   const compactInfo = compact.getByRole('button')
   assert.equal(await compact.locator('b').textContent(), '549.9 ex')
+  assert.equal(await effort.textContent(), '61.1')
   await compactInfo.hover()
   await help.waitFor()
   assert.match(await help.innerText(), /61.1 tries on average/)
@@ -195,6 +198,7 @@ try {
   assert.equal(await explainChance.getAttribute('aria-pressed'), 'true')
   assert.match(await help.innerText(), /Give 100 players 62 bases each/)
   await tries.fill('20')
+  assert.equal(await effort.textContent(), '61.1')
   assert.equal(await chance.textContent(), '28.11%')
   assert.match(await help.innerText(), /Give 100 players 20 bases each/)
   assert.equal(await avg.textContent(), '549.9 ex')
@@ -217,6 +221,7 @@ try {
   await toggle.click()
   await boots.click()
   const guaranteed = crafts.filter({ has: button(body) })
+  assert.equal(await guaranteed.locator('.attemptsGlance b').textContent(), '1')
   await guaranteed.locator('.costToggle').click()
   assert.equal(await chance.textContent(), '100%')
   assert.equal(await avg.textContent(), '24 ex')
@@ -241,6 +246,7 @@ try {
   await page.getByText('Why these odds?', { exact: true }).waitFor()
   await escape()
   await edit('Profit currency').selectOption('chaos')
+  assert.equal(await effort.textContent(), '45.28')
   await check('+11.2 chaos')
   assert.equal(await avg.textContent(), '226.38 chaos')
   assert.equal(await report.locator('.costEquation strong').textContent(), '−142.38 chaos')
@@ -415,6 +421,7 @@ try {
   await click('Add to list')
   assert.equal(await bases.count(), 5)
   await check('Set prices')
+  assert(Number(await effort.textContent()) > 0)
   await toggle.click()
   assert.equal(await report.locator('.costEquation strong').textContent(), '—')
   await check('Enter missing prices or rates.')
@@ -540,6 +547,86 @@ try {
     '8% increased Armour',
     '+11 to Stun Threshold',
   ])
+  await click(/Add base/)
+  await click(/T1 Strength boots/)
+  assert.deepEqual(await boots.locator('.tierLabel').allTextContents(), ['T2', 'T1'])
+  assert.deepEqual(await rows.locator('.attemptsGlance b').allTextContents(), ['30.63', '16.94', '9.68'])
+  await click('Craft options')
+  assert.equal(await select('First modifier').inputValue(), 'AnyT1Resistance')
+  assert(await select('Minimum tier').isDisabled())
+  assert.deepEqual(await page.locator('.groupMembers > span').allTextContents(), [
+    'Fire 41–45%',
+    'Cold 41–45%',
+    'Lightning 41–45%',
+    'Chaos 24–27%',
+  ])
+  await click('Done')
+  await toggle.click()
+  await check('3,250 / 99,550 weight')
+  await click('Inspect odds for Regal Orb')
+  assert.deepEqual(await page.locator('dialog .odds tbody td:first-child').allTextContents(), [
+    'Fire T1',
+    'Cold T1',
+    'Lightning T1',
+    'Chaos T1',
+  ])
+  await escape()
+  await toggle.click()
+  await click('Regal Orb · Any T1 resistance')
+  await click('Search finished item')
+  assert.match(await tradePreview.innerText(), /Fire ≥ 41% \/ Cold ≥ 41% \/ Lightning ≥ 41% \/ Chaos ≥ 24%/)
+  await escape()
+  await escape()
+  await click('Craft options')
+  await page.getByRole('checkbox', { name: /Retry once/ }).check()
+  await click('Done')
+  assert.equal(await effort.textContent(), '15.52')
+  await click('Craft options')
+  await select('First modifier').selectOption('IncreasedLife')
+  await select('Final modifier').selectOption('AnyT1Resistance')
+  await click('Done')
+  await page.reload()
+  await page.locator('.steps small').first().waitFor()
+  assert.equal(await rows.count(), 12)
+  assert.equal(await rows.locator('.steps .token').count(), 24)
+  assert.equal(await rows.locator('.added .tierLabel').filter({ hasText: 'T1' }).count(), 12)
+  for (const width of [800, 1024, 1366]) {
+    await page.setViewportSize({ width, height: 750 })
+    assert(
+      await crafts.evaluateAll((cards) =>
+        cards.every((c) => {
+          const box = (selector) => c.querySelector(selector).getBoundingClientRect()
+          const middle = box('.attemptsGlance')
+          return (
+            box('.costToggle').right < middle.left &&
+            middle.right < box('.profit').left &&
+            box('.profit').right <= box('.result').right &&
+            middle.width > 0
+          )
+        }),
+      ),
+    )
+  }
+  await click('Prices')
+  const groupedPrice = edit('Maximum life · T3 ≥ 100 resale price')
+  assert.equal(await groupedPrice.inputValue(), '420')
+  await groupedPrice.fill('600')
+  await click('Done')
+  await rows.first().click()
+  assert.equal(await edit('Successful craft price').inputValue(), '600')
+  await click('Save plan')
+  await check('Plan saved locally')
+  await click('Saved plans')
+  assert.match(await page.locator('dialog .saved small').innerText(), /Maximum life → Any T1 resistance/)
+  await click('Open')
+  assert.equal(await edit('Successful craft price').inputValue(), '600')
+  await escape()
+  await click('Craft options')
+  assert.equal(await select('Final modifier').inputValue(), 'AnyT1Resistance')
+  await select('First modifier').selectOption('FireResistance')
+  await select('Final modifier').selectOption('AnyT1Resistance')
+  assert.doesNotMatch(await page.locator('.groupMembers').innerText(), /Fire/)
+  await click('Done')
   assert.deepEqual(errors, [])
   console.log(
     'Production UI paste, library, steps, pinned explanations, custom odds, quotes, currency and storage passed',

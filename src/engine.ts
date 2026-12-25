@@ -73,6 +73,27 @@ const names: Record<string, string> = {
   IncreasedAttackSpeed: 'Attack speed',
   IncreasedCastSpeed: 'Cast speed',
 }
+
+// Each member has its own T1 threshold. In particular a T1 chaos roll
+// must never make a lower elemental tier qualify at the same percentage.
+const suffixGroups = [
+  {
+    family: 'AnyT1Resistance',
+    label: 'Any T1 resistance',
+    members: ['FireResistance', 'ColdResistance', 'LightningResistance', 'ChaosResistance'],
+  },
+  {
+    family: 'AnyT1Attribute',
+    label: 'Any T1 attribute',
+    members: ['Strength', 'Dexterity', 'Intelligence'],
+  },
+]
+function groupTiers(item: Item, members: string[]) {
+  return item.pool.filter(
+    (t) => t.side === 'Suffix' && members.includes(t.family) && rankOf(t, item.pool) === 1,
+  )
+}
+
 export function targets(item: Item): Target[] {
   if (item.blocked) return []
   const all = eligible(item.pool, existing(item), item.level, false, 0)
@@ -96,7 +117,31 @@ export function targets(item: Item): Target[] {
     })
   }
   const rank = (f: string) => (names[f] ? Object.keys(names).indexOf(f) : 100)
-  return result.sort((a, b) => rank(a.family) - rank(b.family) || a.label.localeCompare(b.label))
+  result.sort((a, b) => rank(a.family) - rank(b.family) || a.label.localeCompare(b.label))
+  return result.concat(suffixTargets(item))
+}
+
+export function suffixTargets(item: Item, after?: Tier): Target[] {
+  if (item.blocked) return []
+  const prior = existing(item)
+  if (after) prior.push(after)
+  const all = eligible(item.pool, prior, item.level, false, 0)
+  const result: Target[] = []
+  for (const { family, label, members } of suffixGroups) {
+    const alternatives = groupTiers(item, members).filter((t) => all.includes(t))
+    if (!alternatives.length) continue
+    const ranges = alternatives.map((t) => bounds(t.text)!)
+    result.push({
+      family,
+      label,
+      alternatives,
+      tier: alternatives[0],
+      tiers: [],
+      min: Math.min(...ranges.map((r) => r.low)),
+      max: Math.max(...ranges.map((r) => r.high)),
+    })
+  }
+  return result
 }
 // Numeric minima from earlier plans select the entire tier they fall in.
 // If the old threshold was in a gap, keep the first tier above that gap.
@@ -105,6 +150,7 @@ export function targetTier(t: Target, min: number) {
 }
 
 export function cutoff(t: Target) {
+  if (t.alternatives) return t.min
   const desired =
     t.family === 'IncreasedLife' ? 100 : t.family === 'MovementVelocity' ? 30 : Math.ceil(t.max * 0.8)
   return targetTier(t, Math.min(desired, t.max))?.low ?? t.min
@@ -130,34 +176,6 @@ function weightedPool(pool: Tier[], hit: (tier: Tier) => 0 | 1): Roll[] {
   return pool.map((tier) => ({ tier, chance: spawnWeight(tier) / total, hit: hit(tier) }))
 }
 
-// This group is a terminal step. All four resistance families compete in
-// one pool, with distinct tier requirements and exclusions from earlier hits.
-export function resistanceFinish(item: Item, approximate: boolean) {
-  const method = exalt[1]
-  const pool = eligible(item.pool, existing(item), item.level, false, method.floor)
-  const alternatives = pool.filter(
-    (t) =>
-      ['FireResistance', 'ColdResistance', 'LightningResistance', 'ChaosResistance'].includes(t.family) &&
-      rankOf(t, item.pool) === 1,
-  )
-  if (!alternatives.length) return
-  const placeholder = pool.some((t) => t.weight <= 1)
-  if (placeholder && !approximate) return
-  const rolls = weightedPool(pool, (t) => (alternatives.includes(t) ? 1 : 0))
-  const ranges = alternatives.map((t) => bounds(t.text)!)
-  const target: Target = {
-    family: 'AnyT1Resistance',
-    label: 'Any T1 resistance',
-    alternatives,
-    tier: alternatives[0],
-    min: Math.min(...ranges.map((r) => r.low)),
-    max: Math.max(...ranges.map((r) => r.high)),
-    tiers: [],
-  }
-  const success = rolls.reduce((sum, r) => sum + r.chance * r.hit, 0)
-  return { target, min: target.min, method: { ...method, rolls, placeholder, success, second: 0 } }
-}
-
 function possible(item: Item, family: string): Method[] {
   if (item.rarity === 'Rare') return exalt
   if (item.rarity === 'Normal') return transmute
@@ -177,7 +195,10 @@ export function strategies(item: Item, family: string, min: number, retry = fals
   let missing = false
   if (!family || item.blocked) return { plans, missing }
   const current = existing(item)
-  const qualifies = (t: Tier) => t.family === family && (bounds(t.text)?.high ?? -Infinity) >= min
+  const group = suffixGroups.find((g) => g.family === family)
+  const accepted = group && new Set(groupTiers(item, group.members))
+  const qualifies = (t: Tier) =>
+    accepted ? accepted.has(t) : t.family === family && (bounds(t.text)?.high ?? -Infinity) >= min
   for (const method of possible(item, family)) {
     let placeholder = false
     const roll = (m: Method, prior: Tier[]): Roll[] => {
@@ -194,8 +215,9 @@ export function strategies(item: Item, family: string, min: number, retry = fals
     const memo = new Map<string, Roll[]>()
     for (const r of rolls) {
       success += r.chance * r.hit
-      if (!retry || r.tier.family === family) continue
-      // Landing a weaker tier of the same family blocks another try.
+      if (!retry || r.hit || r.tier.family === family) continue
+      // A low fire roll blocks fire on retry, but leaves the other
+      // resistances eligible if the item still has a free suffix.
       const k = r.tier.family
       if (!memo.has(k)) memo.set(k, roll(follow, [...current, r.tier]))
       r.next = memo.get(k)

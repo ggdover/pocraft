@@ -1,15 +1,29 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUpRight, Check, ChevronRight, ClipboardPaste, Copy, Search, X } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  ClipboardPaste,
+  Copy,
+  Search,
+  X,
+  Shield,
+  Sword,
+  Shirt,
+  Crown,
+  Gem,
+  Wand,
+  Crosshair,
+} from 'lucide-react'
 import { desktop } from './bridge'
 import { parseItem, type Item } from './item'
 import { samples } from './samples'
-import { tradeLink, type Settings } from './market'
-import type { Target } from './engine'
+import { tradeLink, type Settings, type Goal, type Unit } from './market'
+import type { Target, Method } from './engine'
 
 export const pct = (p: number) => (p * 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%'
 export const decimal = (n: number) =>
   n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-export const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + decimal(Math.abs(n))
 export function Sprite({ index, size = 34 }: { index: number; size?: number }) {
   return (
     <span
@@ -25,10 +39,67 @@ export function Sprite({ index, size = 34 }: { index: number; size?: number }) {
 }
 export function Art({ item, size = 120 }: { item: Item; size?: number }) {
   const idx = ['Boots', 'Rings', 'Gloves'].indexOf(item.kind)
+  const Shape = /Shield|Targe|Buckler/.test(item.kind)
+    ? Shield
+    : /Helmet/.test(item.kind)
+      ? Crown
+      : /Armour/.test(item.kind)
+        ? Shirt
+        : /Amulet|Belt/.test(item.kind)
+          ? Gem
+          : /Bow|Quiver/.test(item.kind)
+            ? Crosshair
+            : /Wand|Staves|Sceptre/.test(item.kind)
+              ? Wand
+              : Sword
   return idx !== -1 ? (
     <Sprite index={idx} size={size} />
   ) : (
-    <img alt="" width={size * 0.72} src="./brand.svg" />
+    <Shape aria-hidden style={{ width: size * 0.63, height: size * 0.63 }} className="goldText" />
+  )
+}
+function Tile({ index, size }: { index: number; size: number }) {
+  return (
+    <span
+      aria-hidden
+      className="material"
+      style={{
+        width: size,
+        height: size,
+        backgroundPosition: ((index % 4) * 100) / 3 + '% ' + (Math.floor(index / 4) * 100) / 3 + '%',
+      }}
+    />
+  )
+}
+export function Orb({ unit, size = 21 }: { unit: Unit; size?: number }) {
+  return unit === 'ex' ? (
+    <Tile index={3} size={size} />
+  ) : (
+    <Sprite index={unit === 'div' ? 8 : 7} size={size} />
+  )
+}
+export function Material({ method, size = 46 }: { method: Method; size?: number }) {
+  const code = method.code
+  const group = code.includes('UpgradeToMagic')
+    ? 0
+    : code.includes('AddModToMagic')
+      ? 1
+      : code.includes('UpgradeMagicToRare')
+        ? 2
+        : 3
+  const index = method.fixed
+    ? /Life/.test(code)
+      ? 12
+      : /Mana|Chaos/.test(code)
+        ? 13
+        : /Cold/.test(code)
+          ? 14
+          : 15
+    : group + (code.endsWith('3') ? 8 : code.endsWith('2') ? 4 : 0)
+  return (
+    <span className="token" title={method.label} aria-label={method.label} role="img">
+      <Tile index={index} size={size} />
+    </span>
   )
 }
 export function Dialog({
@@ -122,7 +193,7 @@ export function Import({
     }
   }
   return (
-    <Dialog title={edit ? 'Original item text' : 'Import item'} close={close}>
+    <Dialog title={edit ? 'Edit base' : 'Add base'} close={close}>
       <p>
         Paste English text from PoE 2, the trade site or Path of Building. Include the item level to calculate
         odds.
@@ -169,7 +240,7 @@ export function Import({
           Paste clipboard
         </button>
         <button className="gold" disabled={!raw.trim()} onClick={submit}>
-          Analyze item
+          {edit ? 'Update base' : 'Add to list'}
           <ChevronRight />
         </button>
       </div>
@@ -217,6 +288,7 @@ export function Amount({
       {setUnit ? (
         <select aria-label={label + ' unit'} value={unit} onChange={(e) => setUnit(e.target.value)}>
           <option value="ex">ex</option>
+          <option value="chaos">chaos</option>
           <option value="div">div</option>
         </select>
       ) : (
@@ -231,15 +303,18 @@ export type SearchProps = {
   settings: Settings
   rarity: string
   target?: Target
+  extra?: Goal[]
   min?: number
   miss?: boolean
 }
 export function SearchDialog({ data, close }: { data: SearchProps; close: () => void }) {
   const [error, setError] = useState(false)
   const { item, settings, rarity, target, min, miss } = data
-  const url = tradeLink(item, settings.league, rarity, target, min)
+  const url = tradeLink(item, settings.league, rarity, target, min, data.extra)
   const omitted =
-    item.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) || (target && !target.tier.stat)
+    item.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
+    (target && !target.tier.stat) ||
+    data.extra?.some((g) => !g.target.tier.stat)
   return (
     <Dialog
       title={
@@ -265,6 +340,11 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
             {target.label} ≥ {min}
           </div>
         )}
+        {data.extra?.map((g) => (
+          <div key={g.target.family} className="positive">
+            {g.target.label} ≥ {g.min}
+          </div>
+        ))}
       </section>
       {miss && (
         <p>

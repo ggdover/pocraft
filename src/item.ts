@@ -17,7 +17,7 @@ export type Item = {
   pool: Tier[]
   blocked: string
   price?: string
-  unit: 'ex' | 'div'
+  unit: 'ex' | 'div' | 'chaos'
   flags: string[]
   source: string
 }
@@ -140,10 +140,14 @@ export function parseItem(raw: string): Item {
   const pool = (pools[key] || []).map((i) => tiersJson[i])
   const level = Number(list.find((x) => /^Item Level:/i.test(x))?.match(/\d+/)?.[0] || 0)
   const listing = list
-    .find((x) => /^Note: ~(?:price|b\/o) \d+(?:\.\d+)? (ex|exalted|div|divine)$/i.test(x))
+    .find((x) => /^Note: ~(?:price|b\/o) \d+(?:\.\d+)? (ex|exalted|div|divine|chaos)$/i.test(x))
     ?.split(/\s+/)
   const price = listing?.[2]
-  const unit = listing?.[3]?.toLowerCase().startsWith('div') ? 'div' : 'ex'
+  const unit = listing?.[3]?.toLowerCase().startsWith('div')
+    ? 'div'
+    : listing?.[3]?.toLowerCase() === 'chaos'
+      ? 'chaos'
+      : 'ex'
   const stats: string[] = [],
     lines: string[] = [],
     flags: string[] = []

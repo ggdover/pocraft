@@ -20,10 +20,15 @@ def check():
             app.Gtk.main_quit()
     app.view.evaluate_javascript("""
       (() => {
-        let save = Array.from(document.querySelectorAll('button')).find(node => node.innerText.includes('Save plan'))
-        if (!save || save.disabled || !document.body.innerText.includes('+25.50 ex')) return false
-        if (!window.attemptedSave) { window.attemptedSave=true; save.click(); return false }
-        return document.body.innerText.includes('Plan saved locally')
+        if (window.attemptedSave) return document.body.innerText.includes('Plan saved locally')
+        const option = document.querySelector('.choice[aria-label="Greater Essence of the Body"]')
+        if (!option || !option.innerText.includes('+25.5 ex')) return false
+        if (!document.querySelector('dialog')) { option.click(); return false }
+        const save = Array.from(document.querySelectorAll('dialog button')).find(node => node.innerText.includes('Save plan'))
+        if (!save || save.disabled) return false
+        window.attemptedSave = true
+        save.click()
+        return false
       })()
     """, -1, None, None, None, on_result, None)
     return True
@@ -34,4 +39,5 @@ app.run()
 assert state["success"], "Linux host did not load, calculate and save the sample"
 with sqlite3.connect(app.storage / 'pocraft.sqlite') as db:
     assert 'Vaal Greaves' in db.execute("SELECT value FROM state WHERE key='plans'").fetchone()[0]
+    assert 'Ruby Ring' in db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0]
 print("Native GTK/WebKit launch, item calculation and SQLite save passed")

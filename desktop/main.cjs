@@ -31,9 +31,15 @@ app.whenReady().then(() => {
     switch (op) {
       case 'load':
         return db.prepare('SELECT value FROM state WHERE key=?').get('plans')?.value || '[]'
+      case 'loadBases':
+        return db.prepare('SELECT value FROM state WHERE key=?').get('bases')?.value || 'null'
+      case 'saveBases':
       case 'save':
         if (typeof arg !== 'string' || arg.length > 8e6) throw Error('Plan library too large')
-        db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('plans', arg)
+        db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run(
+          op === 'saveBases' ? 'bases' : 'plans',
+          arg,
+        )
         return true
       case 'paste':
         return clipboard.readText().slice(0, 32001)
@@ -51,7 +57,7 @@ app.whenReady().then(() => {
         const hour = (Math.floor(Date.now() / 3600000) - 1) * 3600
         const res = await fetch('https://web.poecdn.com/api/currency-exchange/poe2/' + hour, {
           redirect: 'error',
-          headers: { 'User-Agent': 'OAuth ' + client + '/0.1.0 (contact: ' + contact + ')' },
+          headers: { 'User-Agent': 'OAuth ' + client + '/0.2.0 (contact: ' + contact + ')' },
           signal: AbortSignal.timeout(20000),
         })
         if (!res.ok) throw Error('Exchange responded ' + res.status)

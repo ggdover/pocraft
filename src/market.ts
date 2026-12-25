@@ -3,6 +3,25 @@ import type { PriceMap, Target } from './engine'
 
 export const EX = 'CurrencyAddModToRare'
 export const DIV = 'CurrencyModValues'
+export const CHAOS = 'CurrencyRerollRare'
+export const units = {
+  ex: { name: 'Exalted Orb', code: EX },
+  chaos: { name: 'Chaos Orb', code: CHAOS },
+  div: { name: 'Divine Orb', code: DIV },
+}
+export type Unit = keyof typeof units
+
+export function rate(values: PriceMap, unit: Unit) {
+  if (unit === 'ex') return 1
+  const n = Number(values[units[unit].code])
+  return n > 0 && Number.isFinite(n) ? n : null
+}
+
+export function inEx(values: PriceMap, key: string) {
+  const unit = (values[key + 'Unit'] || 'ex') as Unit
+  const factor = rate(values, unit)
+  return factor && values[key]?.trim() ? String(Number(values[key]) * factor) : ''
+}
 export type Settings = { league: string; client: string; contact: string }
 export type Snapshot = { league: string; hour: number; prices: PriceMap }
 export const equipmentKeys = ['base', 'win', 'miss', 'winMagic', 'missMagic']
@@ -10,11 +29,8 @@ export const equipmentKeys = ['base', 'win', 'miss', 'winMagic', 'missMagic']
 // Keep the original quote in its entered unit. Only the calculation uses normalized values.
 export function normalized(values: PriceMap, separateMagic = false) {
   const amounts = { ...values }
-  const rate = Number(values[DIV])
   for (const key of equipmentKeys) {
-    if (values[key + 'Unit'] !== 'div') continue
-    amounts[key] =
-      rate > 0 && Number.isFinite(rate) && values[key]?.trim() ? String(Number(values[key]) * rate) : ''
+    if (values[key + 'Unit']) amounts[key] = inEx(values, key)
   }
   if (separateMagic) {
     amounts.win = amounts.winMagic
@@ -45,7 +61,15 @@ export function exchange(data: { markets: Market[]; next_change_id: number }, le
 }
 
 // Construct a user-opened link. No requests to the game's internal trade API.
-export function tradeLink(item: Item, league: string, rarity: string, target?: Target, min?: number) {
+export type Goal = { target: Target; min: number }
+export function tradeLink(
+  item: Item,
+  league: string,
+  rarity: string,
+  target?: Target,
+  min?: number,
+  extra: Goal[] = [],
+) {
   const stats = item.mods.flatMap((m) =>
     m.tier?.stat && m.number !== undefined
       ? [{ id: 'explicit.stat_' + m.tier.stat, value: { min: m.number }, disabled: false }]
@@ -53,6 +77,9 @@ export function tradeLink(item: Item, league: string, rarity: string, target?: T
   )
   if (target?.tier.stat && min !== undefined)
     stats.push({ id: 'explicit.stat_' + target.tier.stat, value: { min }, disabled: false })
+  for (const g of extra)
+    if (g.target.tier.stat)
+      stats.push({ id: 'explicit.stat_' + g.target.tier.stat, value: { min: g.min }, disabled: false })
   const request = {
     query: {
       status: { option: 'online' },

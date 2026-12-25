@@ -1,4 +1,4 @@
-type Operation = 'load' | 'save' | 'paste' | 'trade' | 'market'
+type Operation = 'load' | 'save' | 'paste' | 'trade' | 'market' | 'loadBases' | 'saveBases'
 type Reply = { resolve: (s: string) => void; reject: (e: Error) => void }
 declare global {
   interface Window {
@@ -27,6 +27,8 @@ export async function desktop(op: Operation, arg: unknown = null): Promise<strin
   // Development in a browser. Native builds keep the plan library in SQLite.
   if (op === 'load') return localStorage.getItem('plans') || '[]'
   if (op === 'save') localStorage.setItem('plans', String(arg))
+  if (op === 'loadBases') return localStorage.getItem('bases') || 'null'
+  if (op === 'saveBases') localStorage.setItem('bases', String(arg))
   if (op === 'paste') return navigator.clipboard.readText()
   if (op === 'trade') window.open(String(arg), '_blank', 'noopener,noreferrer')
   if (op === 'market') throw Error('Open the desktop app to refresh from GGG.')

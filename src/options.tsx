@@ -1,0 +1,393 @@
+import { Fragment } from 'react'
+import { ArrowRight, ArrowUpRight, Bookmark, ChartNoAxesColumn, ChevronDown, Coins } from 'lucide-react'
+import { Dialog, Amount, Art, Orb, Material, pct, decimal } from './controls'
+import { type PriceMap, type Target, cutoff } from './engine'
+import { type Item } from './item'
+import { CHAOS, DIV, EX, rate, units, type Unit } from './market'
+import { economics, resultLine, type Plan, type Route, type Step } from './routes'
+
+type Update = (delta: Partial<Plan>) => void
+type Prices = { plan: Plan; amounts: PriceMap; update: Update; close: () => void }
+export function Profit({ net, unit, amounts }: { net?: number; unit: Unit; amounts: PriceMap }) {
+  const exchange = rate(amounts, unit)
+  if (net === undefined || !exchange)
+    return (
+      <span className="pending">
+        <Coins />
+        {!exchange ? 'Set rate' : 'Set prices'}
+      </span>
+    )
+  const n = net / exchange
+  const digits = Math.abs(n) < 0.01 ? 5 : unit === 'div' ? 4 : 2
+  const amount = Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: digits })
+  const sign = n > 0 ? '+' : n < 0 ? '−' : ''
+  return (
+    <strong
+      className={'profit ' + (n > 0 ? 'positive' : n < 0 ? 'negative' : '')}
+      title={'Expected profit in ' + units[unit].name + 's'}
+    >
+      {sign}
+      {amount === '0' && n !== 0 ? '<0.00001' : amount} {unit}
+      <Orb unit={unit} size={24} />
+    </strong>
+  )
+}
+
+export function Choice({
+  row,
+  amounts,
+  unit,
+  item,
+  open,
+}: {
+  row: Route
+  amounts: PriceMap
+  unit: Unit
+  item: Item
+  open: () => void
+}) {
+  const { ev } = economics(row, amounts)
+  return (
+    <button className="choice" onClick={open} aria-label={row.materials.map((m) => m.label).join(' → ')}>
+      <span className="steps">
+        {row.materials.map((method, i) => (
+          <Fragment key={i}>
+            {i > 0 && <ArrowRight className="arrow" />}
+            <Material method={method} />
+          </Fragment>
+        ))}
+      </span>
+      <span className="result">
+        <span className="itemArt">
+          <Art item={item} size={64} />
+        </span>
+        <span className="newStats">
+          <strong className={row.rarity}>
+            {row.rarity} {item.base}
+          </strong>
+          {row.steps.map((s) => (
+            <span key={s.target.family}>{resultLine(s)}</span>
+          ))}
+          {row.steps[0].method.follow && <small>Retry if eligible</small>}
+        </span>
+        <Profit net={ev?.profit} amounts={amounts} unit={unit} />
+      </span>
+    </button>
+  )
+}
+
+export function Configure({
+  plan,
+  update,
+  options,
+  close,
+  sort,
+  changeSort,
+}: {
+  plan: Plan
+  update: Update
+  options: Target[]
+  close: () => void
+  sort: string
+  changeSort: (s: string) => void
+}) {
+  const target = options.find((t) => t.family === plan.family)
+  const setGoal = (family: string, min: string) => {
+    const amounts = { ...plan.amounts }
+    if (!plan.sample) for (const key of ['win', 'winMagic', 'miss', 'missMagic']) amounts[key] = ''
+    update({ family, min, amounts })
+  }
+  return (
+    <Dialog title="Craft options" close={close}>
+      <div className="selectTarget">
+        <label className="field">
+          First modifier
+          <select
+            value={plan.family}
+            disabled={!options.length}
+            onChange={(e) => {
+              const t = options.find((t) => t.family === e.target.value)!
+              setGoal(t.family, String(cutoff(t)))
+            }}
+          >
+            {options.map((t) => (
+              <option key={t.family} value={t.family}>
+                {t.label} · {t.tier.side}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Minimum roll
+          <input
+            type="number"
+            disabled={!target}
+            min={0}
+            step={target?.step || 1}
+            max={target?.max}
+            value={plan.min}
+            onChange={(e) => setGoal(plan.family, e.target.value)}
+          />
+        </label>
+      </div>
+      {target && (
+        <p className="note">Maximum roll {target.max}. Changing the goal clears manual resale quotes.</p>
+      )}
+      <label className="field">
+        Sort by
+        <select value={sort} onChange={(e) => changeSort(e.target.value)}>
+          {['Crafting steps', 'Expected profit', 'Hit chance', 'Material cost'].map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={plan.retry} onChange={(e) => update({ retry: e.target.checked })} />
+        Retry on a miss instead of adding extra modifiers
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={plan.approx} onChange={(e) => update({ approx: e.target.checked })} />
+        Include incomplete pools with assumed weights
+      </label>
+      <small>Exploratory estimates use 1,000 for missing weights.</small>
+      <div className="row actions">
+        <button className="push gold" onClick={close}>
+          Done
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+function field(key: string, label: string, amounts: PriceMap, update: Update, unitPicker = false) {
+  const set = (k: string, s: string) => update({ amounts: { ...amounts, [k]: s } })
+  return (
+    <Amount
+      label={label}
+      value={amounts[key]}
+      update={(v) => set(key, v)}
+      unit={unitPicker ? amounts[key + 'Unit'] : 'ex'}
+      setUnit={unitPicker ? (u) => set(key + 'Unit', u) : undefined}
+    />
+  )
+}
+function Rates({ amounts, update }: { amounts: PriceMap; update: Update }) {
+  return (
+    <div className="rates">
+      {(
+        [
+          ['chaos', CHAOS],
+          ['div', DIV],
+        ] as const
+      ).map(([unit, key]) => (
+        <div className="row quote" key={key}>
+          <Orb unit={unit} />1 {units[unit].name}
+          {field(key, 'Exalted per ' + (unit === 'div' ? 'Divine' : 'Chaos'), amounts, update)}
+        </div>
+      ))}
+    </div>
+  )
+}
+export function PriceDialog({
+  plan,
+  amounts,
+  update,
+  close,
+  rows,
+  clear,
+  baseTrade,
+}: Prices & { rows: Route[]; clear: () => void; baseTrade: () => void }) {
+  const materials = [...new Map(rows.flatMap((r) => r.materials).map((m) => [m.code, m])).values()]
+  return (
+    <Dialog title={plan.sample ? 'Sample prices' : 'Prices'} close={close}>
+      <div className="row quote">
+        Starting item
+        <button className="icon" aria-label="Search starting item" onClick={baseTrade}>
+          <ArrowUpRight />
+        </button>
+        {field('base', 'Starting item price', amounts, update, true)}
+      </div>
+      <div className="row quote">
+        Single modifier resale{field('win', 'Successful craft price', amounts, update, true)}
+      </div>
+      <div className="row quote">
+        Miss recovery{field('miss', 'Failed craft price', amounts, update, true)}
+      </div>
+      {rows.some((r) => r.rarity === 'Magic') && rows.some((r) => r.rarity === 'Rare') && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={amounts.separate === 'yes'}
+              onChange={(e) => update({ amounts: { ...amounts, separate: e.target.checked ? 'yes' : 'no' } })}
+            />
+            Separate Magic single-roll resale values
+          </label>
+          {amounts.separate === 'yes' && (
+            <>
+              <div className="row quote">
+                Magic hit{field('winMagic', 'Magic hit price', amounts, update, true)}
+              </div>
+              <div className="row quote">
+                Magic miss{field('missMagic', 'Magic miss price', amounts, update, true)}
+              </div>
+            </>
+          )}
+        </>
+      )}
+      <small>Click a result to set its multi-step resale price.</small>
+      <div className="overline ruled">Exchange rates</div>
+      <Rates amounts={amounts} update={update} />
+      {materials.length > 0 && <div className="overline ruled">Materials</div>}
+      {materials.map((m) => (
+        <div className="row quote" key={m.code}>
+          <Material method={m} size={28} />
+          {m.label}
+          {m.code === EX ? (
+            <span className="push">1 ex</span>
+          ) : (
+            field(m.code, m.label + ' cost', amounts, update)
+          )}
+        </div>
+      ))}
+      {plan.asOf && <p className="note">Exchange digest · {new Date(plan.asOf).toLocaleString()}</p>}
+      <div className="row actions">
+        {plan.sample && <button onClick={clear}>Clear sample prices</button>}
+        <button className="gold push" onClick={close}>
+          Done
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+
+export function Info({
+  plan,
+  amounts,
+  update,
+  close,
+  item,
+  row,
+  unit,
+  openOdds,
+  search,
+  save,
+}: Prices & {
+  item: Item
+  row: Route
+  unit: Unit
+  openOdds: (s: Step) => void
+  search: (mode: 'base' | 'win' | 'miss') => void
+  save: () => void
+}) {
+  const { ev, cost } = economics(row, amounts)
+  const fields = [
+    ['base', 'Starting item', 'base'],
+    [row.saleKey, 'Successful craft', 'win'],
+    [row.missKey, 'Failed craft', 'miss'],
+  ] as const
+  const unique = [...new Map(row.materials.map((m) => [m.code, m])).values()]
+  return (
+    <Dialog title="Craft details" close={close} wide>
+      <section className="outcome">
+        <div className="row">
+          <strong className={row.rarity}>
+            {row.rarity} {item.base}
+          </strong>
+          <button className="icon push" aria-label="Search finished item" onClick={() => search('win')}>
+            <ArrowUpRight />
+          </button>
+        </div>
+        {item.mods.map((m, i) => (
+          <div key={i}>{m.text}</div>
+        ))}
+        {row.steps.map((s) => (
+          <div key={s.target.family} className="positive">
+            {resultLine(s)}
+          </div>
+        ))}
+      </section>
+      {row.steps.length > 1 && (
+        <p className="note">Continue only after each target hits. Stop on the first miss.</p>
+      )}
+      {row.steps[0].method.follow && (
+        <p className="note">Use {row.materials[1].label} only after an eligible miss.</p>
+      )}
+      {row.steps.map((s, i) => (
+        <div key={i} className="row stage">
+          <Material method={s.method} size={36} />
+          <div>
+            {s.method.label}
+            <small>{resultLine(s)}</small>
+          </div>
+          <button
+            className="text push"
+            aria-label={'Why these odds? Step ' + (i + 1)}
+            title="Why these odds?"
+            onClick={() => openOdds(s)}
+          >
+            {pct(s.method.success)}
+            <ChartNoAxesColumn />
+          </button>
+        </div>
+      ))}
+      {row.steps.some((s) => s.method.placeholder) && (
+        <small className="goldText">Includes assumed weights.</small>
+      )}
+      <div className="overline ruled">{plan.sample ? 'Sample prices' : 'Market prices'}</div>
+      {fields.map(([key, label, mode]) => (
+        <div className="row quote" key={key}>
+          {label}
+          <button className="icon" aria-label={'Search ' + label} onClick={() => search(mode)}>
+            <ArrowUpRight />
+          </button>
+          {field(key, label + ' price', amounts, update, true)}
+        </div>
+      ))}
+      {(unit !== 'ex' || fields.some(([k]) => (amounts[k + 'Unit'] || 'ex') !== 'ex')) && (
+        <Rates amounts={amounts} update={update} />
+      )}
+      {unique.map((m) => (
+        <div key={m.code} className="row quote">
+          <Material method={m} size={26} />
+          {m.label}
+          {m.code === EX ? (
+            <span className="push">1 ex</span>
+          ) : (
+            field(m.code, m.label + ' cost', amounts, update)
+          )}
+        </div>
+      ))}
+      <details>
+        <summary>
+          More numbers
+          <ChevronDown />
+        </summary>
+        <div className="summary">
+          <div>
+            Hit chance<b>{pct(row.success)}</b>
+          </div>
+          <div>
+            Average material cost<b>{cost === null ? '—' : decimal(cost) + ' ex'}</b>
+          </div>
+          <div>
+            Chance of loss<b>{ev ? pct(ev.loss) : '—'}</b>
+          </div>
+          <div>
+            Break-even base<b>{ev ? decimal(ev.bid) + ' ex' : '—'}</b>
+          </div>
+          <div>
+            ROI<b>{ev?.roi != null ? pct(ev.roi) : '—'}</b>
+          </div>
+        </div>
+      </details>
+      <div className="row actions">
+        <button onClick={save}>
+          <Bookmark />
+          Save plan
+        </button>
+        <span className="push">Expected profit</span>
+        <Profit net={ev?.profit} amounts={amounts} unit={unit} />
+      </div>
+    </Dialog>
+  )
+}

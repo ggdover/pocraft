@@ -1,749 +1,521 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowDownUp,
   ArrowUpRight,
-  BadgeInfo,
   Bookmark,
-  Check,
   ChevronDown,
   ChevronRight,
   CircleHelp,
-  ClipboardPaste,
-  CodeXml,
-  Crosshair,
+  Coins,
   Earth,
-  FlaskConical,
-  Hammer,
+  Ellipsis,
   LockKeyhole,
-  Settings2,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
   Trash2,
-  TrendingUp,
 } from 'lucide-react'
-import { parseItem, bounds } from './item'
-import { cutoff, demoCosts, price, strategies, targets, type PriceMap } from './engine'
-import { EX, DIV, normalized, equipmentKeys, type Settings, type Snapshot } from './market'
-import {
-  Amount,
-  Art,
-  Dialog,
-  Import,
-  SearchDialog,
-  Sprite,
-  decimal,
-  pct,
-  sign,
-  type SearchProps,
-} from './controls'
+import { parseItem } from './item'
+import { targets } from './engine'
+import { EX, rate, units, type Unit, type Settings, type Snapshot } from './market'
+import { Art, Dialog, Import, Orb, SearchDialog, type SearchProps } from './controls'
 import { Help, Market, Odds } from './details'
+import { Choice, Configure, Info, PriceDialog } from './options'
+import { economics, fresh, routes, withExamples, type Plan, type Saved, type Step } from './routes'
 import { samples } from './samples'
 import { desktop } from './bridge'
 import '@fontsource/source-serif-4/latin-600.css'
 import './style.css'
 
-type Plan = {
-  raw: string
-  family: string
-  min: string
-  amounts: PriceMap
-  retry: boolean
-  approx: boolean
-  selected: string
-  sample: boolean
-  league: string
-  asOf?: number
-}
-type Saved = { plan: Plan; time: number }
-function fresh(raw: string, sample: boolean, league: string, snapshot?: Snapshot): Plan {
-  const item = parseItem(raw)
-  const target = targets(item)[0]
-  const amounts: PriceMap = sample
-    ? { ...demoCosts, base: item.price || '20', win: '80', miss: '19' }
-    : {
-        ...(snapshot?.league === league ? snapshot.prices : {}),
-        base: item.price || '',
-        baseUnit: item.unit,
-        [EX]: '1',
-      }
-  return {
-    raw,
-    family: target?.family || '',
-    min: target ? String(cutoff(target)) : '',
-    amounts,
-    selected: '',
-    retry: false,
-    approx: false,
-    sample,
-    league,
-    asOf: !sample && snapshot?.league === league ? snapshot.hour : undefined,
-  }
-}
-const read = <T,>(key: string, fallback: T): T => {
+type Board = { bases: Plan[]; index: number }
+type Panel = 'add' | 'edit' | 'saved' | 'settings' | 'help' | 'prices' | 'configure' | 'item' | 'remove' | ''
+function read<T>(key: string, fallback: T): T {
   try {
     return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback
   } catch {
     return fallback
   }
 }
-const methods = ['Expected profit', 'Hit chance', 'Material cost']
+function start(league: string): Board {
+  const bases = samples.map((s) => fresh(s.raw, true, league))
+  const draft = read<Plan | undefined>('draft', undefined)
+  if (draft) {
+    const sample = bases.findIndex((b) => b.raw === draft.raw && draft.sample)
+    if (sample < 0) bases.unshift(draft)
+    else bases[sample] = { ...draft, approx: true }
+    return { bases, index: Math.max(0, sample) }
+  }
+  return { bases, index: 0 }
+}
+
 function Planner() {
   const [settings, setSettings] = useState<Settings>(() =>
     read('settings', { league: 'Standard', client: '', contact: '' }),
   )
   const [snapshot, setSnapshot] = useState<Snapshot | undefined>(() => read('snapshot', undefined))
-  const [plan, setPlan] = useState<Plan>(() => read('draft', fresh(samples[0].raw, true, settings.league)))
+  const [unit, setUnit] = useState<Unit>(() => read('displayUnit', 'ex'))
+  const [board, setBoard] = useState<Board>()
   const [library, setLibrary] = useState<Saved[]>([])
-  const [ready, setReady] = useState(false)
-  const [tab, setTab] = useState('planner')
-  const [sort, setSort] = useState(methods[0])
-  const [modal, show] = useState('')
+  const [sort, setSort] = useState('Crafting steps')
+  const [panel, show] = useState<Panel>('')
   const [pasted, setPasted] = useState('')
   const [search, showSearch] = useState<SearchProps>()
   const [message, setMessage] = useState('')
   const [deleting, remove] = useState<number>()
+  const [detail, inspect] = useState('')
+  const [odds, showOdds] = useState<Step>()
+  const [failure, setFailure] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  const [initial] = useState(() => start(settings.league))
+  const { bases, index } = board ?? initial
+  const active = bases[index]
+  const plan = active ?? initial.bases[0]
   const item = useMemo(() => parseItem(plan.raw), [plan.raw])
+  const parsed = useMemo(() => bases.map((p) => parseItem(p.raw)), [bases])
   const options = useMemo(() => targets(item), [item])
   const target = options.find((t) => t.family === plan.family)
-  const valid = target && plan.min !== '' && +plan.min >= 0 && +plan.min <= target.max
-  const { plans, missing } = useMemo(
-    () => strategies(item, valid ? plan.family : '', +plan.min, plan.retry, plan.approx),
-    [item, valid, plan.family, plan.min, plan.retry, plan.approx],
-  )
-  const amounts = { ...plan.amounts }
-  if (plan.sample) for (const p of plans) amounts[p.code] ??= '4'
-  const mixed = plans.some((p) => p.result === 'Magic') && plans.some((p) => p.result === 'Rare')
   const separate = plan.amounts.separate === 'yes'
-  const separateMagic = separate && item.rarity === 'Magic'
-  const ranked = plans
-    .map((p) => ({ ...p, ...price(p, normalized(amounts, separateMagic && p.result === 'Magic')) }))
-    .sort((a, b) => {
-      if (sort === methods[1]) return b.success - a.success
-      if (sort === methods[2]) return (a.cost ?? Infinity) - (b.cost ?? Infinity)
-      return (b.ev?.profit ?? -Infinity) - (a.ev?.profit ?? -Infinity) || b.success - a.success
-    })
-  const chosen = ranked.find((p) => p.code === plan.selected) || ranked[0]
-  const edit = (change: Partial<Plan>) => setPlan((prev) => ({ ...prev, ...change }))
-  function changePrice(key: string, v: string) {
-    edit({ amounts: { ...plan.amounts, [key]: v } })
+  const { rows, missing } = useMemo(
+    () => routes(item, target, plan.min === '' ? NaN : +plan.min, plan.retry, plan.approx, separate),
+    [item, target, plan.min, plan.retry, plan.approx, separate],
+  )
+  const amounts = withExamples(plan, rows)
+  const ranked =
+    sort === 'Crafting steps'
+      ? rows
+      : [...rows].sort((a, b) => {
+          if (sort === 'Hit chance') return b.success - a.success
+          const l = economics(a, amounts),
+            r = economics(b, amounts)
+          if (sort === 'Material cost') return (l.cost ?? Infinity) - (r.cost ?? Infinity)
+          return (r.ev?.profit ?? -Infinity) - (l.ev?.profit ?? -Infinity)
+        })
+  const chosen = rows.find(
+    (r) => r.id === detail || (r.steps.length === 1 && r.steps[0].method.code === detail),
+  )
+  const update = (change: Partial<Plan>) =>
+    setBoard({ index, bases: bases.map((b, i) => (i === index ? { ...b, ...change } : b)) })
+  function select(index: number) {
+    setBoard({ index, bases })
+    inspect('')
+    show('')
+    list.current?.scrollTo(0, 0)
+    setSettings({ ...settings, league: bases[index].league })
   }
-  function changeTarget(family: string) {
-    const t = options.find((t) => t.family === family)!
-    edit({
-      family,
-      min: String(cutoff(t)),
-      selected: '',
-      ...(!plan.sample
-        ? { amounts: { ...plan.amounts, win: '', miss: '', winMagic: '', missMagic: '' } }
-        : {}),
-    })
-  }
-  function dialog(name = '') {
+  function dialog(name: Panel = '') {
     setPasted('')
     show(name)
   }
-  function accept(raw: string, sample: boolean) {
-    if (raw !== item.raw || modal !== 'edit') setPlan(fresh(raw, sample, settings.league, snapshot))
+  function add(next: Plan) {
+    setBoard({ index: 0, bases: [next, ...bases] })
+    setSettings({ ...settings, league: next.league })
+    list.current?.scrollTo(0, 0)
     dialog()
-    setTab('planner')
+  }
+  function accept(raw: string, sample: boolean) {
+    if (sample) {
+      const index = bases.findIndex((p) => p.raw === raw && p.sample)
+      if (index !== -1) {
+        select(index)
+        return
+      }
+    }
+    const next = fresh(raw, sample, settings.league, snapshot)
+    if (panel === 'edit' && !sample) {
+      if (raw !== item.raw) update(next)
+      dialog()
+    } else add(next)
   }
   function applyMarket(s: Settings, sp?: Snapshot) {
     const changed = s.league !== settings.league
-    const base = changed
-      ? { ...plan, league: s.league, sample: false, amounts: { [EX]: '1' }, asOf: undefined }
-      : plan
     if (sp) {
       setSnapshot(sp)
       localStorage.setItem('snapshot', JSON.stringify(sp))
-      setMessage('Exchange quotes updated · ' + s.league)
+      setMessage('Exchange prices updated')
     }
-    setPlan(sp ? { ...base, amounts: { ...base.amounts, ...sp.prices }, asOf: sp.hour } : base)
+    setBoard({
+      index,
+      bases: bases.map((b, i) => {
+        const base =
+          changed && i === index
+            ? { ...b, league: s.league, sample: false, amounts: { [EX]: '1' }, asOf: undefined }
+            : b
+        return sp && base.league === s.league
+          ? { ...base, amounts: { ...base.amounts, ...sp.prices }, asOf: sp.hour }
+          : base
+      }),
+    })
     setSettings(s)
     dialog()
   }
   useEffect(() => {
-    localStorage.setItem('settings', JSON.stringify(settings))
-    localStorage.setItem('draft', JSON.stringify(plan))
-  }, [settings, plan])
-  useEffect(() => {
-    desktop('load')
-      .then((raw) => {
-        setLibrary(JSON.parse(raw))
-        setReady(true)
+    Promise.all([desktop('loadBases'), desktop('load')])
+      .then(([raw, saved]) => {
+        const state = JSON.parse(raw) ?? initial
+        setLibrary(JSON.parse(saved))
+        setBoard(state)
       })
-      .catch(() => setMessage('Could not open the saved plan library.'))
-  }, [])
+      .catch(() => setFailure(true))
+  }, [initial])
+  useEffect(() => {
+    if (board)
+      desktop('saveBases', JSON.stringify(board)).catch(() => setMessage('Could not save your base list'))
+  }, [board])
+  useEffect(() => {
+    localStorage.setItem('settings', JSON.stringify(settings))
+    localStorage.setItem('displayUnit', JSON.stringify(unit))
+  }, [settings, unit])
   useEffect(() => {
     if (message) {
-      const id = setTimeout(() => setMessage(''), 3300)
+      const id = setTimeout(() => setMessage(''), 3000)
       return () => clearTimeout(id)
     }
   }, [message])
   useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      if (
-        modal ||
-        search ||
-        deleting ||
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
-      )
-        return
-      const value = e.clipboardData?.getData('text')
-      if (value) {
-        e.preventDefault()
-        setPasted(value.slice(0, 32001))
-        show('import')
-      }
+    document.querySelector('.base.selected')?.scrollIntoView({ block: 'nearest' })
+  }, [index, bases.length])
+  useEffect(() => {
+    if (!board || panel || chosen || search) return
+    let active = true
+    const editing = (e: Event) =>
+      e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+    function review(value: string) {
+      if (!active) return
+      setPasted(value.slice(0, 32001))
+      show('add')
     }
-    window.addEventListener('paste', onPaste)
-    return () => window.removeEventListener('paste', onPaste)
-  }, [modal, search, deleting])
+    function paste(e: ClipboardEvent) {
+      const value = e.clipboardData?.getData('text')
+      if (editing(e) || !value) return
+      e.preventDefault()
+      review(value)
+    }
+    // Some desktop webviews only dispatch paste events inside editable controls.
+    function shortcut(e: KeyboardEvent) {
+      if (!e.ctrlKey || e.key.toLowerCase() !== 'v' || editing(e) || e.repeat) return
+      if (!(window.pocraft || window.webkit?.messageHandlers?.pocraft)) return
+      e.preventDefault()
+      desktop('paste').then(review, () => review(''))
+    }
+    window.addEventListener('paste', paste)
+    window.addEventListener('keydown', shortcut)
+    return () => {
+      active = false
+      window.removeEventListener('paste', paste)
+      window.removeEventListener('keydown', shortcut)
+    }
+  }, [board, panel, chosen, search])
   async function save(next: Saved[], notice: string) {
-    setReady(false)
     try {
       await desktop('save', JSON.stringify(next))
       setLibrary(next)
       setMessage(notice)
     } catch {
-      setMessage('Could not update your plan library.')
+      setMessage('Could not update your saved plans')
     } finally {
-      setReady(true)
       remove(undefined)
     }
   }
-  function openSearch(row: string) {
+  function openSearch(mode: 'base' | 'win' | 'miss') {
+    const goals = mode === 'win' ? chosen?.steps : undefined
     showSearch({
-      settings,
       item,
-      rarity:
-        row === 'base'
-          ? item.rarity
-          : row.endsWith('Magic')
-            ? 'Magic'
-            : separateMagic
-              ? 'Rare'
-              : chosen?.result || 'Rare',
-      target: row.startsWith('win') ? target : undefined,
-      min: +plan.min,
-      miss: row.startsWith('miss'),
+      settings,
+      rarity: mode === 'base' ? item.rarity : chosen?.rarity || item.rarity,
+      target: goals?.[0].target,
+      min: goals?.[0].min,
+      extra: goals?.slice(1),
+      miss: mode === 'miss',
     })
   }
-  const lines = [
-    ['base', 'Starting item'],
-    ['win', separateMagic ? 'Rare hit' : 'Successful craft'],
-    ['miss', separateMagic ? 'Rare miss' : 'Failed craft'],
-    ...(separateMagic
-      ? [
-          ['winMagic', 'Magic hit'],
-          ['missMagic', 'Magic miss'],
-        ]
-      : []),
-  ]
-  const exact = chosen?.success === 1
-  const sampleLabel = plan.sample ? 'Sample prices' : plan.asOf ? 'Exchange rates' : 'Manual prices'
-  const winTiers = chosen?.rolls.filter((r) => r.hit).map((r) => bounds(r.tier.text)!.high) ?? []
-  const max = Math.max(...winTiers)
+  const editing = { plan, amounts, update, close: () => dialog() }
+  if (!board)
+    return (
+      <div className="empty">
+        {failure ? 'Unable to read the base list. No data has been changed.' : 'Opening PoCraft…'}
+      </div>
+    )
   return (
-    <>
+    <div className="app">
       <nav>
-        <div className="wrap">
-          <div className="brand">
-            <img width={35} height={35} src="./brand.svg" alt="" />
-            PoCraft
-          </div>
-          <button className={tab === 'planner' ? 'current' : ''} onClick={() => setTab('planner')}>
-            <Hammer />
-            Planner
-          </button>
-          <button className={tab === 'saved' ? 'current' : ''} onClick={() => setTab('saved')}>
-            <Bookmark />
-            Saved plans{library.length > 0 && <em>{library.length}</em>}
-          </button>
-          <button className="push league" title="Market settings" onClick={() => dialog('market')}>
-            <Earth />
-            {settings.league}
-            <ChevronDown size={14} />
-          </button>
-          <button className="icon" aria-label="Help" onClick={() => dialog('help')}>
-            <CircleHelp size={20} />
-          </button>
+        <div className="brand">
+          <img width={34} height={34} src="./brand.svg" alt="" />
+          PoCraft
         </div>
+        <button className="push" title="Saved plans" onClick={() => dialog('saved')}>
+          <Bookmark />
+          Saved plans
+        </button>
+        <button
+          className="league"
+          aria-label="Market settings"
+          title="Market settings"
+          onClick={() => dialog('settings')}
+        >
+          <Earth />
+          {settings.league}
+          <ChevronDown />
+        </button>
+        <button className="icon" aria-label="Help" onClick={() => dialog('help')}>
+          <CircleHelp />
+        </button>
       </nav>
-      <main className="wrap">
-        <div className="heading row">
-          <h1>{tab === 'planner' ? 'Craft planner' : 'Saved plans'}</h1>
-          {tab === 'planner' && (
-            <button
-              className="push"
-              disabled={!ready}
-              onClick={() => save([{ plan, time: Date.now() }, ...library], 'Plan saved locally')}
-            >
-              <Bookmark />
-              Save plan
-            </button>
-          )}
-          <button className={'gold ' + (tab === 'saved' ? 'push' : '')} onClick={() => dialog('import')}>
-            <ClipboardPaste />
-            Import item<kbd>Ctrl V</kbd>
-          </button>
+      <aside aria-label="Item bases">
+        <div className="shelfTitle row">
+          <h2>Item bases</h2>
+          <span className="count">{bases.length}</span>
         </div>
-        {tab === 'saved' ? (
-          <section className="panel library">
-            {!library.length && (
-              <div className="empty">
-                <Bookmark size={36} />
-                <h2>No saved plans yet</h2>
-                <p>Save a craft to compare it later, including its item, target and prices.</p>
-                <button onClick={() => setTab('planner')}>Back to planner</button>
-              </div>
-            )}
-            {library.map(({ time, plan: p }) => {
-              const i = parseItem(p.raw),
-                t = targets(i).find((x) => x.family === p.family)
-              return (
-                <div key={time} className="row saved">
-                  <Art item={i} size={56} />
-                  <div>
-                    <h3>{i.name}</h3>
-                    <small>
-                      {t ? t.label + ' ≥ ' + p.min : i.kind} · {p.league} · {new Date(time).toLocaleString()}{' '}
-                      {p.sample ? ' · Sample' : ''}
-                    </small>
-                  </div>
-                  <button
-                    className="push"
-                    onClick={() => {
-                      setSettings({ ...settings, league: p.league })
-                      setPlan(p)
-                      setTab('planner')
-                    }}
-                  >
-                    Open
-                    <ChevronRight />
-                  </button>
-                  <button className="icon" aria-label="Delete saved plan" onClick={() => remove(time)}>
-                    <Trash2 />
-                  </button>
-                </div>
-              )
-            })}
-          </section>
-        ) : (
-          <div className="columns">
-            <aside>
-              <section className="panel item">
-                <div className="sectionTitle">
-                  <h2>Starting item</h2>
-                  <button
-                    className="icon push"
-                    aria-label="View original item text"
-                    title="View or edit original text"
-                    onClick={() => dialog('edit')}
-                  >
-                    <CodeXml size={19} />
-                  </button>
-                </div>
-                <div className="inspect">
-                  <div className="art">
-                    <div className="orbit" />
-                    <Art item={item} size={132} />
-                  </div>
-                  <div className={'itemName ' + item.rarity}>{item.name}</div>
-                  <div className="identity">
-                    {item.rarity}
-                    <i /> {item.kind}
-                    <i /> iLvl {item.level || '?'}
-                  </div>
-                </div>
-                <div className="modlist">
-                  {item.stats.length > 0 && (
-                    <div className="stats">
-                      {item.stats.slice(0, 3).map((s, i) => (
-                        <span key={i}>{s}</span>
-                      ))}
-                    </div>
-                  )}
-                  {item.flags.length > 0 && <small className="goldText">{item.flags.join(' · ')}</small>}
-                  {item.mods.length === 0 && <span>No modifiers</span>}
-                  {item.mods.map((m, i) => (
-                    <div className="mod" key={i} title={m.side + (m.tier ? ' · ' + m.tier.name : '')}>
-                      <em className={m.side}>{m.side[0]}</em>
-                      {m.text}
-                    </div>
+        <div className="shelf">
+          {parsed.map((b, i) => (
+            <button
+              key={i}
+              className={'base ' + (i === index ? 'selected' : '')}
+              title={b.name}
+              aria-pressed={i === index}
+              onClick={() => select(i)}
+            >
+              <span className="mini">
+                <Art item={b} size={45} />
+              </span>
+              <span className="baseName">
+                <b>{b.base}</b>
+                <small>
+                  <span className={b.rarity}>{b.rarity}</span> · iLvl {b.level || '?'}
+                </small>
+              </span>
+              {i === index && <ChevronRight className="push" />}
+            </button>
+          ))}
+        </div>
+        <button className="gold add" onClick={() => dialog('add')}>
+          <Plus />
+          Add base<kbd>Ctrl V</kbd>
+        </button>
+      </aside>
+      <main>
+        {active ? (
+          <>
+            <header className="bar row">
+              <h1 title={item.name}>{item.base}</h1>
+              <button
+                className="icon"
+                title="View or edit base"
+                aria-label="Base details"
+                onClick={() => dialog('item')}
+              >
+                <Ellipsis />
+              </button>
+              <button
+                className="push priceButton"
+                aria-label="Prices"
+                title="Edit prices"
+                onClick={() => dialog('prices')}
+              >
+                <Coins />
+                {plan.sample ? 'Sample prices' : 'Prices'}
+              </button>
+              <label className="unit" title="Show expected profit in">
+                <Orb unit={unit} size={22} />
+                <select
+                  aria-label="Profit currency"
+                  value={unit}
+                  onChange={(e) => {
+                    const next = e.target.value as Unit
+                    setUnit(next)
+                    if (!rate(amounts, next)) dialog('prices')
+                  }}
+                >
+                  {Object.entries(units).map(([v, u]) => (
+                    <option key={v} value={v}>
+                      {u.name}
+                    </option>
                   ))}
-                </div>
-                <button className="flat" onClick={() => openSearch('base')}>
-                  Find on trade <ArrowUpRight />
-                </button>
-              </section>
-              <section className="panel prices">
-                <div className="sectionTitle">
-                  <h2>Market prices</h2>
-                  <button aria-label="Market settings" className="icon push" onClick={() => dialog('market')}>
-                    <Settings2 size={18} />
-                  </button>
-                </div>
-                <div className="priceBody">
-                  {lines.map(([k, label]) => (
-                    <div key={k} className="row price">
-                      <span>{label}</span>
-                      <Amount
-                        label={label + ' price'}
-                        update={(s) => changePrice(k, s)}
-                        value={amounts[k]}
-                        unit={amounts[k + 'Unit']}
-                        setUnit={(u) => changePrice(k + 'Unit', u)}
-                      />
-                      <button
-                        title={'Trade search · ' + label}
-                        aria-label={'Search ' + label}
-                        disabled={k !== 'base' && !chosen}
-                        className="icon"
-                        onClick={() => openSearch(k)}
-                      >
-                        <ArrowUpRight />
-                      </button>
-                    </div>
-                  ))}
-                  {equipmentKeys.some((k) => amounts[k + 'Unit'] === 'div') && (
-                    <div className="row price">
-                      <span>1 Divine Orb</span>
-                      <Amount
-                        label="Exalted per Divine"
-                        value={amounts[DIV]}
-                        update={(v) => changePrice(DIV, v)}
-                      />
-                    </div>
-                  )}
-                  {(mixed || separateMagic) && (
-                    <label className="check split">
-                      <input
-                        type="checkbox"
-                        checked={separate}
-                        onChange={(e) => changePrice('separate', e.target.checked ? 'yes' : 'no')}
-                      />
-                      Separate Magic resale values
-                    </label>
-                  )}
-                  <small className="source">
-                    <span />
-                    {sampleLabel}
-                    {plan.asOf ? ' · ' + new Date(plan.asOf).toLocaleDateString() : ''}
-                    {plan.sample && (
-                      <button
-                        className="text push"
-                        onClick={() =>
-                          edit({
-                            sample: false,
-                            amounts: {
-                              [EX]: '1',
-                              ...(snapshot?.league === settings.league ? snapshot?.prices : {}),
-                            },
-                            asOf: snapshot?.league === settings.league ? snapshot.hour : undefined,
-                          })
-                        }
-                      >
-                        Clear prices
-                      </button>
-                    )}
-                  </small>
-                </div>
-              </section>
-            </aside>
-            <article>
-              {item.blocked ? (
-                <section className="panel empty">
+                </select>
+                <ChevronDown />
+              </label>
+              <button
+                className="filter"
+                title="Craft options"
+                aria-label="Craft options"
+                onClick={() => dialog('configure')}
+              >
+                <SlidersHorizontal />
+              </button>
+            </header>
+            <div className="labels">
+              <h2>Crafting steps</h2>
+              <h2>Resulting item</h2>
+            </div>
+            <div className="choices" ref={list}>
+              {ranked.map((row) => (
+                <Choice
+                  key={row.id}
+                  row={row}
+                  amounts={amounts}
+                  item={item}
+                  unit={unit}
+                  open={() => inspect(row.id)}
+                />
+              ))}
+              {!ranked.length && (
+                <div className="empty">
                   <LockKeyhole />
-                  <h2>Inspection only</h2>
-                  <p>{item.blocked}</p>
-                  <button onClick={() => dialog('edit')}>Review item text</button>
-                </section>
-              ) : (
-                <>
-                  <section className="target panel">
-                    <div className="row">
-                      <Crosshair size={19} className="goldText" />
-                      <h2>Target modifier</h2>
-                      <label className="check push">
-                        <input
-                          type="checkbox"
-                          checked={plan.retry}
-                          onChange={(e) => edit({ retry: e.target.checked })}
-                        />
-                        Follow up on a miss
-                      </label>
-                    </div>
-                    <div className="row inputs">
-                      <label className="select">
-                        <select
-                          aria-label="Target modifier"
-                          value={plan.family}
-                          onChange={(e) => changeTarget(e.target.value)}
-                        >
-                          {options.map((t) => (
-                            <option key={t.family} value={t.family}>
-                              {t.label} · {t.tier.side}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown />
-                      </label>
-                      <label className="minimum">
-                        Min. roll{' '}
-                        <input
-                          aria-label="Minimum roll"
-                          type="number"
-                          min={0}
-                          step={target?.step || 1}
-                          max={target?.max}
-                          value={plan.min}
-                          onFocus={(e) => e.target.select()}
-                          onChange={(e) => edit({ min: e.target.value })}
-                        />
-                      </label>
-                    </div>
-                    {plan.retry && (
-                      <p className="note">
-                        Try one additional basic Exalted Orb or Orb of Augmentation only if the target remains
-                        possible. Material cost includes the chance of needing it.
-                      </p>
-                    )}
-                    {!valid && (
-                      <p className="goldText">
-                        {target
-                          ? 'Enter a minimum between 0 and ' + target.max + '.'
-                          : 'No open single-stat targets on this item.'}
-                      </p>
-                    )}
-                  </section>
-                  <section className="panel compare">
-                    <div className="sectionTitle">
-                      <h2>Crafting options</h2>
-                      <em>{ranked.length}</em>
-                      <label className="select sort push">
-                        <ArrowDownUp />
-                        <select
-                          value={sort}
-                          aria-label="Sort strategies"
-                          onChange={(e) => setSort(e.target.value)}
-                        >
-                          {methods.map((m) => (
-                            <option key={m}>{m}</option>
-                          ))}
-                        </select>
-                        <ChevronDown />
-                      </label>
-                    </div>
-                    {!!ranked.length && (
-                      <div className="scroll">
-                        <table className="methods">
-                          <thead>
-                            <tr>
-                              <th>Method</th>
-                              <th>Hit chance</th>
-                              <th>{plan.retry ? 'Avg. cost' : 'Cost'}</th>
-                              <th>Exp. profit</th>
-                              <th>ROI</th>
-                              <th />
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {ranked.map((p) => {
-                              const active = chosen === p,
-                                v = p.ev
-                              return (
-                                <tr
-                                  key={p.code}
-                                  onClick={() => edit({ selected: p.code })}
-                                  className={active ? 'active' : ''}
-                                >
-                                  <td>
-                                    <button className="method" aria-pressed={active}>
-                                      <Sprite index={p.icon} size={39} />
-                                      <span>
-                                        {p.label}
-                                        {p.placeholder ? ' *' : ''}
-                                        {p.follow && (
-                                          <small>
-                                            + {pct(p.second)} × {p.follow.label}
-                                          </small>
-                                        )}
-                                      </span>
-                                    </button>
-                                  </td>
-                                  <td>
-                                    <div className="probability">
-                                      {pct(p.success)}
-                                      <div>
-                                        <div style={{ width: p.success * 100 + '%' }} />
-                                      </div>
-                                    </div>
-                                  </td>
-                                  <td onClick={(e) => e.stopPropagation()}>
-                                    {plan.retry ? (
-                                      <span>{p.cost === null ? '—' : decimal(p.cost) + ' ex'}</span>
-                                    ) : (
-                                      <Amount
-                                        label={p.label + ' cost'}
-                                        value={amounts[p.code]}
-                                        update={(v) => changePrice(p.code, v)}
-                                      />
-                                    )}
-                                  </td>
-                                  <td className={v ? (v.profit >= 0 ? 'positive' : 'negative') : ''}>
-                                    <b>{v ? sign(v.profit) + ' ex' : '—'}</b>
-                                  </td>
-                                  <td className={v ? (v.profit >= 0 ? 'positive' : 'negative') : ''}>
-                                    {v?.roi != null ? (v.roi > 0 ? '+' : '') + pct(v.roi) : '—'}
-                                  </td>
-                                  <td>
-                                    <ChevronRight size={16} />
-                                  </td>
-                                </tr>
-                              )
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                    {plan.retry && chosen && (
-                      <div className="row extra">
-                        First currency{' '}
-                        <Amount
-                          label="First currency cost"
-                          value={amounts[chosen.code]}
-                          update={(v) => changePrice(chosen.code, v)}
-                        />
-                        {chosen.follow && (
-                          <>
-                            Follow-up{' '}
-                            <Amount
-                              label="Follow-up cost"
-                              value={amounts[chosen.follow.code]}
-                              update={(v) => changePrice(chosen.follow!.code, v)}
-                            />
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {(missing || plan.approx) && (
-                      <div className="warning">
-                        <label className="check">
-                          <input
-                            type="checkbox"
-                            checked={plan.approx}
-                            onChange={(e) => edit({ approx: e.target.checked })}
-                          />
-                          Include incomplete pools with assumed weights
-                        </label>
-                        <small>
-                          {plan.approx
-                            ? '* Missing weights count as 1,000. Treat these numbers as exploratory.'
-                            : 'Some methods are hidden because the reference has placeholder weights.'}
-                        </small>
-                      </div>
-                    )}
-                    {!ranked.length && !missing && (
-                      <p className="pad">
-                        No eligible method for this target. Check the roll threshold or choose another
-                        modifier.
-                      </p>
-                    )}
-                  </section>
-                  {chosen && target && (
-                    <section className="panel result">
-                      <div className="sectionTitle">
-                        <TrendingUp size={19} className="goldText" />
-                        <h2>Outcome preview</h2>
-                        <button className="text push" onClick={() => dialog('odds')}>
-                          <BadgeInfo />
-                          Why these odds?
-                        </button>
-                      </div>
-                      <div className="preview">
-                        <div className="outcome">
-                          <div className="row">
-                            <strong className={chosen.result}>
-                              {chosen.result} {item.base}
-                            </strong>
-                            <button
-                              className="icon push"
-                              title="Search finished item"
-                              aria-label="Search finished item"
-                              onClick={() => openSearch(chosen.result === 'Magic' ? 'winMagic' : 'win')}
-                            >
-                              <ArrowUpRight />
-                            </button>
-                          </div>
-                          {item.mods.map((m, i) => (
-                            <div key={i}>{m.text}</div>
-                          ))}
-                          <div className="positive">
-                            + {target.label} ≥ {plan.min}
-                            {max > +plan.min ? ' (up to ' + max + ')' : ''}
-                          </div>
-                          {chosen.follow && <small>A second roll may retain another modifier.</small>}
-                        </div>
-                        <div className="summary">
-                          <div>
-                            Miss chance<b>{pct(exact ? 0 : 1 - chosen.success)}</b>
-                          </div>
-                          <div>
-                            Chance of loss<b>{chosen.ev ? pct(chosen.ev.loss) : '—'}</b>
-                          </div>
-                          <div>
-                            Break-even base<b>{chosen.ev ? decimal(chosen.ev.bid) + ' ex' : '—'}</b>
-                          </div>
-                          <div>
-                            Expected profit
-                            <b className={chosen.ev ? (chosen.ev.profit >= 0 ? 'positive' : 'negative') : ''}>
-                              {chosen.ev ? sign(chosen.ev.profit) + ' ex' : '—'}
-                            </b>
-                          </div>
-                        </div>
-                      </div>
-                      {!chosen.ev && (
-                        <p className="note pad">
-                          Enter the missing market prices and currency cost to calculate profit.
-                        </p>
-                      )}
-                    </section>
-                  )}
-                </>
+                  <h2>{item.blocked ? 'Inspection only' : 'No matching crafts'}</h2>
+                  <p>
+                    {item.blocked ||
+                      (missing
+                        ? 'This pool has missing weights. Enable estimates in Craft options to explore it.'
+                        : 'Choose another target or a lower minimum roll.')}
+                  </p>
+                  <button onClick={() => dialog(item.blocked ? 'edit' : 'configure')}>
+                    {item.blocked ? 'Review item text' : 'Craft options'}
+                  </button>
+                </div>
               )}
-            </article>
+              {ranked.length > 0 && missing && (
+                <button className="text foot" onClick={() => dialog('configure')}>
+                  Some options hidden · missing weights
+                </button>
+              )}
+              {ranked.some((r) => r.steps.some((s) => s.method.placeholder)) && (
+                <button className="text foot" onClick={() => dialog('configure')}>
+                  Includes assumed weights
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="empty">
+            <h2>No bases yet</h2>
+            <p>Paste an item with Ctrl+V or pick a sample.</p>
+            <button onClick={() => dialog('add')}>Choose an item</button>
           </div>
         )}
-        <footer>
-          <FlaskConical size={14} /> Community estimates · PoE2DB &amp; Path of Building{' '}
-          <span className="push">PoCraft v0.1.0</span>
-        </footer>
       </main>
-      {(modal === 'import' || modal === 'edit') && (
+      {(panel === 'add' || panel === 'edit') && (
         <Import
-          edit={modal === 'edit'}
+          edit={panel === 'edit'}
           initial={pasted || undefined}
           item={item}
           accept={accept}
           close={() => dialog()}
         />
       )}
-      {modal === 'market' && (
+      {panel === 'settings' && (
         <Market settings={settings} snapshot={snapshot} close={() => dialog()} apply={applyMarket} />
       )}
-      {modal === 'help' && <Help close={() => dialog()} />}
-      {modal === 'odds' && chosen && target && (
-        <Odds plan={chosen} item={item} target={target} min={+plan.min} close={() => dialog()} />
+      {panel === 'help' && <Help close={() => dialog()} />}
+      {panel === 'item' && (
+        <Dialog title={item.base} close={() => dialog()}>
+          <section className="outcome">
+            <strong className={item.rarity}>{item.name}</strong>
+            <p>
+              {item.rarity} · {item.kind} · iLvl {item.level || '?'}
+            </p>
+            {item.stats
+              .concat(
+                item.flags,
+                item.mods.map((m) => m.text),
+              )
+              .map((s, i) => (
+                <div key={i}>{s}</div>
+              ))}
+          </section>
+          <div className="row actions">
+            <button
+              className="icon"
+              title="Remove base"
+              aria-label="Remove base"
+              onClick={() => dialog('remove')}
+            >
+              <Trash2 />
+            </button>
+            <button className="push" onClick={() => dialog('edit')}>
+              <Pencil />
+              Edit text
+            </button>
+            <button className="gold" onClick={() => openSearch('base')}>
+              Find on trade
+              <ArrowUpRight />
+            </button>
+          </div>
+        </Dialog>
       )}
-      {search && <SearchDialog data={search} close={() => showSearch(undefined)} />}
+      {panel === 'remove' && (
+        <Dialog title={'Remove ' + item.base + '?'} close={() => dialog()}>
+          <p>Saved plans will stay in your library.</p>
+          <div className="row actions">
+            <button onClick={() => dialog()}>Cancel</button>
+            <button
+              className="gold"
+              onClick={() => {
+                const remaining = bases.filter((_, i) => i !== index)
+                const pos = Math.max(0, Math.min(index, remaining.length - 1))
+                setBoard({ bases: remaining, index: pos })
+                if (remaining.length) setSettings({ ...settings, league: remaining[pos].league })
+                dialog()
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {panel === 'configure' && <Configure {...editing} options={options} sort={sort} changeSort={setSort} />}
+      {panel === 'prices' && (
+        <PriceDialog
+          {...editing}
+          rows={rows}
+          baseTrade={() => openSearch('base')}
+          clear={() => {
+            const current = snapshot?.league === settings.league ? snapshot : undefined
+            update({
+              sample: false,
+              amounts: { [EX]: '1', ...current?.prices },
+              asOf: current?.hour,
+              approx: false,
+            })
+          }}
+        />
+      )}
+      {panel === 'saved' && (
+        <Dialog title="Saved plans" wide close={() => dialog()}>
+          {!library.length && <p>No saved plans yet. Open a craft to save a copy.</p>}
+          {library.map(({ time, plan: p }) => {
+            const i = parseItem(p.raw)
+            return (
+              <div key={time} className="row saved">
+                <Art item={i} size={44} />
+                <div>
+                  <h3>{i.base}</h3>
+                  <small>
+                    {targets(i).find((t) => t.family === p.family)?.label || i.kind} · {p.league} ·{' '}
+                    {new Date(time).toLocaleString()}
+                  </small>
+                </div>
+                <button
+                  className="push"
+                  onClick={() => {
+                    add(p)
+                    inspect(p.selected)
+                  }}
+                >
+                  Open
+                </button>
+                <button className="icon" aria-label="Delete saved plan" onClick={() => remove(time)}>
+                  <Trash2 />
+                </button>
+              </div>
+            )
+          })}
+        </Dialog>
+      )}
       {deleting && (
         <Dialog title="Delete saved plan?" close={() => remove(undefined)}>
-          <p>This removes the saved copy from this computer.</p>
           <div className="row actions">
             <button onClick={() => remove(undefined)}>Cancel</button>
             <button
               className="gold"
-              disabled={!ready}
               onClick={() =>
                 save(
                   library.filter((s) => s.time !== deleting),
@@ -756,13 +528,40 @@ function Planner() {
           </div>
         </Dialog>
       )}
+      {chosen && (
+        <Info
+          {...editing}
+          item={item}
+          row={chosen}
+          unit={unit}
+          close={() => inspect('')}
+          openOdds={showOdds}
+          search={openSearch}
+          save={() => {
+            void save(
+              [{ plan: { ...plan, selected: chosen.id }, time: Date.now() }, ...library],
+              'Plan saved locally',
+            )
+            inspect('')
+          }}
+        />
+      )}
+      {odds && (
+        <Odds
+          plan={odds.method}
+          item={item}
+          target={odds.target}
+          min={odds.min}
+          close={() => showOdds(undefined)}
+        />
+      )}
+      {search && <SearchDialog data={search} close={() => showSearch(undefined)} />}
       {message && (
         <div className="toast" role="status">
-          <Check size={18} />
           {message}
         </div>
       )}
-    </>
+    </div>
   )
 }
 createRoot(document.getElementById('root')!).render(<Planner />)

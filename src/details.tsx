@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Dices, FileUp, RefreshCw } from 'lucide-react'
-import { Dialog, Sprite, pct } from './controls'
+import { Dialog, Material, pct } from './controls'
 import { simulate, type Strategy, type Target } from './engine'
 import { bounds, type Item } from './item'
 import { exchange, type Settings, type Snapshot } from './market'
@@ -25,7 +25,7 @@ export function Odds({
   return (
     <Dialog title="Why these odds?" close={close} wide>
       <div className="row method">
-        <Sprite index={plan.icon} size={46} />
+        <Material method={plan} size={46} />
         <div>
           <b>{plan.label}</b>
           <small>
@@ -165,7 +165,9 @@ export function Market({
         />
       </label>
       {current.league !== settings.league && (
-        <p className="goldText">Changing leagues clears the current prices. Saved plans stay intact.</p>
+        <p className="goldText">
+          Changing leagues clears prices for the selected base. Saved plans stay intact.
+        </p>
       )}
       <h3 className="ruled">Currency Exchange</h3>
       <p>
@@ -235,25 +237,23 @@ export function Market({
 export function Help({ close }: { close: () => void }) {
   return (
     <Dialog title="Using PoCraft" close={close}>
-      <h3>Import equipment</h3>
+      <h3>Add a base</h3>
       <p>
-        Hover an item in PoE 2 and press Ctrl+C, or copy an item's text in Path of Building. Use a trade
-        listing’s item copy control where available. Pasting a whole webpage may omit required information.
+        Copy English item text from PoE 2, Path of Building or a trade listing. Press Ctrl+V here to review it
+        and add it to the list. Include the item level to calculate odds.
       </p>
       <p>
-        Press Ctrl+V here to review your text. Use the sample items in Import item to try the planner offline.
-        If item level is missing, add the correct value under the base name, for example{' '}
-        <code>Item Level: 82</code>.
+        Select a base and read the materials from left to right. Hover for names. Each result shows the
+        modifiers added on a hit. Click the row for the full item, prices and odds.
       </p>
-      <h3>Compare strategies</h3>
+      <h3>Read the profit</h3>
       <p>
-        Choose the minimum roll you want. Enter the starting value, a realistic resale value for a hit and the
-        average value of a miss. Use the item’s as-is sale value if you already own it. Use the price unit
-        menu for Divine quotes. Set the exchange rate in Exalted Orbs per Divine.
+        Green is an expected gain per attempt. Red is a loss. The estimate includes the value recovered on
+        misses and subtracts the starting item and average material cost. Sample prices are illustrative.
       </p>
       <p>
-        Change the cost of each currency directly in the table. Click a method to preview it. Expected profit
-        weights each sale price by its probability, then subtracts the starting value and expected materials.
+        Set prices and exchange rates in Prices. Use the orb menu to switch currencies and Craft options to
+        change the first modifier or sort the list.
       </p>
       <h3>Data and limitations</h3>
       <p>
@@ -262,7 +262,7 @@ export function Help({ close }: { close: () => void }) {
         different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.1.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.2.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. See DATA_SOURCES.md for credits and limitations.
       </p>
       <p className="note">

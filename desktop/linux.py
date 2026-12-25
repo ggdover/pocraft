@@ -32,7 +32,7 @@ def market(settings):
         raise ValueError("Check the developer ID and contact.")
     hour = (int(time.time() // 3600) - 1) * 3600
     req = Request(f"https://web.poecdn.com/api/currency-exchange/poe2/{hour}",
-                  headers={"User-Agent":f"OAuth {client}/0.1.0 (contact: {contact})"})
+                  headers={"User-Agent":f"OAuth {client}/0.2.0 (contact: {contact})"})
     with build_opener(NoRedirect()).open(req, timeout=20) as res:
         return res.read(48_000_000).decode("utf-8")
 
@@ -52,14 +52,15 @@ def on_request(manager, message):
         return
     number, op, arg = json.loads(message.get_js_value().to_string())
     try:
-        if op == "load":
-            row = db.execute("SELECT value FROM state WHERE key='plans'").fetchone()
-            answer(number, row[0] if row else "[]")
-        elif op == "save":
+        if op in ("load","loadBases"):
+            key = "bases" if op=="loadBases" else "plans"
+            row = db.execute("SELECT value FROM state WHERE key=?", (key,)).fetchone()
+            answer(number, row[0] if row else ("null" if key=="bases" else "[]"))
+        elif op in ("save","saveBases"):
             if not isinstance(arg, str) or len(arg)>8_000_000:
                 raise ValueError("Plan library too large")
             with db:
-                db.execute("INSERT OR REPLACE INTO state VALUES ('plans',?)", (arg,))
+                db.execute("INSERT OR REPLACE INTO state VALUES (?,?)", ("bases" if op=="saveBases" else "plans",arg))
             answer(number, True)
         elif op == "paste":
             text = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text()

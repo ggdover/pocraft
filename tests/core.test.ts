@@ -3,7 +3,8 @@ import test from 'node:test'
 import { samples } from '../src/samples'
 import { parseItem, type Tier } from '../src/item'
 import { cutoff, eligible, price, rollFraction, simulate, strategies, targets, value } from '../src/engine'
-import { exchange, tradeLink, EX, DIV, normalized } from '../src/market'
+import { exchange, tradeLink, EX, DIV, CHAOS, normalized, inEx, rate } from '../src/market'
+import { economics, fresh, routes, withExamples, resultLine } from '../src/routes'
 import pools from '../src/data/pools.json'
 import tiers from '../src/data/tiers.json'
 
@@ -204,4 +205,87 @@ test('independent resale estimates for magic and rare outcomes', () => {
   assert.equal(normalized(quotes).win, '50')
   assert.equal(normalized(quotes, true).win, '25')
   assert.equal(normalized(quotes, true).miss, '2')
+})
+
+const samplePlan = fresh(boots.raw, true, 'Standard')
+const rows = routes(boots, targets(boots)[0], 110, false, false, false).rows
+const costs = withExamples(samplePlan, rows)
+const chain = rows.find((r) => r.steps.length === 3)!
+
+test('samples offer distinct, feasible sequences and respect slot and family limits after hits', () => {
+  for (const item of [boots, ring, gloves, plain]) {
+    const target = targets(item)[0]
+    const { rows } = routes(item, target, cutoff(target), false, true, false)
+    assert(rows.length >= 3)
+    assert.equal(new Set(rows.map((r) => r.id)).size, rows.length)
+    for (const r of rows) {
+      const current = item.mods.flatMap((m) => (m.tier ? [m.tier] : []))
+      for (const step of r.steps) {
+        const { method, target } = step
+        assert(!current.some((t) => t.family === target.family))
+        for (const roll of method.rolls) assert(!current.some((t) => t.family === roll.tier.family))
+        current.push(target.tier)
+        for (const side of ['Prefix', 'Suffix'])
+          assert(current.filter((t) => t.side === side).length <= (method.result === 'Magic' ? 1 : 3))
+        assert(resultLine(step).length > 0)
+      }
+    }
+  }
+  assert.equal(resultLine(chain.steps[0]), '+110–119 to maximum Life')
+  assert.equal(rows.filter((r) => r.steps.length === 1).length, options.length)
+})
+
+test('three-step profit charges each material only when reached and weights miss recovery', () => {
+  const [a, b, c] = chain.steps.map((s) => s.method.success)
+  const expectedCost = 4 + a * 3 + a * b * 7
+  const p = a * b * c
+  const { cost, ev } = economics(chain, costs)
+  near(chain.success, p)
+  near(cost!, expectedCost)
+  near(ev!.profit, 2400 * p + 19 * (1 - p) - 20 - expectedCost)
+  near(ev!.loss, 1 - p)
+  // 25 covers the first miss (20 + 4), but not subsequent misses.
+  near(economics(chain, { ...costs, miss: '25' }).ev!.loss, a - p)
+  assert.equal(economics(chain, { ...costs, [chain.saleKey]: '' }).ev, null)
+  assert.equal(economics(chain, { ...costs, [chain.materials[2].code]: '' }).cost, null)
+})
+
+test('manual bases never inherit example quotes or assumed weights', () => {
+  const p = fresh(ring.raw, false, 'Standard')
+  assert.equal(p.approx, false)
+  const { rows, missing } = routes(ring, targets(ring)[0], 110, false, p.approx, false)
+  assert(missing)
+  assert.equal(rows.length, 0)
+  assert.deepEqual(withExamples(p, [chain]), p.amounts)
+  assert.equal(economics(chain, p.amounts).ev, null)
+  assert.equal(rate(p.amounts, 'chaos'), null)
+})
+
+test('Chaos listings and mixed units convert once, including a multi-mod sale', () => {
+  const listing = fresh(gloves.raw.replace('4 exalted', '4 chaos'), false, 'Standard')
+  assert.equal(listing.amounts.baseUnit, 'chaos')
+  assert.equal(inEx(listing.amounts, 'base'), '')
+  const mixed = { ...costs, ...listing.amounts, [chain.saleKey]: '24', [chain.saleKey + 'Unit']: 'div' }
+  assert.equal(inEx(mixed, 'base'), '20')
+  near(economics(chain, mixed).ev!.profit, economics(chain, costs).ev!.profit)
+  assert.equal(rate({ ...mixed, [CHAOS]: '0' }, 'chaos'), null)
+  assert.equal(economics(chain, { ...mixed, [DIV]: '' }).ev, null)
+})
+
+test('the trade query includes every extra modifier on a successful chain', () => {
+  const [first, ...extra] = chain.steps
+  const url = new URL(tradeLink(boots, 'Standard', chain.rarity, first.target, first.min, extra))
+  const filters = JSON.parse(url.searchParams.get('q')!).query.stats[0].filters
+  assert.deepEqual(
+    filters.slice(2).map((f: { value: { min: number } }) => f.value.min),
+    chain.steps.map((s) => s.min),
+  )
+})
+
+test('retry alternatives keep a single goal and use conditional follow-up costs', () => {
+  const result = routes(boots, targets(boots)[0], 110, true, false, false)
+  assert(result.rows.every((r) => r.steps.length === 1))
+  const r = result.rows.find((r) => r.materials.length === 2)!
+  const m = r.steps[0].method
+  near(economics(r, costs).cost!, Number(costs[m.code]) + m.second * Number(costs[m.follow!.code]))
 })

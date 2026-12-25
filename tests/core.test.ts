@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { successfulItem, canReroll } from '../src/outcome'
+import { breakdown, weightTotals } from '../src/breakdown'
 import { samples } from '../src/samples'
 import { parseItem, type Tier } from '../src/item'
 import { cutoff, eligible, price, rollFraction, simulate, strategies, targets, value } from '../src/engine'
@@ -458,7 +459,10 @@ test('all displayed outcomes meet every threshold and respect eligible tiers acr
         assert.equal(added.length, row.steps.length)
         for (const [index, mod] of added.entries()) {
           const { target, method, min } = row.steps[index]
-          assert.equal(mod.tier?.family, target.family)
+          if (target.alternatives) {
+            assert(target.alternatives.includes(mod.tier!))
+            assert.equal(mod.rank, 1)
+          } else assert.equal(mod.tier?.family, target.family)
           assert(method.rolls.some((r) => r.tier === mod.tier && r.hit > 0))
           assert(mod.number! >= min && mod.number! <= target.max)
           assert(!mod.text.includes('('))
@@ -540,4 +544,142 @@ test('quality, flat damage, attack speed and critical chance update only the aff
   assert(
     combined.stats.includes('Physical Damage: ' + Math.round(9 * factor) + '-' + Math.round(19 * factor)),
   )
+})
+
+function resistanceRoute(item: typeof boots, min = 100, approx = false) {
+  return routes(item, targets(item)[0], min, false, approx, false).rows.find(
+    (r) => r.steps.at(-1)?.target.alternatives,
+  )
+}
+
+test('one-in-twenty resistance finish needs an average of twenty bases, essences and Greater Exalts', () => {
+  // Four unblocked T1 suffixes of weight 100 each compete with weight 7,600.
+  const base = parseItem(boots.raw.replace('+34% to Fire Resistance', '+25 to Strength'))
+  assert(!base.blocked)
+  const suffixes = base.pool.filter(
+    (t) => /^(Fire|Cold|Lightning|Chaos)Resistance$/.test(t.family) && t.level >= 81,
+  )
+  assert.equal(suffixes.length, 4)
+  const other = base.pool.find((t) => t.family === 'IncreasedMana' && t.level >= 35)!
+  const item = {
+    ...base,
+    pool: [essence.fixed!, ...suffixes.map((t) => ({ ...t, weight: 100 })), { ...other, weight: 7600 }],
+  }
+  const row = resistanceRoute(item)!
+  assert.deepEqual(
+    row.materials.map((m) => m.label),
+    ['Greater Essence of the Body', 'Greater Exalted Orb'],
+  )
+  near(row.success, 0.05)
+  const report = breakdown(row, { ...costs, [row.saleKey]: '420' })
+  assert.deepEqual(
+    report.inputs.map((x) => x.quantity),
+    [20, 20, 20],
+  )
+  assert.deepEqual(
+    report.inputs.map((x) => x.total),
+    [400, 80, 60],
+  )
+  assert.equal(report.batch, 20)
+  near(report.batchChance, 1 - Math.pow(0.95, 20))
+  near(report.spent!, 540)
+  near(report.recovered!, 361)
+  near(report.netCost!, 179)
+  near(report.profit!, 241)
+  near(report.perAttempt!, 12.05)
+})
+
+test('the sample T1 pool excludes fire and cannot promote a lower tier when item level drops', () => {
+  const row = resistanceRoute(boots)!
+  const [first, finish] = row.steps
+  assert.deepEqual(weightTotals(first.method), { total: 20, qualifying: 20 })
+  assert.deepEqual(weightTotals(finish.method), { total: 50050, qualifying: 2250 })
+  assert.deepEqual(
+    finish.target.alternatives!.map((t) => t.family),
+    ['ColdResistance', 'LightningResistance', 'ChaosResistance'],
+  )
+  near(row.success, 2250 / 50050)
+  const limited = resistanceRoute({ ...boots, level: 81 })!
+  assert.deepEqual(
+    limited.steps[1].target.alternatives!.map((t) => t.family),
+    ['ChaosResistance'],
+  )
+  assert.equal(resistanceRoute({ ...boots, level: 80 }), undefined)
+  const link = new URL(tradeLink(boots, 'Standard', row.rarity, first.target, first.min, [finish]))
+  const [required, oneOf] = JSON.parse(link.searchParams.get('q')!).query.stats
+  assert.equal(required.filters.length, 3)
+  assert.equal(oneOf.type, 'count')
+  assert.equal(oneOf.value.min, 1)
+  assert.deepEqual(
+    oneOf.filters.map((f: { value: { min: number } }) => f.value.min),
+    [41, 41, 24],
+  )
+  const missing = {
+    ...boots,
+    pool: boots.pool.map((t) => (t.family === 'ChaosResistance' ? { ...t, weight: 1 } : t)),
+  }
+  assert.equal(resistanceRoute(missing), undefined)
+  assert(resistanceRoute(missing, 100, true)!.steps[1].method.placeholder)
+})
+
+test('a roll floor on a guaranteed affix doubles the bases but leaves the number of Exalts unchanged', () => {
+  const all = resistanceRoute(boots)!
+  const half = resistanceRoute(boots, 110)!
+  const a = breakdown(all, withExamples(samplePlan, [all]))
+  const b = breakdown(half, withExamples(samplePlan, [half]))
+  assert.deepEqual(weightTotals(half.steps[0].method), { total: 20, qualifying: 10 })
+  near(b.attempts, 2 * a.attempts)
+  near(b.inputs[1].quantity, 2 * a.inputs[1].quantity)
+  near(b.inputs[2].quantity, a.inputs[2].quantity)
+  assert.equal(b.inputs[2].reach, 0.5)
+  near(b.profit!, b.sale! - b.netCost!)
+  near(b.perAttempt!, b.profit! / b.attempts)
+})
+
+test('each breakdown reconciles with the per-attempt price for every chain and retry', () => {
+  for (const row of [...rows, ...routes(boots, targets(boots)[0], 110, true, false, false).rows]) {
+    const report = breakdown(row, costs)
+    const { inputs, attempts, misses } = report
+    near(attempts, 1 / row.success)
+    near(misses, attempts - 1)
+    near(
+      inputs.reduce((sum, x) => sum + x.total!, 0),
+      report.spent!,
+    )
+    near(report.profit!, report.sale! + misses * 19 - report.spent!)
+    near(report.perAttempt!, economics(row, costs).ev!.profit)
+    const m = row.steps[0].method
+    if (m.follow) {
+      near(inputs[2].quantity, attempts * m.second)
+      near(inputs[1].chance! + inputs[2].chance! * m.second, row.success)
+    } else {
+      let reach = 1
+      for (const [index, s] of row.steps.entries()) {
+        near(inputs[index + 1].quantity, attempts * reach)
+        reach *= s.method.success
+      }
+    }
+  }
+})
+
+test('costs remain available without resale quotes and missing inputs never become free', () => {
+  const sure = routes(boots, targets(boots)[0], 100, false, false, false).rows.find(
+    (r) => r.steps.length === 1 && r.steps[0].method.fixed,
+  )!
+  const free = breakdown(sure, { ...costs, miss: '', base: '0' })
+  assert.equal(free.recovered, 0)
+  assert.equal(free.netCost, 4)
+  assert.equal(free.profit, 76)
+  assert.equal(free.batchChance, 1)
+  const noSale = breakdown(chain, { ...costs, [chain.saleKey]: '' })
+  assert(noSale.netCost! > 0)
+  assert.equal(noSale.perAttempt, null)
+  const gap = breakdown(chain, { ...costs, [chain.materials[1].code]: '' })
+  assert(gap.inputs[0].total! > 0)
+  assert.equal(gap.inputs[2].total, null)
+  assert.equal(gap.spent, null)
+  assert.equal(gap.profit, null)
+  const mix = breakdown(chain, { ...costs, base: '0.2', baseUnit: 'div', miss: '3.8', missUnit: 'chaos' })
+  near(mix.netCost!, noSale.netCost!)
+  assert.equal(breakdown(chain, { ...costs, baseUnit: 'div', [DIV]: '' }).spent, null)
 })

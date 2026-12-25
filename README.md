@@ -30,6 +30,24 @@ The right column uses the same item cards. **Teal diamonds** mark new modifiers.
 - New rare names are illustrative. Existing rares keep their names. Magic items use their rolled affix names. For an eligible retry, the first preview shows both the earlier miss and the successful second roll. Other examples can succeed on the first roll.
 - The preview updates requirements and supported local properties such as armour, physical damage and attack speed. Rounded clipboard values, omitted stats, special quality effects and unrecognized interactions can affect these estimates.
 
+## Cost per successful craft
+
+Choose **Expand costs** beneath a result. The first row shows your success chance, the average number of attempts to get one success, and the chance of at least one success in that many attempts rounded up. For a 5% chance, the average is 20 attempts. In 20 independent tries the chance of at least one success is about 64.15%.
+
+The table lists the average quantities, unit prices and totals for a single success. Each new attempt uses a new base. Materials used only on some attempts have lower counts. Hover over a quantity to see the calculation. Click the step odds to inspect the eligible weights or qualifying rolls. **Edit prices** updates the open breakdown.
+
+Try **Vaal Greaves → Craft options → Accept all rolls → Done**. Expand the **Any T1 resistance** row with Greater Essence of the Body and Greater Exalted Orb. The essence guarantees +100–119 life on these boots. The default +110 minimum accepts 10 of 20 rolls. Lowering it to +100 lets every pair continue to the orb. The boots already have fire resistance, so the eligible T1 weights are 1,000 cold, 1,000 lightning and 250 chaos out of 50,050 total. This works out to 22.24 bases, essences and orbs per success on average. The preview shows one qualifying resistance. All qualifying outcomes share the successful resale price.
+
+| Calculation | Formula |
+|---|---|
+| Average attempts | 1 ÷ success chance |
+| Average quantity | Average attempts × chance of reaching the step |
+| Net cost per success | Total base and material costs − (average attempts − 1) × miss resale |
+| Profit per success | Finished item sale − net cost per success |
+| Profit per attempt | Profit per success ÷ average attempts |
+
+Displayed figures are rounded. The calculations use full precision. A dash means a required quote or rate is missing. Enter 0 for misses you discard.
+
 ## Prices and assumptions
 
 The bottom-right number is **expected profit per attempt**. It equals the probability-weighted resale value minus the starting value and average material cost. Green indicates profit and red indicates loss. A positive estimate can still lose currency on an individual attempt.

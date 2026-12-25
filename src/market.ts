@@ -1,4 +1,4 @@
-import type { Item } from './item'
+import { bounds, type Item } from './item'
 import type { PriceMap, Target } from './engine'
 
 export const EX = 'CurrencyAddModToRare'
@@ -15,6 +15,13 @@ export function rate(values: PriceMap, unit: Unit) {
   if (unit === 'ex') return 1
   const n = Number(values[units[unit].code])
   return n > 0 && Number.isFinite(n) ? n : null
+}
+
+export function currencyAmount(n: number, unit: Unit, signed = false) {
+  const digits = Math.abs(n) < 0.01 ? 5 : unit === 'div' ? 4 : 2
+  const amount = Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: digits })
+  const sign = n < 0 ? '−' : n > 0 && signed ? '+' : ''
+  return sign + (amount === '0' && n !== 0 ? '<0.00001' : amount) + ' ' + unit
 }
 
 export function inEx(values: PriceMap, key: string) {
@@ -77,15 +84,24 @@ export function tradeLink(
   )
   if (target?.tier.stat && min !== undefined)
     stats.push({ id: 'explicit.stat_' + target.tier.stat, value: { min }, disabled: false })
-  for (const g of extra)
-    if (g.target.tier.stat)
+  const groups = []
+  for (const g of extra) {
+    if (g.target.alternatives) {
+      const filters = g.target.alternatives.flatMap((t) =>
+        t.stat
+          ? [{ id: 'explicit.stat_' + t.stat, value: { min: bounds(t.text)!.low }, disabled: false }]
+          : [],
+      )
+      if (filters.length) groups.push({ type: 'count', value: { min: 1 }, filters })
+    } else if (g.target.tier.stat)
       stats.push({ id: 'explicit.stat_' + g.target.tier.stat, value: { min: g.min }, disabled: false })
+  }
   const request = {
     query: {
       status: { option: 'online' },
       type: item.base,
       ...(rarity === 'Unique' ? { name: item.name } : {}),
-      stats: [{ type: 'and', filters: stats }],
+      stats: [{ type: 'and', filters: stats }, ...groups],
       filters: {
         type_filters: { filters: { rarity: { option: rarity.toLowerCase() } } },
         misc_filters: {

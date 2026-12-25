@@ -6,6 +6,7 @@ import { simulate, type Strategy, type Target } from './engine'
 import { bounds, type Item } from './item'
 import { exchange, type Settings, type Snapshot } from './market'
 import { desktop } from './bridge'
+import { weightTotals } from './breakdown'
 
 export function Odds({
   plan,
@@ -21,7 +22,10 @@ export function Odds({
   min: number
 }) {
   const [sim, set] = useState<ReturnType<typeof simulate>>()
-  const relevant = plan.rolls.filter((r) => r.tier.family === target.family)
+  const relevant = plan.rolls.filter((r) =>
+    target.alternatives ? r.hit > 0 : r.tier.family === target.family,
+  )
+  const weights = weightTotals(plan)
   const base = relevant.reduce((s, r) => s + r.chance * r.hit, 0)
   return (
     <Dialog title="Why these odds?" close={close} wide>
@@ -30,7 +34,8 @@ export function Odds({
         <div>
           <b>{plan.label}</b>
           <small>
-            {target.label} ≥ {min} · Item level {item.level}
+            {target.label}
+            {!target.alternatives && ' ≥ ' + min} · Item level {item.level}
           </small>
         </div>
         <b className="push goldText">{pct(plan.success)}</b>
@@ -71,7 +76,9 @@ export function Odds({
               const range = bounds(r.tier.text)!
               return (
                 <tr key={i}>
-                  <td>{r.tier.name}</td>
+                  <td>
+                    {target.alternatives ? r.tier.family.replace('Resistance', '') + ' T1' : r.tier.name}
+                  </td>
                   <td>
                     {range.low}–{range.high}
                   </td>
@@ -85,12 +92,25 @@ export function Odds({
         </table>
       </div>
       <p>
-        Chance to hit the family on the first roll <b>{pct(relevant.reduce((s, r) => s + r.chance, 0))}</b>.
-        Chance to also meet the threshold <b>{pct(base)}</b>.
+        {plan.fixed ? 'Qualifying rolls' : 'Qualifying weight'}{' '}
+        <b>
+          {weights.qualifying.toLocaleString('en-US')} / {weights.total.toLocaleString('en-US')} = {pct(base)}
+        </b>
+        .
+        {!plan.fixed && !target.alternatives && (
+          <>
+            {' '}
+            The first roll has a {pct(relevant.reduce((s, r) => s + r.chance, 0))} chance to hit the family
+            before applying your minimum.
+          </>
+        )}
+        {target.alternatives &&
+          ' Only unblocked T1 resistances at this item level count. The resale price applies to any one of them.'}
       </p>
       {plan.follow && (
         <p>
-          Spend one {plan.follow.label} after {pct(plan.second)} of attempts. A second roll adds{' '}
+          Spend one {plan.follow.label} after {pct(plan.second)} of attempts. Its average hit chance is{' '}
+          {pct((plan.success - base) / plan.second)} across the remaining pools. This adds{' '}
           {pct(plan.success - base)} to the overall chance. A low roll of the same family blocks a retry.
         </p>
       )}
@@ -260,6 +280,16 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Read the profit</h3>
       <p>
+        Choose <b>Expand costs</b> for the average quantities and total cost to get one successful craft.
+        Click a step’s odds to inspect the weights. Hover over a quantity to see how often you reach that
+        step. These averages assume independent attempts. A run can take more or fewer bases.
+      </p>
+      <p>
+        An essence guarantees a modifier. Your minimum still decides which rolls qualify. In Craft options,
+        choose <b>Accept all rolls</b> to use the lowest Greater Essence roll as your minimum.
+        <b> Any T1 resistance</b> counts each eligible fire, cold, lightning or chaos suffix once.
+      </p>
+      <p>
         Green is an expected gain per attempt. Red is a loss. The estimate includes the value recovered on
         misses and subtracts the starting item and average material cost. Sample prices are illustrative.
       </p>
@@ -274,7 +304,7 @@ export function Help({ close }: { close: () => void }) {
         different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.5.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.6.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

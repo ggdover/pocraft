@@ -804,9 +804,44 @@ main {
   text-align: left;
   border-radius: 11px;
   border-color: #403a33;
-  margin-bottom: 12px;
   min-height: 125px;
   box-shadow: 0 3px 10px #0000000c;
+}
+.craft {
+  margin-bottom: 12px;
+}
+.craftTop {
+  position: relative;
+}
+.costToggle {
+  position: absolute;
+  bottom: 6px;
+  left: calc(var(--split) + 10px);
+  background: transparent;
+  border-color: transparent;
+  color: #e6c793;
+  padding: 0 6px;
+  min-height: 31px;
+  font: 15px var(--serif);
+  gap: 5px;
+}
+.costToggle:hover,
+.costToggle[aria-expanded='true'] {
+  background: #e6ba720e;
+  border-color: #725834;
+  color: #ffda93;
+}
+.expanded .costToggle svg {
+  transform: rotate(180deg);
+}
+.expanded .choice,
+.expanded .choice:hover {
+  border-radius: 11px 11px 0 0;
+  border-color: #8c7046;
+  border-bottom-color: #514430;
+}
+.expanded .result {
+  border-bottom-right-radius: 0;
 }
 .choice:hover {
   background: #1e242d;
@@ -863,7 +898,8 @@ main {
 .resultFooter {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
+  min-height: 38px;
   margin: auto 11px 0;
   padding: 6px 0 3px;
   border-top: 1px solid #332a1f;
@@ -1125,6 +1161,8 @@ dialog .actions .pending {
   }
   .choice {
     min-height: 107px;
+  }
+  .craft {
     margin-bottom: 10px;
   }
 }
@@ -1443,5 +1481,224 @@ nav button,
   .steps .token {
     width: 37px;
     height: 37px;
+  }
+}
+
+.costPanel {
+  --inset: clamp(14px, 1.6vw, 25px);
+  background: #151617;
+  border: 1px solid #8c7046;
+  border-top: 0;
+  border-radius: 0 0 11px 11px;
+  color: #ddd9d3;
+  font-size: 15px;
+  scroll-margin-top: 44px;
+}
+.chances {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1.18fr;
+  text-align: center;
+  padding: 14px 0;
+  background: linear-gradient(180deg, #29251e, #201f1e);
+}
+.chances > div {
+  padding: 0 9px;
+}
+.chances > div + div {
+  border-left: 1px solid #554833;
+}
+.costPanel .approx {
+  font-family: sans-serif;
+}
+.chances div > span {
+  display: block;
+  font: 15px/1.2 var(--serif);
+  color: #cec1aa;
+}
+.chances strong {
+  display: block;
+  color: #ffda93;
+  font: 22px/1.2 var(--serif);
+  margin-top: 4px;
+}
+.chances small {
+  display: inline;
+  font-size: 16px;
+  color: #c7bca9;
+}
+.costPanel table {
+  font: 16px/1.2 var(--serif);
+}
+.costPanel th {
+  color: #bbad98;
+  font-size: 14px;
+  font-weight: 400;
+  background: #101113;
+}
+.costPanel th:first-child,
+.costPanel td:first-child {
+  white-space: normal;
+  padding-left: var(--inset);
+}
+.costPanel th:last-child,
+.costPanel td:last-child {
+  padding-right: var(--inset);
+  color: #f0dfc0;
+  background-color: #f8bf5e06;
+}
+.costPanel td {
+  padding-block: 8px;
+  border-color: #333334;
+}
+.costInput {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.costInput .gear {
+  flex: none;
+}
+.costInput small,
+.costPanel td small {
+  font-size: 14px;
+  color: #aaa8a3;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+.costPanel .chanceLink {
+  font-size: 16px;
+  font-weight: 400;
+}
+.chanceLink svg {
+  width: 14px;
+  height: 14px;
+}
+.costSummary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 13px var(--inset);
+  font: 15px/1.35 var(--serif);
+}
+.costSummary > div:first-child {
+  padding-right: var(--inset);
+  border-right: 1px solid #393531;
+}
+.costSummary > div:last-child {
+  padding-left: var(--inset);
+}
+.costSummary > div > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: #bfbab2;
+  gap: 8px;
+}
+.costSummary b {
+  font-weight: 400;
+  color: #ede8df;
+  white-space: nowrap;
+}
+.costSummary > div > div:last-child {
+  border-top: 1px solid #403a30;
+  margin-top: 6px;
+  padding-top: 6px;
+  color: #f1ddba;
+  font-size: 16px;
+}
+.costEquation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px 12px;
+  padding: 10px var(--inset);
+  font: 16px var(--serif);
+  border-block: 1px solid #383530;
+  background: #0e1011;
+}
+.costEquation button.text {
+  margin-right: auto;
+  font: 15px var(--serif);
+}
+.costEquation strong {
+  font: 20px var(--serif);
+}
+.costEquation .math {
+  color: #b5aba0;
+}
+.costSource {
+  padding: 6px var(--inset);
+  color: #aaa49c;
+  font-size: 13px;
+}
+@media (max-width: 1150px) {
+  .costPanel {
+    --inset: 11px;
+  }
+  .costPanel th,
+  .costPanel td {
+    padding-inline: 6px;
+  }
+  .costPanel table,
+  .costPanel .chanceLink {
+    font-size: 15px;
+  }
+  .costInput {
+    gap: 7px;
+  }
+  .chances span,
+  .costPanel td small {
+    font-size: 13px;
+  }
+  .chances {
+    padding-block: 11px;
+  }
+  .chances strong {
+    font-size: 20px;
+  }
+  .chances small {
+    font-size: 14px;
+  }
+}
+@media (max-width: 965px) {
+  .costPanel {
+    --inset: 9px;
+  }
+  .costInput > .gear,
+  .costInput > .token {
+    display: none;
+  }
+  .costPanel table,
+  .costSummary,
+  .costSummary > div > div:last-child {
+    font-size: 14px;
+  }
+  .costPanel th,
+  .costPanel td {
+    padding-inline: 4px;
+  }
+  .costPanel th,
+  .costPanel td small {
+    font-size: 12px;
+    letter-spacing: normal;
+  }
+  .costEquation {
+    font-size: 14px;
+    column-gap: 7px;
+  }
+  .costEquation strong {
+    font-size: 17px;
+  }
+  .chances > div {
+    padding-inline: 5px;
+  }
+  .chances strong {
+    font-size: 18px;
+  }
+  .chances small {
+    display: block;
+  }
+  .costToggle {
+    font-size: 14px;
   }
 }

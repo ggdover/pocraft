@@ -1,8 +1,16 @@
 import essences from './data/essences.json'
-import { bounds, shape, type Item, type Tier } from './item'
+import { bounds, rankOf, shape, type Item, type Tier } from './item'
 
 export type PriceMap = Record<string, string>
-export type Target = { family: string; label: string; min: number; max: number; step: number; tier: Tier }
+export type Target = {
+  family: string
+  label: string
+  min: number
+  max: number
+  step: number
+  tier: Tier
+  alternatives?: Tier[]
+}
 export type Method = {
   label: string
   code: string
@@ -117,6 +125,42 @@ const exalt = variants('Exalted Orb', 'AddModToRare')
 const aug = variants('Orb of Augmentation', 'AddModToMagic', true)
 const regal = variants('Regal Orb', 'UpgradeMagicToRare')
 const transmute = variants('Orb of Transmutation', 'UpgradeToMagic', true)
+
+export const spawnWeight = (tier: Tier) => (tier.weight > 1 ? tier.weight : 1000)
+
+function weightedPool(pool: Tier[], hit: (tier: Tier) => number) {
+  const total = pool.reduce((sum, tier) => sum + spawnWeight(tier), 0)
+  return pool.map((tier) => ({ tier, chance: spawnWeight(tier) / total, hit: hit(tier) }))
+}
+
+// This group is a terminal step. All four resistance families compete in
+// one pool, with distinct tier requirements and exclusions from earlier hits.
+export function resistanceFinish(item: Item, approximate: boolean) {
+  const method = exalt[1]
+  const pool = eligible(item.pool, existing(item), item.level, false, method.floor)
+  const alternatives = pool.filter(
+    (t) =>
+      ['FireResistance', 'ColdResistance', 'LightningResistance', 'ChaosResistance'].includes(t.family) &&
+      rankOf(t, item.pool) === 1,
+  )
+  if (!alternatives.length) return
+  const placeholder = pool.some((t) => t.weight <= 1)
+  if (placeholder && !approximate) return
+  const rolls = weightedPool(pool, (t) => (alternatives.includes(t) ? 1 : 0))
+  const ranges = alternatives.map((t) => bounds(t.text)!)
+  const target: Target = {
+    family: 'AnyT1Resistance',
+    label: 'Any T1 resistance',
+    alternatives,
+    tier: alternatives[0],
+    min: Math.min(...ranges.map((r) => r.low)),
+    max: Math.max(...ranges.map((r) => r.high)),
+    step: 1,
+  }
+  const success = rolls.reduce((sum, r) => sum + r.chance * r.hit, 0)
+  return { target, min: target.min, method: { ...method, rolls, placeholder, success, second: 0 } }
+}
+
 function possible(item: Item, family: string): Method[] {
   if (item.rarity === 'Rare') return exalt
   if (item.rarity === 'Normal') return transmute
@@ -141,18 +185,8 @@ export function strategies(item: Item, family: string, min: number, retry = fals
     const roll = (m: Method, prior: Tier[]): Roll[] => {
       const pool = m.fixed ? [m.fixed] : eligible(item.pool, prior, item.level, m.result === 'Magic', m.floor)
       if (!pool.some((t) => t.family === family && rollFraction(t, min) > 0)) return []
-      const weights = pool.map((t) => {
-        if (m.fixed) return 1
-        if (t.weight > 1) return t.weight
-        placeholder = true
-        return 1000
-      })
-      const total = weights.reduce((s, n) => s + n, 0)
-      return pool.map((tier, i) => ({
-        tier,
-        chance: weights[i] / total,
-        hit: tier.family === family ? rollFraction(tier, min) : 0,
-      }))
+      if (!m.fixed && pool.some((t) => t.weight <= 1)) placeholder = true
+      return weightedPool(pool, (t) => (t.family === family ? rollFraction(t, min) : 0))
     }
     const rolls = roll(method, current)
     if (!rolls.length) continue

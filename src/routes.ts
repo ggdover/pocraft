@@ -3,6 +3,7 @@ import {
   demoCosts,
   price,
   quote,
+  resistanceFinish,
   strategies,
   targets,
   value,
@@ -147,6 +148,14 @@ export function routes(
     }
     rows.push(single)
   }
+  // Keep the selected minimum on the essence. Only spend the Greater
+  // Exalted Orb on a qualifying result with at least one available T1.
+  for (const single of ordered) {
+    const first = single.steps[0]
+    if (!first.method.fixed || !first.method.code.startsWith('CurrencyGreaterEssence')) continue
+    const finish = resistanceFinish(afterHit(item, first), approx)
+    if (finish) rows.splice(2, 0, route([first, finish], separate))
+  }
   return { rows: rows.concat(ordered.slice(2)), missing }
 }
 
@@ -190,6 +199,12 @@ export function economics(r: Route, amounts: PriceMap) {
 }
 
 export function resultLine(step: Step) {
+  if (step.target.alternatives)
+    return (
+      step.target.label +
+      ' · ' +
+      step.target.alternatives.map((t) => t.family.replace('Resistance', '')).join(' / ')
+    )
   const tiers = step.method.rolls.filter((r) => r.hit > 0).map((r) => r.tier)
   const ranges = tiers.map((t) => bounds(t.text)!)
   const low = +Math.max(

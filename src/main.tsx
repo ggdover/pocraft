@@ -69,6 +69,7 @@ function Planner() {
   const [message, setMessage] = useState('')
   const [deleting, remove] = useState<number>()
   const [detail, inspect] = useState('')
+  const [startAtPrices, setStartAtPrices] = useState(false)
   const [odds, showOdds] = useState<Step>()
   const [failure, setFailure] = useState(false)
   const list = useRef<HTMLDivElement>(null)
@@ -184,7 +185,7 @@ function Planner() {
     document.querySelector('.base.selected')?.scrollIntoView({ block: 'nearest' })
   }, [index, bases.length])
   useEffect(() => {
-    if (!board || panel || chosen || search) return
+    if (!board || panel || chosen || search || odds) return
     let active = true
     const editing = (e: Event) =>
       e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
@@ -213,7 +214,7 @@ function Planner() {
       window.removeEventListener('paste', paste)
       window.removeEventListener('keydown', shortcut)
     }
-  }, [board, panel, chosen, search])
+  }, [board, panel, chosen, search, odds])
   async function save(next: Saved[], notice: string) {
     try {
       await desktop('save', JSON.stringify(next))
@@ -344,18 +345,24 @@ function Planner() {
             <div className="labels">
               <h2>Crafting steps</h2>
               <h2 className="resultLabel">
-                Resulting item <span className="newLegend">New modifier</span>
+                Resulting item · Example <span className="newLegend">New modifier</span>
               </h2>
             </div>
             <div className="choices" ref={list}>
               {ranked.map((row) => (
                 <Choice
-                  key={row.id}
+                  key={index + ':' + row.id}
                   row={row}
                   amounts={amounts}
                   result={results.get(row)!}
+                  item={item}
+                  sample={plan.sample}
+                  openOdds={showOdds}
                   unit={unit}
-                  open={() => inspect(row.id)}
+                  open={(prices = false) => {
+                    setStartAtPrices(prices)
+                    inspect(row.id)
+                  }}
                 />
               ))}
               {!ranked.length && (
@@ -449,7 +456,9 @@ function Planner() {
           </div>
         </Dialog>
       )}
-      {panel === 'configure' && <Configure {...editing} options={options} sort={sort} changeSort={setSort} />}
+      {panel === 'configure' && (
+        <Configure {...editing} options={options} rows={rows} sort={sort} changeSort={setSort} />
+      )}
       {panel === 'prices' && (
         <PriceDialog
           {...editing}
@@ -485,6 +494,7 @@ function Planner() {
                   className="push"
                   onClick={() => {
                     add(p)
+                    setStartAtPrices(false)
                     inspect(p.selected)
                   }}
                 >
@@ -521,6 +531,7 @@ function Planner() {
           {...editing}
           item={item}
           row={chosen}
+          startAtPrices={startAtPrices}
           result={results.get(chosen)!}
           unit={unit}
           close={() => inspect('')}

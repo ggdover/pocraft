@@ -7,7 +7,11 @@ import { tradeLink, type Settings, type Goal } from './market'
 import type { Target } from './engine'
 import { Art, ItemTitle } from './inventory'
 
-export const pct = (p: number) => (p * 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%'
+export const pct = (p: number) => {
+  if (p > 0 && p < 0.001) return +(100 * p).toPrecision(3) + '%'
+  if (p < 1 && p > 0.9999) return '>99.99%'
+  return (p * 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%'
+}
 export const decimal = (n: number) =>
   n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export function Dialog({
@@ -222,7 +226,7 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
   const omitted =
     item.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
     (target && !target.tier.stat) ||
-    data.extra?.some((g) => !g.target.tier.stat)
+    data.extra?.some((g) => !g.target.tier.stat || g.target.alternatives?.some((t) => !t.stat))
   return (
     <Dialog
       title={
@@ -248,7 +252,10 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
         )}
         {data.extra?.map((g) => (
           <div key={g.target.family} className="positive">
-            {g.target.label} ≥ {g.min}
+            {g.target.label}
+            {g.target.alternatives
+              ? ' · ' + g.target.alternatives.map((t) => t.family.replace('Resistance', '')).join(' / ')
+              : ' ≥ ' + g.min}
           </div>
         ))}
       </section>

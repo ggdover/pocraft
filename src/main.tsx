@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUpRight,
   Bookmark,
   ChevronDown,
-  ChevronRight,
   CircleHelp,
   Earth,
   Ellipsis,
@@ -18,7 +17,7 @@ import { parseItem } from './item'
 import { targets } from './engine'
 import { EX, rate, units, type Unit, type Settings, type Snapshot } from './market'
 import { Dialog, Import, SearchDialog, type SearchProps } from './controls'
-import { Art, ItemDetails, ItemSlot, Orb } from './inventory'
+import { Art, ItemDetails, Orb } from './inventory'
 import { Help, Market, Odds } from './details'
 import { Choice, Configure, Info, PriceDialog } from './options'
 import { economics, fresh, routes, withExamples, type Plan, type Saved, type Step } from './routes'
@@ -48,6 +47,12 @@ function start(league: string): Board {
   return { bases, index: 0 }
 }
 
+// A change to a sale quote should not have to parse every other item again.
+const SidebarItem = memo(function SidebarItem({ raw }: { raw: string }) {
+  const item = useMemo(() => parseItem(raw), [raw])
+  return <ItemDetails item={item} card />
+})
+
 function Planner() {
   const [settings, setSettings] = useState<Settings>(() =>
     read('settings', { league: 'Standard', client: '', contact: '' }),
@@ -71,7 +76,6 @@ function Planner() {
   const active = bases[index]
   const plan = active ?? initial.bases[0]
   const item = useMemo(() => parseItem(plan.raw), [plan.raw])
-  const parsed = useMemo(() => bases.map((p) => parseItem(p.raw)), [bases])
   const options = useMemo(() => targets(item), [item])
   const target = options.find((t) => t.family === plan.family)
   const separate = plan.amounts.separate === 'yes'
@@ -266,22 +270,14 @@ function Planner() {
           <span className="count">{bases.length}</span>
         </div>
         <div className="shelf">
-          {parsed.map((b, i) => (
+          {bases.map((b, i) => (
             <button
               key={i}
               className={'base ' + (i === index ? 'selected' : '')}
-              aria-description={b.name}
               aria-pressed={i === index}
               onClick={() => select(i)}
             >
-              <ItemSlot item={b} />
-              <span className="baseName">
-                <b>{b.base}</b>
-                <small>
-                  <span className={b.rarity}>{b.rarity}</span> · iLvl {b.level || '?'}
-                </small>
-              </span>
-              {i === index && <ChevronRight className="push" />}
+              <SidebarItem raw={b.raw} />
             </button>
           ))}
         </div>

@@ -324,3 +324,93 @@ test('retry alternatives keep a single goal and use conditional follow-up costs'
   const m = r.steps[0].method
   near(economics(r, costs).cost!, Number(costs[m.code]) + m.second * Number(costs[m.follow!.code]))
 })
+
+test('ordinary item text resolves the full-pool tier, range and affix, including fixed rolls', () => {
+  assert.deepEqual(
+    boots.mods.map((m) => m.rank),
+    [2, 3],
+  )
+  assert.equal(boots.mods[0].display, '30% increased Movement Speed')
+  assert.equal(boots.mods[1].display, '+34(31-35)% to Fire Resistance')
+  assert.equal(boots.mods[1].affix, 'of the Volcano')
+  assert.equal(boots.mods[1].rankSource, 'catalog')
+  const lower = parseItem(boots.raw.replace('Item Level: 82', 'Item Level: 70'))
+  assert.deepEqual(
+    lower.mods.map((m) => m.rank),
+    [2, 3],
+  )
+  assert.equal(boots.requires, 'Level 75, 101 Str')
+  assert.equal(boots.baseRequires, false)
+  assert.deepEqual(boots.stats, ['Armour: 268', 'Sockets: S S'])
+  assert.deepEqual(boots.baseStats, [])
+})
+
+test('inherent base ranges and PoB affixes stay separate from the rolled value', () => {
+  assert.equal(ring.mods[0].rank, undefined)
+  assert.equal(ring.mods[0].display, '+25(20-30)% to Fire Resistance')
+  assert.equal(ring.mods[1].display, '+92(90-104) to maximum Mana')
+  assert.deepEqual(
+    ring.mods.map((m) => m.rank),
+    [undefined, 5, 3, 2],
+  )
+  assert.equal(ring.requires, 'Level 60')
+  assert.equal(plain.mods[0].display, '12(6-15)% increased Rarity of Items found')
+  const pob = examples('{tags:resource,life}{range:0.5}+(100-119) to maximum Life')
+  assert.equal(pob.mods[0].display, '+110(100-119) to maximum Life')
+  assert.equal(pob.mods[0].number, 110)
+})
+
+test('copied metadata takes priority, including unfamiliar affixes and ranges', () => {
+  const x = examples(
+    '{ Suffix Modifier "of the Volcano" (Tier: 4) — Fire }\n+34(30–36)% to Fire Resistance\n{ Crafted Prefix Modifier "Unlisted" (Tier: 2) }\n+6(4-8) to Mystery',
+  )
+  assert.deepEqual(
+    x.mods.map((m) => m.rank),
+    [4, 2],
+  )
+  assert.equal(x.mods[0].rankSource, 'copied')
+  assert.equal(x.mods[0].display, '+34(30-36)% to Fire Resistance')
+  assert.equal(x.mods[1].side, 'Prefix')
+  assert.equal(x.mods[1].text, '+6 to Mystery')
+  assert.equal(x.mods[1].display, '+6(4-8) to Mystery')
+  assert.equal(x.mods[1].origin, 'Crafted')
+  assert(x.blocked)
+})
+
+test('all numeric parts of a hybrid and both weapon damage rolls get their own ranges', () => {
+  const hybrid = examples('8% increased Armour\n+11 to Stun Threshold')
+  assert.equal(hybrid.mods.length, 1)
+  assert.equal(hybrid.mods[0].display, '8(6-13)% increased Armour +11(8-13) to Stun Threshold')
+  const bow = parseItem('Rarity: Magic\nCrude Bow\nItem Level: 22\nAdds 2 to 5 Physical Damage')
+  assert.equal(bow.mods[0].display, 'Adds 2(1-2) to 5(4-5) Physical Damage')
+  assert.equal(examples('8% increased Armour\n+999 to Stun Threshold').mods[0].rank, undefined)
+})
+
+test('ambiguous rolls, rune mods, unknown and unique modifiers never gain an ordinary affix tier', () => {
+  const unknown = examples('+999 to maximum Life')
+  assert.equal(unknown.mods[0].display, unknown.mods[0].text)
+  assert.equal(unknown.mods[0].rank, undefined)
+  const ambiguous = parseItem(
+    'Rarity: Rare\nSun Band\nRuby Ring\nItem Level: 82\n10% increased Rarity of Items found',
+  )
+  assert.equal(ambiguous.mods[0].rank, undefined)
+  const rune = examples('+34% to Fire Resistance (rune)')
+  assert.equal(rune.mods[0].side, 'Rune')
+  assert.equal(rune.mods[0].rank, undefined)
+  const unique = parseItem('Rarity: Unique\nUnique Gloves\nIronmail Gauntlets\n+34% to Fire Resistance')
+  assert.equal(unique.mods[0].rank, undefined)
+})
+
+test('base references fill gaps but never replace item values or create unrolled affixes', () => {
+  const missing = parseItem('Rarity: Normal\nRuby Ring\nItem Level: 72')
+  assert.deepEqual(missing.baseImplicit, ['+(20-30)% to Fire Resistance'])
+  assert.equal(missing.mods.length, 0)
+  assert.equal(missing.baseRequires, true)
+  const weapon = parseItem(
+    'Rarity: Normal\nCrude Bow\nPhysical Damage: 22-32 (augmented)\nQuality: +10%\nCritical Hit Chance: 6%\nRequires: Level 40, 80 Dex\nItem Level: 70',
+  )
+  assert.deepEqual(weapon.stats, ['Physical Damage: 22-32', 'Quality: +10%', 'Critical Hit Chance: 6%'])
+  assert.deepEqual(weapon.baseStats, ['Attacks per Second: 1.2'])
+  assert.equal(weapon.requires, 'Level 40, 80 Dex')
+  assert.equal(weapon.baseRequires, false)
+})

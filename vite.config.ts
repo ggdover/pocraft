@@ -6,7 +6,7 @@ export default defineConfig({
   esbuild: { legalComments: 'inline' },
   build: {
     // Both desktop shells load the offline catalog from disk in the same file.
-    chunkSizeWarningLimit: 850,
+    chunkSizeWarningLimit: 1050,
     modulePreload: false,
     cssCodeSplit: false,
     rollupOptions: { output: { format: 'iife', inlineDynamicImports: true } },

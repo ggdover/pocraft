@@ -604,8 +604,8 @@ dialog .method {
   margin: 8px 0;
 }
 .app {
-  --rail: clamp(245px, 22vw, 318px);
-  --gutter: clamp(22px, 2.7vw, 44px);
+  --rail: clamp(345px, 29vw, 458px);
+  --gutter: clamp(18px, 2vw, 36px);
   --split: 38%;
   height: 100vh;
   display: grid;
@@ -652,7 +652,7 @@ aside {
 }
 .shelfTitle {
   padding: 0 12px;
-  min-height: 78px;
+  min-height: 68px;
   gap: 9px;
 }
 .shelfTitle h2 {
@@ -667,61 +667,56 @@ aside {
   font-weight: 550;
 }
 .shelf {
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
+  overscroll-behavior: contain;
   min-height: 0;
-  display: grid;
-  gap: 6px;
-  padding: 2px;
+  gap: 12px;
+  padding: 3px 4px;
+  flex: 1;
+  scrollbar-gutter: stable;
+  margin-right: -6px;
 }
 button.base {
-  background: transparent;
-  border-color: transparent;
-  border-radius: 9px;
-  text-align: left;
-  justify-content: flex-start;
-  padding: 11px 12px 11px 9px;
-  width: 100%;
-  gap: 13px;
+  display: block;
+  background: #080808;
+  flex: none;
+  border: 1px solid #49433c;
+  border-radius: 2px;
   white-space: normal;
-  min-height: 74px;
+  padding: 2px;
+  width: 100%;
+  position: relative;
+  text-align: center;
 }
 button.base:hover {
-  background: #1e242b;
+  border-color: #ba9c67;
 }
 button.base.selected {
-  background: linear-gradient(90deg, #423525a1, #342e26ab);
-  border-color: #9c7946;
+  border-color: #ffd68a;
+  box-shadow:
+    0 0 0 1px #986c32,
+    0 0 12px #db983622;
+  background: #392e1e;
 }
-.baseName {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  line-height: 1.45;
-}
-.baseName b {
-  font-size: 18px;
-  letter-spacing: -0.3px;
-}
-.baseName small {
-  margin-top: 4px;
-  color: #a6aeb9;
-}
-.base.selected b,
-.base.selected svg {
-  color: #f4cd90;
+.base.selected .inventoryDetails {
+  background: linear-gradient(90deg, #19160e, #0d0c0a 40%, #0d0c0a 60%, #19160e);
 }
 .mini {
-  width: 48px;
-  height: 48px;
+  width: 54px;
+  height: 54px;
   display: grid;
   place-items: center;
   flex: none;
+  background: radial-gradient(ellipse at center, #25222e, #10101a);
+  border: 1px solid #383744;
 }
 .mini .gear {
-  filter: drop-shadow(0 3px 4px #0009);
+  width: 52px;
+  height: 52px;
 }
-.baseName .Normal {
-  color: #c5c7d0;
-}
+
 .add {
   margin: 17px 3px 0;
   min-height: 41px;
@@ -1040,8 +1035,8 @@ dialog .actions .pending {
 }
 @media (max-width: 1210px) {
   .app {
-    --rail: 242px;
-    --gutter: 22px;
+    --rail: clamp(320px, 30vw, 352px);
+    --gutter: 18px;
     --split: 37%;
   }
   .steps {
@@ -1084,8 +1079,8 @@ dialog .actions .pending {
 }
 @media (max-width: 1040px) {
   .app {
-    --rail: 218px;
-    --gutter: 16px;
+    --rail: clamp(276px, 33vw, 322px);
+    --gutter: 12px;
     --split: 36%;
   }
   .steps {
@@ -1118,16 +1113,6 @@ dialog .actions .pending {
   }
   .newStats {
     font-size: 15px;
-  }
-  button.base {
-    gap: 8px;
-    padding-left: 4px;
-  }
-  .baseName b {
-    font-size: 14px;
-  }
-  .baseName small {
-    font-size: 13px;
   }
   .bar h1 {
     font-size: 23px;
@@ -1165,7 +1150,6 @@ dialog .actions .pending {
 h1,
 h2,
 h3,
-.baseName,
 .field,
 .add,
 nav,
@@ -1187,12 +1171,6 @@ nav button,
 .unit select,
 .add {
   font-size: 16px;
-}
-.baseName small {
-  color: #b5b3b0;
-}
-.baseName b {
-  font-weight: 400;
 }
 .token {
   position: relative;
@@ -1241,23 +1219,251 @@ nav button,
   max-height: calc(100vh - 16px);
   overflow: hidden;
 }
-.inventoryDetails,
-.inventoryDetails span {
+
+.inventoryDetails {
   display: block;
+  line-height: 1.26;
+  padding-bottom: 10px;
+  /* The SmallCaps face has no usable ffi glyph in "Suffix". */
+  font-variant-ligatures: none;
+  font-feature-settings:
+    'liga' 0,
+    'clig' 0;
 }
-.inventoryDetails > span {
+.inventoryDetails > .positive,
+.inventoryDetails > .negative {
+  display: block;
   padding-inline: 8px;
 }
+.inventoryDetails .itemTitle {
+  font-size: 19px;
+  margin-bottom: 0;
+  text-wrap: balance;
+}
 .inventoryDetails .itemTitle.double {
-  min-height: 56px;
+  min-height: 54px;
   padding-inline: 44px;
 }
-.properties {
-  color: #bfb9af;
+.base .inventoryDetails {
+  border: none;
   font-size: 16px;
-  padding-bottom: 5px;
 }
-.properties:not(:last-child) {
-  border-bottom: 1px solid #4f4326;
-  margin-bottom: 5px;
+.base .inventoryDetails .itemTitle {
+  font-size: 18px;
+}
+.base .inventoryDetails .itemTitle.double {
+  min-height: 48px;
+}
+.itemFacts {
+  margin: 9px 10px 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #aa9e89;
+}
+.baseValues {
+  flex: 1;
+  min-width: 0;
+}
+.baseValues b {
+  color: #e7e1d8;
+  font-weight: 400;
+}
+.identityLine {
+  color: #d5c9b5;
+  display: block;
+}
+.itemLevel {
+  color: #ada697;
+  white-space: nowrap;
+}
+.itemLevel::before {
+  content: ' · ';
+  margin: 0 3px;
+  color: #806948;
+}
+.propertyList {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+.requires {
+  display: block;
+  font-size: 0.9em;
+  margin-top: 1px;
+  color: #a59f92;
+}
+.requires b {
+  color: #d5cec2;
+}
+.affixGroup {
+  display: block;
+  margin: 5px 10px 0;
+}
+.groupLabel {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 2px;
+  font-size: 13px;
+  color: #af9464;
+}
+.groupLabel::before,
+.groupLabel::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, transparent, #735834);
+}
+.groupLabel::after {
+  transform: scaleX(-1);
+}
+.modLine {
+  display: block;
+  color: #999aff;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.rollRange {
+  color: #a7a5a0;
+  font-size: 0.92em;
+}
+.modOrigin {
+  color: #a29162;
+  font-size: 0.9em;
+}
+.explicitLine {
+  display: grid;
+  grid-template-columns: 41px minmax(0, 1fr) 25px;
+  align-items: baseline;
+  gap: 3px;
+}
+.modLine + .modLine {
+  margin-top: 3px;
+}
+.affixSide {
+  color: #a49d90;
+  font-size: 13px;
+  text-align: left;
+}
+.modTier {
+  color: #ccb590;
+  text-align: right;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.baseReference .modLine {
+  color: #a7a5a0;
+}
+@media (max-width: 1330px) {
+  .steps {
+    gap: 8px;
+    padding-inline: 16px;
+  }
+  .steps .token {
+    width: 54px;
+    height: 54px;
+  }
+  .steps svg.arrow {
+    width: 19px;
+  }
+}
+@media (max-width: 1210px) {
+  .steps {
+    gap: 6px;
+    padding-inline: 11px;
+  }
+  .steps .token {
+    width: 50px;
+    height: 50px;
+  }
+  .steps svg.arrow {
+    width: 16px;
+  }
+  .base .inventoryDetails {
+    font-size: 15px;
+  }
+  .base .inventoryDetails .itemTitle {
+    font-size: 17px;
+  }
+  .itemFacts {
+    margin: 8px 7px 0;
+  }
+  .mini {
+    width: 48px;
+    height: 48px;
+  }
+  .mini .gear {
+    width: 45px;
+    height: 45px;
+  }
+  .affixGroup {
+    margin-inline: 7px;
+  }
+}
+@media (max-width: 1040px) {
+  .steps {
+    gap: 4px;
+    padding-inline: 7px;
+  }
+  .steps .token {
+    width: 42px;
+    height: 42px;
+  }
+  .steps svg.arrow {
+    width: 14px;
+  }
+  .base .inventoryDetails {
+    font-size: 14px;
+  }
+  .base .inventoryDetails .itemTitle {
+    font-size: 16px;
+  }
+  .affixSide,
+  .groupLabel {
+    font-size: 12px;
+  }
+  .modTier {
+    font-size: 13px;
+  }
+  .explicitLine {
+    grid-template-columns: 34px minmax(0, 1fr) 20px;
+  }
+  .result {
+    grid-template-columns: 49px minmax(0, 1fr);
+  }
+  .itemArt {
+    width: 49px;
+    height: 49px;
+  }
+  .bar .priceButton,
+  .unit select {
+    font-size: 14px;
+  }
+}
+@media (max-width: 935px) {
+  .bar .priceButton img {
+    display: none;
+  }
+  .bar button:not(.icon) {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 860px) {
+  .steps {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  .steps .token {
+    width: 37px;
+    height: 37px;
+  }
+  .result {
+    grid-template-columns: 41px minmax(0, 1fr);
+  }
+  .itemArt {
+    width: 41px;
+    height: 41px;
+  }
 }

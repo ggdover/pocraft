@@ -40,7 +40,8 @@ Implicits: 1
 Ironmail Gauntlets of the Volcano
 Gloves
 --------
-Armour: 42
+Armour: 64
+Evasion Rating: 58
 --------
 Item Level: 78
 --------

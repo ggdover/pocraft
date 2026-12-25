@@ -16,6 +16,14 @@ A local desktop planner for Path of Exile 2. Compare the expected returns of sev
 4. Open **Prices** to enter the starting value, single-modifier resale value, miss recovery and materials. Click a multi-step row for its own successful sale price. Equipment quotes can use Exalted, Chaos or Divine Orbs. Enter the value of one Chaos or Divine in Exalted Orbs. Use the orb menu to change the bottom-right profit display. Missing quotes stay blank until entered.
 5. The base list, selection and edits save automatically. **Save plan** keeps a separate snapshot. Opening a saved plan adds a working copy to the list. Both are stored in SQLite under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
 
+## Reading the item cards
+
+The left column shows the full item name, base, item level, properties, requirements, implicit and explicit modifiers. Scroll it independently to browse more items. The gold border marks the selected item. Select a card to compare its crafts.
+
+- A roll such as **+34(31–35)% to Fire Resistance** means the item has +34% and that tier rolls from +31% to +35%. Fixed values show only the roll. A hybrid modifier shares one tier across both values.
+- **T1** is strongest. Hover over an explicit modifier for its affix name and the source of its tier. Advanced copy text takes precedence. Ordinary copies use the local pool when the roll matches a single tier. **T?** marks an unresolved tier. Unique effects do not automatically get ordinary affix tiers.
+- **Base** marks reference properties, requirements or implicit ranges when the item text lacks them. Base values exclude adjustments to the item. Missing implicit rolls stay unknown. These references only affect the display.
+
 ## Prices and assumptions
 
 The bottom-right number is **expected profit per attempt**. It equals the probability-weighted resale value minus the starting value and average material cost. Green indicates profit and red indicates loss. A positive estimate can still lose currency on an individual attempt.

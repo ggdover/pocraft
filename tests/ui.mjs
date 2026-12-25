@@ -32,6 +32,19 @@ try {
   const escape = () => page.keyboard.press('Escape')
   const body = 'Greater Essence of the Body'
   await check('+25.5 ex')
+  const boots = bases.first()
+  assert.equal(await boots.locator('.itemTitle').textContent(), "Cheetah's Vaal Greaves of the Volcano")
+  assert.match(await boots.locator('.propertyList').textContent(), /Armour: 268/)
+  assert.match(await boots.locator('.requires').textContent(), /Level 75, 101 Str/)
+  assert.deepEqual(await boots.locator('.modTier').allTextContents(), ['T2', 'T3'])
+  assert.deepEqual(await boots.locator('.affixSide').allTextContents(), ['Prefix', 'Suffix'])
+  assert.equal(await boots.locator('.rollRange').textContent(), '(31–35)')
+  const ring = bases.nth(1)
+  assert.equal(await ring.locator('.itemTitle.double.Rare span').textContent(), 'Ruby Ring')
+  assert.deepEqual(await ring.locator('.groupLabel').allTextContents(), ['Implicit', 'Explicit'])
+  assert.match(await ring.locator('.affixGroup').first().textContent(), /\+25\(20–30\)% to Fire Resistance/)
+  assert.deepEqual(await ring.locator('.modTier').allTextContents(), ['T5', 'T3', 'T2'])
+  assert.equal(await bases.last().locator('.explicitLine').count(), 0)
   const files = ['headers', 'poe2'].flatMap((dir) =>
     readdirSync('dist/' + dir, { recursive: true })
       .map((f) => dir + '/' + f.replaceAll('\\', '/'))
@@ -81,7 +94,7 @@ try {
   await page.getByRole('tooltip').locator('.itemTitle.double.Rare').filter({ hasText: 'Dusk Coil' }).waitFor()
   await rows.nth(1).locator('.itemArt').hover()
   const preview = page.getByRole('tooltip')
-  assert.match(await preview.innerText(), /34% to Fire Resistance/)
+  assert.match(await preview.innerText(), /34\(31–35\)% to Fire Resistance/)
   assert.equal(await preview.locator('.positive').count(), 3)
   await page.mouse.move(0, 0)
   assert.equal(await bases.count(), 4)
@@ -187,6 +200,9 @@ try {
   await page.reload()
   await check('+25.5 ex')
   assert.equal(await bases.count(), 5)
+  assert.match(await bases.first().locator('.modLine').textContent(), /\+32\(31–35\)% to Fire Resistance/)
+  assert.equal(await bases.first().locator('.modTier').textContent(), 'T3')
+  assert.match(await bases.first().locator('.propertyList').textContent(), /Base Armour: 268/)
   await click('Market settings')
   const prefix = 'Metadata/Items/Currency/Currency'
   const response = {
@@ -246,6 +262,11 @@ try {
   await page.setViewportSize({ width: 900, height: 700 })
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= 900))
   assert(await rows.evaluateAll((items) => items.every((row) => row.scrollWidth <= row.clientWidth)))
+  assert(
+    await bases.evaluateAll((items) =>
+      items.every((b) => b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight),
+    ),
+  )
   assert.deepEqual(errors, [])
   console.log('Production UI paste, library, steps, odds, quotes, currency and storage passed')
 } finally {

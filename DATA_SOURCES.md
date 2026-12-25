@@ -13,6 +13,12 @@ The gameplay tables under `src/data` are normalized, combined and deduplicated e
 
 To rebuild the snapshot offline, place saved PoE2DB pages named after each pool (for example `Boots_str.html`) alongside the corresponding PoB `src/Data/Bases/*.lua` files, `ModItem.lua` and `Essence.lua` in a flat directory. Run `python3 scripts/catalog.py /path/to/reference-directory` and review the diff. Three all-attribute variants of gloves, helmets and boots lack matching public tables and are inspection-only. Test for changes before replacing data.
 
+## Item details
+
+The equipment reference in `src/data/equipment.json` comes from [Path of Building Community's PoE 2 base definitions](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/cce19dded62c037ef570ebbcb7080dc18adb83cb/src/Data/Bases). Rebuild it with `python3 scripts/equipment.py /path/to/reference-directory` after rebuilding the modifier catalog. For duplicate base names the script retains only matching property groups. Cross-checks include [Vaal Greaves](https://poe2db.tw/us/Vaal_Greaves) and [Ruby Ring](https://poe2db.tw/us/Ruby_Ring).
+
+For plain item text, PoCraft checks all numeric rolls against the local PoE2DB pool. It estimates the [modifier tier](https://www.poe2wiki.net/wiki/Tier) by ordering tiers with the same side, family and stat wording by descending level requirement across that base. Item level limits what can roll without changing a tier's number. Patch differences, special modifiers and combined stats can limit this estimate. Explicitly copied ranks and ranges take priority.
+
 ## Path of Building Community license
 
 Copyright (c) 2016 David Gowor

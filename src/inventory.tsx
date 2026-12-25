@@ -58,7 +58,121 @@ export function ItemTitle({
 
 type Preview = { item: Item; result?: { rarity: Rarity; mods: string[] } }
 
-export function ItemDetails({ item, result }: Preview) {
+// Preserve the rolled value and tint only its possible range.
+function Roll({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\([\d.]+-[\d.]+\))/).map((part, i) =>
+        i % 2 ? (
+          <span className="rollRange" key={i}>
+            {part.replace('-', '–')}
+          </span>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  )
+}
+
+function Properties({ item, card, result }: Preview & { card: boolean }) {
+  const values = [...item.stats, ...item.baseStats.map((s) => 'Base ' + s)]
+  return (
+    <span className="itemFacts">
+      {card && <ItemSlot item={item} />}
+      <span className="baseValues">
+        <span className="identityLine">
+          {!result && item.rarity === 'Magic' && item.name !== item.base ? item.base : item.kind}{' '}
+          <span className="itemLevel">
+            iLvl <b>{item.level || '?'}</b>
+          </span>
+        </span>
+        {values.length > 0 && (
+          <span className="propertyList">
+            {values.map((line, i) => {
+              const colon = line.indexOf(':')
+              return (
+                <span key={i}>
+                  {line.slice(0, colon + 1)} <b>{line.slice(colon + 1).trim()}</b>
+                </span>
+              )
+            })}
+          </span>
+        )}
+        {item.requires && (
+          <span className="requires">
+            {item.baseRequires ? 'Base requires' : 'Requires'} <b>{item.requires}</b>
+          </span>
+        )}
+      </span>
+    </span>
+  )
+}
+
+const nonAffixes = ['Implicit', 'Rune', 'Enchant', 'Scourge']
+function Modifiers({ item }: { item: Item }) {
+  const explicit = item.mods.filter((m) => !nonAffixes.includes(m.side))
+  return (
+    <>
+      {nonAffixes.map((type) => {
+        const mods = item.mods.filter((m) => m.side === type)
+        if (!mods.length) return null
+        return (
+          <span key={type} className="affixGroup">
+            <span className="groupLabel">{type}</span>
+            {mods.map((mod, i) => (
+              <span key={i} className="modLine">
+                <Roll text={mod.display || mod.text} />
+              </span>
+            ))}
+          </span>
+        )
+      })}
+      {item.baseImplicit.length > 0 && (
+        <span className="affixGroup baseReference">
+          <span className="groupLabel">Base implicit</span>
+          {item.baseImplicit.map((s, i) => (
+            <span key={i} className="modLine">
+              <Roll text={s} />
+            </span>
+          ))}
+        </span>
+      )}
+      {explicit.length > 0 && (
+        <span className="affixGroup">
+          <span className="groupLabel">Explicit</span>
+          {explicit.map((mod, i) => {
+            const ranked = item.rarity !== 'Unique' || mod.rank != null
+            const title = [
+              mod.affix,
+              mod.rankSource === 'catalog'
+                ? 'Tier from modifier pool'
+                : mod.rankSource === 'copied'
+                  ? 'Tier from item text'
+                  : ranked
+                    ? 'Unverified tier'
+                    : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')
+            return (
+              <span key={i} className={'modLine' + (ranked ? ' explicitLine' : '')} title={title}>
+                {ranked && <span className="affixSide">{mod.side === 'Unknown' ? '—' : mod.side}</span>}
+                <span>
+                  <Roll text={mod.display || mod.text} />
+                  {mod.origin && <span className="modOrigin"> ({mod.origin})</span>}
+                </span>
+                {ranked && <span className="modTier">{mod.rank == null ? 'T?' : 'T' + mod.rank}</span>}
+              </span>
+            )
+          })}
+        </span>
+      )}
+    </>
+  )
+}
+
+export function ItemDetails({ item, result, card = false }: Preview & { card?: boolean }) {
   return (
     <span className="outcome inventoryDetails">
       {result ? (
@@ -68,15 +182,8 @@ export function ItemDetails({ item, result }: Preview) {
           {item.name}
         </ItemTitle>
       )}
-      <span className="properties">
-        {item.kind} · Item level {item.level || '?'}
-        {item.stats.map((line, i) => (
-          <span key={i}>{line}</span>
-        ))}
-      </span>
-      {item.mods.map((mod, i) => (
-        <span key={i}>{mod.text}</span>
-      ))}
+      <Properties item={item} card={card} result={result} />
+      <Modifiers item={item} />
       {result?.mods.map((text, i) => (
         <span className="positive" key={i}>
           {text}

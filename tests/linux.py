@@ -23,6 +23,9 @@ def check():
         if (window.attemptedSave) return document.body.innerText.includes('Plan saved locally')
         const option = document.querySelector('.choice[aria-label="Greater Essence of the Body"]')
         if (!option || !option.innerText.includes('+25.5 ex')) return false
+        const selected = document.querySelector('.base.selected')
+        if (selected?.querySelector('.modTier')?.textContent !== 'T2') return false
+        if (selected.querySelector('.rollRange')?.textContent !== '(31–35)') return false
         if (!Array.from(document.images).every(image => image.complete && image.naturalWidth)) return false
         if (!Array.from(document.fonts).some(font => font.family.includes('SmallCaps') && font.status === 'loaded')) return false
         if (!document.querySelector('dialog')) { option.click(); return false }

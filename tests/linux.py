@@ -57,6 +57,26 @@ def check():
         }
         const option = document.querySelector('.choice[aria-label="Greater Essence of the Body"]')
         if (!option || !option.innerText.includes('Set prices')) return false
+        const [leftEdge, rightEdge] = document.querySelectorAll('[role="separator"]')
+        const bases = document.querySelector('aside').getBoundingClientRect()
+        const picker = document.querySelector('.finals').getBoundingClientRect()
+        const grip = edge => {
+            const rect = edge.getBoundingClientRect()
+            return rect.left + rect.width / 2
+        }
+        if (!leftEdge || !rightEdge || grip(leftEdge) !== bases.right || grip(rightEdge) !== picker.left) return false
+        if (!window.initialWidths) {
+            window.initialWidths = [bases.width, picker.width]
+            leftEdge.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))
+            return false
+        }
+        if (!window.checkedWidths) {
+            if (bases.width !== window.initialWidths[0] + 10 || picker.width !== window.initialWidths[1]) return false
+            window.checkedWidths = true
+            rightEdge.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))
+            return false
+        }
+        if (bases.width !== window.initialWidths[0]) return false
         if (document.querySelectorAll('.lockedMod').length !== 2) return false
         if (document.querySelector('[data-family="FireResistance"],[data-family="MovementVelocity"]')) return false
         if (document.querySelector('.wanted input')?.value !== '100') return false
@@ -120,7 +140,7 @@ with sqlite3.connect(app.storage / 'pocraft.sqlite') as db:
     assert 'Ruby Ring' in db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0]
     current = json.loads(db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0])
     assert {w['family']:w['min'] for w in current['bases'][0]['target']} == {'IncreasedLife':100, 'TotalElementalResistance':100}
-print("Native GTK/WebKit launch, modifier picker, pinned help and SQLite save passed")
+print("Native GTK/WebKit launch, resizable columns, modifier picker, pinned help and SQLite save passed")
 
 # The native exchange gate survives a restart and obeys longer server cooldowns.
 from desktop import exchange

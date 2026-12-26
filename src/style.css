@@ -595,15 +595,67 @@ dialog .method {
   margin: 8px 0;
 }
 .app {
-  --rail: clamp(236px, 26vw, 440px);
   --list-header: 58px;
   --list-footer: 64px;
   --gutter: clamp(10px, 1.15vw, 24px);
 
+  position: relative;
   height: 100vh;
   display: grid;
   grid-template-columns: var(--rail) minmax(0, 1fr);
   grid-template-rows: 66px minmax(0, 1fr);
+}
+.divider {
+  position: absolute;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  inset-block: 0;
+  z-index: 3;
+  width: 10px;
+  margin-left: -5px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+  color: #77736c;
+}
+.divider.right {
+  bottom: var(--list-footer);
+}
+.divider::before,
+.divider::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+}
+.divider::before {
+  inset-block: 0;
+  width: 1px;
+  background: var(--line);
+}
+.divider::after {
+  top: 50%;
+  margin: -17px 0 0 -2px;
+  width: 5px;
+  height: 34px;
+  border-inline: 1px solid currentColor;
+  box-sizing: border-box;
+  background: #171819;
+}
+.divider.left::after {
+  top: calc((100% - var(--list-footer)) / 2);
+}
+.divider:is(:hover, :focus-visible, .dragging) {
+  color: var(--gold);
+  background: #edc27f12;
+}
+.divider:is(:hover, :focus-visible, .dragging)::before {
+  background: currentColor;
+}
+.app.resizing,
+.app.resizing * {
+  cursor: col-resize;
+  user-select: none;
+  -webkit-user-select: none;
 }
 nav {
   grid-column: 1/-1;
@@ -713,11 +765,11 @@ nav .optionsButton:hover {
 }
 aside {
   background: #171819;
-  border-right: 1px solid var(--line);
+  container: bases / inline-size;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 0 14px;
+  padding: 0 clamp(8px, calc(var(--rail) * 0.04), 14px);
 }
 .shelfTitle {
   padding: 0 12px;
@@ -745,7 +797,7 @@ aside {
   padding: 3px 4px;
   flex: 1;
   scrollbar-gutter: stable;
-  margin-right: -6px;
+  margin-right: max(-6px, calc(5px - var(--rail) * 0.04));
 }
 button.base {
   display: block;
@@ -782,7 +834,7 @@ dialog .itemListing {
   grid-template-columns: 15% minmax(0, 1fr);
 }
 .base .itemListing {
-  grid-template-columns: clamp(44px, 4.8vw, 76px) minmax(0, 1fr);
+  grid-template-columns: clamp(44px, calc(var(--rail) * 0.185), 76px) minmax(0, 1fr);
 }
 .base.selected .itemListing {
   background: radial-gradient(ellipse at left, #2c251b, #15130f 34%);
@@ -805,6 +857,7 @@ dialog .itemListing {
   font-size: 14px;
 }
 main {
+  container: workspace / inline-size;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -1594,7 +1647,7 @@ button:focus-visible .rollRange {
   color: #aaa49c;
   font-size: 13px;
 }
-@media (max-width: 1150px) {
+@container methods (max-width: 500px) {
   .costPanel {
     --inset: 11px;
   }
@@ -1627,7 +1680,7 @@ button:focus-visible .rollRange {
     font-size: 15px;
   }
 }
-@media (max-width: 965px) {
+@container methods (max-width: 380px) {
   .costPanel {
     --inset: 9px;
   }
@@ -1948,7 +2001,7 @@ main > .empty {
     transform: rotate(360deg);
   }
 }
-@media (max-width: 1060px) {
+@container bases (max-width: 275px) {
   .priceStrip {
     padding: 0 6px;
     gap: 5px;
@@ -1956,13 +2009,6 @@ main > .empty {
   }
   .priceStrip .convertible {
     width: 118px;
-  }
-  .priceHint {
-    font-size: 12px;
-  }
-  .refreshPrices {
-    font-size: 14px;
-    padding: 0 6px;
   }
 }
 .floorComparison {
@@ -2043,6 +2089,12 @@ main > .empty {
   .tradeSummary span:first-child {
     max-width: 100%;
   }
+}
+@container workspace (max-width: 780px) {
+  .refreshPrices {
+    font-size: 14px;
+    padding: 0 6px;
+  }
   .quotesBar .unit select {
     font-size: 14px;
     padding: 0 23px 0 32px;
@@ -2054,9 +2106,6 @@ main > .empty {
     right: 5px;
   }
 
-  .averageGlance b {
-    font-size: 17px;
-  }
   .quotesBar {
     gap: 7px;
   }
@@ -2358,7 +2407,7 @@ button.find {
 }
 .lanes {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
+  grid-template-columns: minmax(0, 1fr) var(--picker);
   flex: 1;
   min-height: 0;
 }
@@ -2373,7 +2422,7 @@ button.find {
 .finals {
   container: finals / inline-size;
   background: #151516;
-  border-left: 1px solid var(--line);
+  padding-inline: clamp(8px, calc(var(--picker) * 0.04), var(--gutter));
   padding-bottom: 12px;
 }
 .methods .laneHead {
@@ -2398,7 +2447,7 @@ button.find {
   overscroll-behavior: contain;
   min-height: 0;
   padding: 3px 5px 24px 1px;
-  margin-right: -6px;
+  margin-right: max(-6px, calc(5px - var(--gutter)));
 }
 .choices > small,
 .estimation {
@@ -2691,10 +2740,7 @@ button.oddsGlance svg {
     font-size: 17px;
   }
 }
-@media (max-width: 1210px) {
-  aside {
-    padding-inline: 9px;
-  }
+@container bases (max-width: 302px) {
   .base .inventoryDetails .itemTitle {
     font-size: 16px;
   }
@@ -2702,13 +2748,7 @@ button.oddsGlance svg {
     display: none;
   }
 }
-@media (max-width: 1040px) {
-  .app {
-    --gutter: 8px;
-  }
-  .lanes {
-    grid-template-columns: minmax(0, 1fr) minmax(241px, 43%);
-  }
+@container bases (max-width: 255px) {
   .base .inventoryDetails {
     font-size: 13px;
   }
@@ -2718,14 +2758,22 @@ button.oddsGlance svg {
   .priceStrip {
     padding-inline: 4px;
   }
-  .laneHead h2 {
-    font-size: 16px;
+  .priceStrip .convertible {
+    min-width: 0;
   }
   .shelfTitle {
     padding-left: 6px;
   }
   .shelfTitle h2 {
     font-size: 17px;
+  }
+}
+@media (max-width: 1040px) {
+  .app {
+    --gutter: 8px;
+  }
+  .laneHead h2 {
+    font-size: 16px;
   }
 }
 @media (max-height: 790px) {
@@ -2810,10 +2858,11 @@ button.oddsGlance svg {
     font-size: 13px;
   }
 }
-@media (max-width: 975px) {
-  .app {
-    --list-header: 64px;
-  }
+.app.narrowRoutes {
+  --list-header: 64px;
+}
+.narrowRoutes .methods {
+  --gutter: 8px;
 }
 @container methods (max-width: 370px) {
   .steps.longSteps {

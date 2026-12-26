@@ -657,7 +657,7 @@ try {
   assert.equal(await rows.locator('.profit').first().textContent(), saleProfit)
   assert.equal(await edit('Maximum life').inputValue(), '100')
   assert.equal(await res.inputValue(), '100')
-  const verifyLists = async () => {
+  const verifyLists = async (defaultLayout = true) => {
     const [left, center, editor, pool] = await Promise.all(
       ['aside .shelf', '.choices', '.finals .builder', '.finals .modPool'].map((sel) =>
         page.locator(sel).boundingBox(),
@@ -666,21 +666,79 @@ try {
     assert.equal(center.y, left.y)
     assert.equal(center.height, left.height)
     assert(left.x + left.width <= center.x && center.x + center.width <= editor.x)
-    assert(center.width > editor.width)
+    if (defaultLayout) assert(center.width > editor.width)
     assert(pool.y > editor.y && pool.height > 50)
     return center
+  }
+  const verifyFit = async () => {
+    const overflow = await page
+      .locator(
+        '.choice,.priceStrip,.shelf,.lanes,.app,.builder,.modifierFields,.modPool,.poolRow,.wanted,.laneHead,.craftTop,.quotesBar,.costPanel',
+      )
+      .evaluateAll((nodes) => nodes.filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.className))
+    assert.deepEqual(overflow, [], String(page.viewportSize().width))
   }
   for (const width of [800, 880, 975, 976, 1024, 1210, 1366, 1550]) {
     await page.setViewportSize({ width, height: 750 })
     await verifyLists()
-    const overflow = await page
-      .locator(
-        '.choice,.priceStrip,.shelf,.lanes,.app,.builder,.modifierFields,.modPool,.poolRow,.wanted,.laneHead,.craftTop',
-      )
-      .evaluateAll((nodes) => nodes.filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.className))
-    assert.deepEqual(overflow, [], String(width))
+    await verifyFit()
   }
   await page.setViewportSize({ width: 1366, height: 900 })
+  const leftEdge = page.getByRole('separator', { name: 'Item bases' })
+  const rightEdge = page.getByRole('separator', { name: 'Final modifiers' })
+  const widths = () =>
+    page.locator('aside,.methods,.finals').evaluateAll((nodes) => nodes.map((n) => n.clientWidth))
+  const drag = async (edge, dx, cancel = false) => {
+    const box = await edge.boundingBox()
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 3
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y, { steps: 4 })
+    if (cancel) await escape()
+    await page.mouse.up()
+  }
+  const originalWidths = await widths()
+  const [baseWidth, stepsWidth, pickerWidth] = originalWidths
+  await drag(leftEdge, 60)
+  assert.deepEqual(await widths(), [baseWidth + 60, stepsWidth - 60, pickerWidth])
+  await drag(rightEdge, -32)
+  const resized = [baseWidth + 60, stepsWidth - 92, pickerWidth + 32]
+  assert.deepEqual(await widths(), resized)
+  await drag(leftEdge, -70, true)
+  assert.deepEqual(await widths(), resized)
+  await page.reload()
+  await leftEdge.waitFor()
+  assert.deepEqual(await widths(), resized)
+  assert.equal(await activeSale.inputValue(), '2000')
+  assert.equal(await rows.locator('.profit').first().textContent(), saleProfit)
+  await page.setViewportSize({ width: 800, height: 700 })
+  await page.waitForFunction(() => document.querySelector('.methods').clientWidth === 300)
+  await verifyLists(false)
+  await verifyFit()
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.waitForFunction((w) => document.querySelector('aside').clientWidth === w, resized[0])
+  assert.deepEqual(await widths(), resized)
+  await rightEdge.dblclick()
+  assert.deepEqual(await widths(), originalWidths)
+  await rightEdge.press('Shift+ArrowLeft')
+  assert.deepEqual(await widths(), [baseWidth, stepsWidth - 1, pickerWidth + 1])
+  await leftEdge.press('ArrowRight')
+  assert.deepEqual(await widths(), [baseWidth + 10, stepsWidth - 11, pickerWidth + 1])
+  await leftEdge.press('Home')
+  await rightEdge.press('End')
+  assert.deepEqual(await widths(), [224, 910, 232])
+  await verifyFit()
+  await toggle.click()
+  await drag(rightEdge, -900)
+  assert.deepEqual(await widths(), [224, 300, 842])
+  assert.equal(await report.count(), 1)
+  await verifyLists(false)
+  await verifyFit()
+  await toggle.click()
+  await leftEdge.press('Enter')
+  assert.deepEqual(await widths(), originalWidths)
+  console.log('Both dividers resize adjacent columns, clamp, cancel, persist and reset')
   const originalList = await verifyLists()
   await addGoal('IncreasedMana')
   assert(await option('DefencesPercent').isDisabled())

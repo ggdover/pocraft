@@ -32,6 +32,7 @@ import { Art, ItemDetails, Orb } from './inventory'
 import { Help, Odds } from './details'
 import { Choice, Info } from './Craft'
 import { ModifierPicker } from './ModifierPicker'
+import { Workspace } from './Workspace'
 import { solve } from './solver'
 import { finalKey, goalChoices, goalLabel, resolveGoals, withTarget } from './finals'
 import { MetricHelp } from './MetricInfo'
@@ -368,7 +369,7 @@ function Planner() {
       </div>
     )
   return (
-    <div className="app">
+    <Workspace hasPicker={!!active && !item.blocked}>
       <nav>
         <div className="brand">
           <img width={34} height={34} src="./brand.svg" alt="" />
@@ -390,7 +391,7 @@ function Planner() {
           <Settings2 /> Options
         </button>
       </nav>
-      <aside aria-label="Item bases">
+      <aside id="item-bases" aria-label="Item bases">
         <div className="shelfTitle row">
           <h2>Item bases</h2>
           <span className="count">{bases.length}</span>
@@ -549,7 +550,7 @@ function Planner() {
                   )}
                 </div>
               </section>
-              <section className="finals" aria-label="Final item modifiers">
+              <section id="final-modifiers" className="finals" aria-label="Final item modifiers">
                 {baseHeader}
                 <ModifierPicker
                   key={index + ':' + item.raw}
@@ -789,7 +790,7 @@ function Planner() {
           {message}
         </div>
       )}
-    </div>
+    </Workspace>
   )
 }
 createRoot(document.getElementById('root')!).render(<Planner />)

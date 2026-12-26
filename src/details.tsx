@@ -248,6 +248,10 @@ export function Help({ close }: { close: () => void }) {
         order from left to right. Hover over an icon to inspect it. II marks Greater orbs and III marks
         Perfect orbs. Click a row for prices and odds.
       </p>
+      <p>
+        Drag either divider to resize the columns. PoCraft remembers your widths. Double-click a divider to
+        restore the defaults. With a divider focused, use the left and right arrow keys to adjust it.
+      </p>
       <h3>Read an item</h3>
       <p>
         <b>P</b> marks a prefix and <b>S</b> marks a suffix. The right edge shows the tier.
@@ -341,7 +345,7 @@ export function Help({ close }: { close: () => void }) {
         Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.16.1 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.17.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

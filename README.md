@@ -10,6 +10,8 @@ A desktop crafting calculator for Path of Exile 2. Choose a base and a target ti
 
 ![PoCraft planner](docs/planner.png)
 
+Drag a vertical divider to resize the columns on either side. PoCraft remembers the widths on this device. Double-click either divider to restore the default layout. You can also focus a divider with Tab and use the left and right arrow keys. Hold Shift for one-pixel adjustments or press Enter to reset both dividers.
+
 The screenshot uses illustrative equipment prices of 20 ex per base and 5 div per finished item. With the recorded exchange hour, the first route averages 40.51 bases and 1,543.11 ex in total spending. Its expected profit is 188.60 ex for one finished item. Use current quotes before spending currency.
 
 ## Try it without PoE 2

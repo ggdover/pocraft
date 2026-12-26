@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { fitColumns } from '../src/Workspace'
 import { successfulItem, canReroll } from '../src/outcome'
 import { attemptOdds, breakdown, weightTotals } from '../src/breakdown'
 import { resistanceBoots, samples } from '../src/samples'
@@ -1450,6 +1451,18 @@ test('a pinned base supplies its actual rolls, including implicits and runes but
   const low = parseItem(swift.raw.replace('82', '78'))
   assert.equal(resistanceLimits(low, goalChoices(low)).max, 114)
   assert.equal(solve(swift, bootChoices, [res100, { family: 'ChaosResistance', min: 24 }]).rows.length, 0)
+})
+
+test('column widths adapt to smaller windows without changing the saved layout', () => {
+  const preferred = { left: 500, right: 620 }
+  assert.deepEqual(fitColumns(1600, preferred), preferred)
+  for (const width of [800, 880, 1024, 1280, 1366, 1920]) {
+    for (const layout of [undefined, preferred, { left: 224, right: 1000 }, { left: 1600, right: 232 }]) {
+      const { left, right } = fitColumns(width, layout)
+      assert(left >= 224 && right >= 232 && width - left - right >= 300)
+    }
+  }
+  assert.deepEqual(fitColumns(1600, preferred), { left: 500, right: 620 })
 })
 
 test('the picker counts shared suffixes once and keeps locked modifier families out of the pool', () => {

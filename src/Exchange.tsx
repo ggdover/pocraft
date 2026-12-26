@@ -9,6 +9,7 @@ import {
   EX,
   HOUR,
   compareLinks,
+  currencyNumber,
   scoutDigest,
   scoutLeagues,
   tradeTypes,
@@ -471,7 +472,7 @@ function displayName(code: string) {
       .replace(/([a-z])([A-Z])/g, '$1 $2')
   )
 }
-const number = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 6 })
+
 export function Exchange({
   settings,
   feed,
@@ -584,7 +585,10 @@ export function Exchange({
                           {code === unit
                             ? '1'
                             : price && snapshot.prices[unit]
-                              ? number.format(price / Number(snapshot.prices[unit]))
+                              ? currencyNumber(
+                                  price / Number(snapshot.prices[unit]),
+                                  unit === EX ? 'ex' : unit === DIV ? 'div' : 'chaos',
+                                )
                               : '—'}
                         </td>
                       ))}

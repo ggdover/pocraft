@@ -1,11 +1,11 @@
 import { Fragment, useId, useState } from 'react'
 import { ArrowRight, ArrowUpRight, Bookmark, ChartNoAxesColumn, ChevronDown, Dices } from 'lucide-react'
-import { Dialog, PriceInput, pct, decimal } from './controls'
+import { Dialog, PriceInput, pct } from './controls'
 import { ItemDetails, Orb, Material } from './inventory'
 import { type PriceMap } from './engine'
 import { type Item } from './item'
 import { canReroll, successfulItem } from './outcome'
-import { currencyAmount, rate, searchGoal, units, type Unit } from './market'
+import { displayPrice, moneyFor, rate, searchGoal, units, type Unit } from './market'
 import { saleSource, economics, resultLine, type Plan, type Route, type Step } from './routes'
 import { amount, AverageCost, CostPanel } from './CostPanel'
 import { breakdown } from './breakdown'
@@ -50,14 +50,14 @@ export function Profit({
       </span>
     )
   }
-  const n = net / exchange
+  const price = displayPrice(net, unit, amounts, true)
   return (
     <strong
-      className={'profit ' + (n > 0 ? 'positive' : n < 0 ? 'negative' : '')}
-      title={'Expected total profit for one finished item in ' + units[unit].name + 's'}
+      className={'profit ' + (net > 0 ? 'positive' : net < 0 ? 'negative' : '')}
+      title={'Expected total profit for one finished item in ' + units[price.unit].name + 's'}
     >
-      {currencyAmount(n, unit, true)}
-      <Orb unit={unit} size={24} />
+      {price.text}
+      <Orb unit={price.unit} size={24} />
     </strong>
   )
 }
@@ -87,11 +87,10 @@ export function Choice({
   const [expanded, expand] = useState(false)
   const id = useId()
   const data = breakdown(row, amounts)
-  const factor = rate(amounts, unit)
+  const money = moneyFor(amounts, unit)
   const unknown = row.steps.some((s) => s.method.placeholder)
   const inspect = row.steps.find((s) => !s.method.fixed) ?? row.steps[0]
-  const stepsPrice = (code: string) =>
-    amounts[code] && factor ? currencyAmount(+amounts[code] / factor, unit) : '—'
+  const stepsPrice = (code: string) => (amounts[code] ? money(+amounts[code]) : '—')
   const title = row.materials.map((m) => m.label).join(' → ')
   const retry = !!row.steps[0].method.follow
   return (
@@ -217,6 +216,7 @@ export function Info({
   search: (mode: 'base' | 'win' | 'miss') => void
   save: () => void
 }) {
+  const money = moneyFor(amounts, unit)
   const { ev, cost } = economics(row, amounts)
   function reroll() {
     const current = result.mods.map((m) => m.text).join('\n')
@@ -321,9 +321,7 @@ export function Info({
         <div key={m.code} className="row quote">
           <Material method={m} size={26} />
           {m.label}
-          <span className="push">
-            {amounts[m.code] ? currencyAmount(+amounts[m.code], 'ex') : 'No quote'}
-          </span>
+          <span className="push">{amounts[m.code] ? money(+amounts[m.code]) : 'No quote'}</span>
         </div>
       ))}
       <details>
@@ -336,13 +334,13 @@ export function Info({
             Hit chance<b>{pct(row.success)}</b>
           </div>
           <div>
-            Total material cost<b>{cost === null ? '—' : decimal(cost / row.success) + ' ex'}</b>
+            Total material cost<b>{cost === null ? '—' : money(cost / row.success)}</b>
           </div>
           <div>
             Loss chance on one base<b>{ev ? pct(ev.loss) : '—'}</b>
           </div>
           <div>
-            Break-even base<b>{ev ? decimal(ev.bid) + ' ex' : '—'}</b>
+            Break-even base<b>{ev ? money(ev.bid) : '—'}</b>
           </div>
           <div>
             ROI<b>{ev?.roi != null ? pct(ev.roi) : '—'}</b>

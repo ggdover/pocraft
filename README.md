@@ -18,7 +18,7 @@ The screenshot uses illustrative equipment prices of 20 ex per base and 5 div pe
 2. Enter **100** in **Total elemental res.** and pick **+ Modifier → Maximum life**. Set it to **100**, then choose **Find crafts**. PoCraft adds and selects a finished target in the middle.
 3. Enter the estimated value of one success in **Sell**. Every matching method on the right uses that sale price. Click **Refresh prices** to update material costs. Choose **Expand costs** to check the arithmetic.
 4. Remove maximum life with its ×, set resistance to **110** and choose **Find crafts** again. Select either card to switch targets. Matching the same requirements twice reselects the existing card. The bin on a card removes that target after confirmation.
-5. The editor stays in view while all three lists scroll independently. The planner saves each base, its targets, selection and prices automatically. **Save plan** in craft details keeps a separate snapshot. Opening a saved plan adds a working copy. SQLite stores this data under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
+5. The modifier editor stays above the middle list. Adding more modifiers leaves the item bases and crafting routes at full height. All three lists scroll independently. The planner saves each base, its targets, selection and prices automatically. **Save plan** in craft details keeps a separate snapshot. Opening a saved plan adds a working copy. SQLite stores this data under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
 
 ### Add your own base
 
@@ -117,7 +117,11 @@ For example, with a guaranteed essence and a 5% chance on the orb, expect to use
 
 For the starter Vaal Greaves, select maximum life 100 and **Any T1 resistance**. Greater Essence of the Body guarantees +100–119 life. The boots already have fire resistance, so a Greater Exalted Orb can hit T1 cold, lightning or chaos resistance. Their weights total 2,250 out of 50,050. This sequence needs about 22.24 sets of inputs per success.
 
-Displayed figures are rounded. Calculations use full precision. A dash means a required quote or rate is missing. Actual costs and sale prices vary, so a positive estimate can still end in a loss.
+Costs, profits and average attempts display up to two decimal places. For example, an average of 3.426 attempts displays as 3.43. PoCraft checks each amount before rounding. A nonzero value below 0.01 div displays in chaos, then in exalts if it is below 0.01 chaos or the chaos rate is missing. Small exalt amounts retain extra digits. Zero keeps your chosen unit. Calculations and entered quotes keep their full precision.
+
+![Divine display with smaller costs in chaos](docs/currency-display.png)
+
+The Currency Exchange table keeps its fixed column units. It displays amounts below 0.01 chaos or divine as `<0.01`. A dash means a required quote or rate is missing. Actual costs and sale prices vary, so a positive estimate can still end in a loss.
 
 ## Prices and assumptions
 

@@ -317,7 +317,7 @@ export function Material({ method, size = 48 }: { method: Method; size?: number 
             className="materialTip"
             style={{
               left: Math.max(8, Math.min(rect.left + rect.width / 2 - 150, window.innerWidth - 308)),
-              ...(rect.top > 108 ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
+              ...(rect.top > 170 ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
             }}
           >
             <ItemTitle rarity="Currency">{method.label}</ItemTitle>

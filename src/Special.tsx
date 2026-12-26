@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { Dialog, PriceInput } from './controls'
 import { ItemDetails, Material } from './inventory'
-import { currencyAmount, rate, type Unit } from './market'
+import { moneyFor, rate, type Unit } from './market'
 import { quote, type PriceMap } from './engine'
 import type { Item } from './item'
 import { previewSpecial, specialCost, specialCrafts, specialResults } from './special'
@@ -53,8 +53,7 @@ export function SpecialDialog({
   const materials = extra ? (omen === 'OmenOnAbyssRerollOptions' ? [orb, extra] : [extra, orb]) : [orb]
   const cost = specialCost(materials, amounts)
   const total = startCost === null || cost === null ? null : cost + startCost
-  const factor = rate(amounts, unit)
-  const money = (n: number | null) => (n === null || !factor ? '—' : currencyAmount(n / factor, unit))
+  const money = moneyFor(amounts, unit)
   const randomRemoval = action.kind === 'Chaos Orb' || action.kind === 'Annulment'
   return (
     <Dialog title="Special crafts" wide close={close}>

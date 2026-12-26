@@ -21,8 +21,6 @@ export const pct = (p: number) => {
   if (p < 1 && p > 0.9999) return '>99.99%'
   return (p * 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%'
 }
-export const decimal = (n: number) =>
-  n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export function Dialog({
   title,
   close,

@@ -397,6 +397,29 @@ try {
   await check('+11.2 chaos')
   await select('Profit currency').selectOption('div')
   await check('+0.56 div')
+  // This hour is 100 ex/div and 5 ex/chaos. A 0.3 ex Regal falls below
+  // 0.01 div, while the total for a successful craft stays in divines.
+  assert.equal(await regal.locator('.stepCost').innerText(), '0.06 chaos')
+  await regal.locator('.costToggle').click()
+  assert.equal(await report.locator('tbody tr').last().locator('td').nth(3).textContent(), '0.06 chaos')
+  assert.match(await avg.textContent(), /^\d+(?:\.\d{1,2})? div$/)
+  const quantities = await report
+    .locator('tbody td:nth-child(3)')
+    .evaluateAll((cells) => cells.map((c) => c.title))
+  assert(quantities.every((text) => !/\.\d{3,} attempts/.test(text)))
+  await regal.locator('.costToggle').click()
+  const icon = guaranteed.locator('.profit img')
+  const divIcon = await icon.getAttribute('src')
+  await activeSale.fill('24.3e')
+  assert.equal(await guaranteed.locator('.profit').innerText(), '+0.06 chaos')
+  const chaosIcon = await icon.getAttribute('src')
+  assert.notEqual(chaosIcon, divIcon)
+  await activeSale.fill('23.996574e')
+  assert.equal(await guaranteed.locator('.profit').innerText(), '−0.0034 ex')
+  const exIcon = await icon.getAttribute('src')
+  assert.equal(new Set([divIcon, chaosIcon, exIcon]).size, 3)
+  await activeSale.fill('80e')
+  await activeSale.press('Enter')
   await select('Profit currency').selectOption('ex')
   await click(body)
   const detail = page.locator('dialog .finishedItem .inventoryDetails')
@@ -608,13 +631,31 @@ try {
   assert.equal(await rows.locator('.profit').first().textContent(), saleProfit)
   assert.equal(await edit('Maximum life').inputValue(), '100')
   assert.equal(await res.inputValue(), '100')
-  for (const width of [800, 880, 1024, 1210, 1366, 1550]) {
+  const verifyLists = async () => {
+    const [left, right, editor, center] = await Promise.all(
+      ['aside .shelf', '.choices', '.finals .builder', '.finals .shelf'].map((sel) =>
+        page.locator(sel).boundingBox(),
+      ),
+    )
+    assert.equal(right.y, left.y)
+    assert.equal(right.height, left.height)
+    assert(editor.x >= left.x + left.width && editor.x + editor.width <= right.x)
+    assert(center.y >= editor.y + editor.height)
+    return right
+  }
+  for (const width of [800, 880, 975, 976, 1024, 1210, 1366, 1550]) {
     await page.setViewportSize({ width, height: 750 })
+    await verifyLists()
     const overflow = await page
-      .locator('.choice,.priceStrip,.shelf,.lanes,.app,.builder,.craftTop')
+      .locator('.choice,.priceStrip,.shelf,.lanes,.app,.builder,.modifierFields,.laneHead,.craftTop')
       .evaluateAll((nodes) => nodes.filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.className))
     assert.deepEqual(overflow, [], String(width))
   }
+  await page.setViewportSize({ width: 1366, height: 900 })
+  const originalList = await verifyLists()
+  await addGoal('IncreasedMana')
+  await addGoal('ChaosResistance')
+  assert.deepEqual(await verifyLists(), originalList)
   await finals.nth(1).locator('button.icon').click()
   await click('Remove')
   assert.equal(await finals.count(), 2)

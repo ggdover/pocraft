@@ -596,6 +596,8 @@ dialog .method {
 }
 .app {
   --rail: clamp(236px, 26vw, 440px);
+  --list-header: 58px;
+  --list-footer: 64px;
   --gutter: clamp(10px, 1.15vw, 24px);
 
   height: 100vh;
@@ -715,11 +717,11 @@ aside {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 0 14px 20px;
+  padding: 0 14px;
 }
 .shelfTitle {
   padding: 0 12px;
-  min-height: 68px;
+  flex: 0 0 var(--list-header);
   gap: 9px;
 }
 .shelfTitle h2 {
@@ -798,8 +800,8 @@ dialog .itemListing {
   max-height: 160px;
 }
 .add {
-  margin: 17px 3px 0;
-  min-height: 41px;
+  margin: calc((var(--list-footer) - 40px) / 2) 3px;
+  flex: 0 0 40px;
   font-size: 14px;
 }
 main {
@@ -811,11 +813,12 @@ main {
 }
 .bar {
   margin: 0 var(--gutter);
-  min-height: 87px;
+  flex: 0 0 var(--list-header);
   gap: 10px;
 }
 .bar h1 {
-  font-size: 31px;
+  font-size: 23px;
+  margin-right: auto;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -839,8 +842,11 @@ main {
 .bar h1 .baseTitle:hover {
   color: var(--gold);
 }
-.bar .jump {
-  margin-left: 6px;
+.bar button.text {
+  font: 14px var(--serif);
+}
+.specialLink svg {
+  display: none;
 }
 .unit {
   position: relative;
@@ -1810,9 +1816,6 @@ button.jump {
   width: 14px;
   height: 14px;
 }
-.bar {
-  min-height: 69px;
-}
 .choices {
   flex: 1;
 }
@@ -1821,9 +1824,9 @@ main > .empty {
   overflow: auto;
 }
 .quotesBar {
-  flex: none;
-  min-height: 60px;
-  padding: 9px var(--gutter);
+  flex: 0 0 var(--list-footer);
+  min-height: 0;
+  padding: 7px var(--gutter);
   border-top: 1px solid #353331;
   background: #171819;
   gap: 16px;
@@ -1844,6 +1847,12 @@ main > .empty {
   gap: 8px;
   flex: 1;
   min-height: 34px;
+}
+.feedTime span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .feedTime svg {
   color: var(--green);
@@ -2077,25 +2086,26 @@ main > .empty {
   padding-left: 0;
 }
 
-/* The editor stays above the two independently scrolling lists. */
-main .bar {
-  min-height: 55px;
-}
-.bar h1 {
-  font-size: 26px;
-}
-.bar button.text {
-  font: 15px var(--serif);
+/* Only the center column gives up list space to the target editor. */
+.finals .bar {
+  margin: 0;
 }
 .builder {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: min(38vh, 360px);
   flex: none;
-  padding: 0 var(--gutter) 14px;
-  max-height: 34vh;
-  overflow-y: auto;
+  padding-bottom: 12px;
   border-bottom: 1px solid #39352e;
 }
+.modifierFields {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .retained,
-.conditions,
+.findActions,
 .condition,
 .condition label,
 .addCondition,
@@ -2106,49 +2116,69 @@ main .bar {
 }
 .retained {
   color: #b4a897;
-  font: 15px var(--serif);
+  gap: 3px 8px;
   flex-wrap: wrap;
-  gap: 4px 11px;
-  margin-bottom: 12px;
+  margin: 0 0 10px;
+  line-height: 1.25;
 }
 .retained svg {
   height: 14px;
   width: 14px;
-  margin-right: -5px;
 }
 .retained b {
   color: #a6acfb;
   font:
-    15px Fontin,
+    14px Fontin,
     serif;
+  overflow-wrap: anywhere;
 }
 .retained b + b::before {
   content: '·';
   color: #87745e;
-  margin-right: 11px;
+  margin-right: 8px;
 }
 .conditions {
-  gap: 8px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
 }
 .condition {
-  gap: 3px;
-  border: 1px solid #47433d;
+  gap: 4px;
+  border: 1px solid #403c37;
   background: #1b1b1d;
-  padding: 3px 7px 3px 11px;
-  border-radius: 6px;
-  min-height: 40px;
+  padding: 3px 7px 3px 10px;
+  border-radius: 5px;
+  min-height: 38px;
 }
 .condition label {
+  flex: 1;
+  min-width: 0;
   gap: 6px;
   font: 16px var(--serif);
   color: #e0d4bc;
 }
-.condition label > span:first-child {
-  max-width: 22vw;
+.conditionName {
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
+.condition .suffix {
+  min-width: 18px;
+}
+.findActions {
+  gap: 8px;
+  margin-top: 9px;
+}
+.findActions > * {
+  flex: 1;
+  justify-content: center;
+  min-height: 36px;
+}
+.findActions .find {
+  flex: 1.4;
+  padding: 0 5px;
+}
 .condition input {
+  flex: none;
   width: 57px;
   height: 30px;
   text-align: center;
@@ -2172,6 +2202,7 @@ main .bar {
   border-color: #43414a;
 }
 .atLeast {
+  margin-left: auto;
   color: #b6a992;
   font: 13px var(--serif);
 }
@@ -2220,7 +2251,8 @@ main .bar {
 }
 .limit,
 .balance {
-  margin: 6px 0 -4px 2px;
+  margin: 5px 0 0 2px;
+  font-size: 13px;
   color: var(--second);
 }
 .limit {
@@ -2241,12 +2273,17 @@ main .bar {
   padding: 0 var(--gutter);
 }
 .finals {
+  container: finals / inline-size;
   background: #151516;
   border-right: 1px solid var(--line);
   padding-bottom: 12px;
 }
+.methods .laneHead {
+  flex: 0 0 var(--list-header);
+  min-height: 0;
+}
 .laneHead {
-  min-height: 52px;
+  min-height: 46px;
   gap: 9px;
 }
 .laneHead h2 {
@@ -2599,7 +2636,7 @@ button.oddsGlance svg {
 }
 @media (max-width: 1210px) {
   aside {
-    padding: 0 9px 14px;
+    padding-inline: 9px;
   }
   .base .inventoryDetails .itemTitle {
     font-size: 16px;
@@ -2607,9 +2644,7 @@ button.oddsGlance svg {
   .priceHint {
     display: none;
   }
-  .bar .jump span {
-    display: none;
-  }
+
   .condition label,
   .addCondition {
     font-size: 14px;
@@ -2663,9 +2698,7 @@ button.oddsGlance svg {
   .goalTitle {
     font-size: 14px;
   }
-  .bar h1 {
-    font-size: 22px;
-  }
+
   .conditions {
     gap: 5px;
   }
@@ -2686,12 +2719,11 @@ button.oddsGlance svg {
 }
 @media (max-height: 790px) {
   .app {
+    --list-header: 46px;
+    --list-footer: 54px;
     grid-template-rows: 55px minmax(0, 1fr);
   }
-  main .bar,
-  .shelfTitle {
-    min-height: 44px;
-  }
+
   .laneHead {
     min-height: 42px;
   }
@@ -2702,7 +2734,108 @@ button.oddsGlance svg {
     padding-bottom: 9px;
   }
   .quotesBar {
-    min-height: 50px;
     padding-block: 6px;
+  }
+}
+
+@container finals (max-width: 425px) {
+  .bar .jump span {
+    display: none;
+  }
+}
+@container finals (max-width: 325px) {
+  .bar h1 {
+    font-size: 20px;
+  }
+  .bar .specialLink span {
+    display: none;
+  }
+  .bar .specialLink svg {
+    display: block;
+  }
+  .retained {
+    gap: 3px 6px;
+  }
+  .retained b {
+    font-size: 13px;
+  }
+  .condition .tierMark {
+    display: none;
+  }
+  .findActions {
+    gap: 6px;
+  }
+  .findActions .find {
+    gap: 3px;
+  }
+}
+@container finals (max-width: 265px) {
+  .bar {
+    gap: 6px;
+  }
+  .bar h1 {
+    font-size: 17px;
+  }
+  .retained b + b::before {
+    display: none;
+  }
+  .retained b + b {
+    padding-left: 22px;
+  }
+
+  .findActions .find svg {
+    display: none;
+  }
+  .conditionName {
+    font-size: 13px;
+  }
+  .condition label {
+    gap: 3px;
+  }
+  .atLeast {
+    font-size: 12px;
+  }
+  .condition {
+    padding-left: 6px;
+  }
+  .addCondition {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 975px) {
+  .app {
+    --list-header: 64px;
+  }
+}
+@container methods (max-width: 370px) {
+  .steps.longSteps {
+    gap: 3px;
+  }
+  .longSteps .token {
+    height: 35px;
+    width: 35px;
+  }
+  .longSteps .material {
+    height: 31px;
+    width: 31px;
+  }
+  .longSteps svg.arrow {
+    width: 10px;
+  }
+  .longSteps .stepCost {
+    font-size: 11px;
+  }
+
+  .laneHead {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    row-gap: 0;
+    padding: 4px 0;
+  }
+  .laneHead .count {
+    justify-self: start;
+  }
+  .laneHead .quickSort {
+    grid-column: 1/-1;
   }
 }

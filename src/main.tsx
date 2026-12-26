@@ -6,6 +6,7 @@ import {
   ChartCandlestick,
   Settings2,
   LockKeyhole,
+  Hammer,
   Pencil,
   Plus,
   Trash2,
@@ -327,6 +328,39 @@ function Planner() {
     exchangeLabel: feed.label,
     close: () => dialog(),
   }
+  const baseHeader = (
+    <header className="bar row">
+      <h1 aria-label={item.base}>
+        <button
+          className="baseTitle"
+          title={'View or edit ' + item.name}
+          aria-label="Base details"
+          onClick={() => dialog('item')}
+        >
+          <span>{item.base}</span>
+          <ChevronDown />
+        </button>
+      </h1>
+      <button
+        className="text jump"
+        title="View this base’s modifier pool on PoE2DB"
+        aria-label="PoE2DB weights"
+        onClick={() => launch(weightsLink(item))}
+      >
+        PoE2DB <span>weights</span>
+        <ArrowUpRight />
+      </button>
+      <button
+        className="text specialLink"
+        aria-label="Special crafts"
+        title="Special crafts"
+        onClick={() => dialog('special')}
+      >
+        <Hammer />
+        <span>Special crafts</span>
+      </button>
+    </header>
+  )
   if (!board)
     return (
       <div className="empty">
@@ -412,41 +446,20 @@ function Planner() {
       </aside>
       <main>
         {active ? (
-          <>
-            <header className="bar row">
-              <h1 aria-label={item.base}>
-                <button
-                  className="baseTitle"
-                  title={'View or edit ' + item.name}
-                  aria-label="Base details"
-                  onClick={() => dialog('item')}
-                >
-                  <span>{item.base}</span>
-                  <ChevronDown />
-                </button>
-              </h1>
-              <button
-                className="text jump"
-                title="View this base’s modifier pool on PoE2DB"
-                aria-label="PoE2DB weights"
-                onClick={() => launch(weightsLink(item))}
-              >
-                PoE2DB <span>weights</span>
-                <ArrowUpRight />
-              </button>
-              <button className="text push" onClick={() => dialog('special')}>
-                Special crafts
-              </button>
-            </header>
-            {item.blocked ? (
+          item.blocked ? (
+            <>
+              {baseHeader}
               <div className="empty">
                 <LockKeyhole />
                 <h2>Inspection only</h2>
                 <p>{item.blocked}</p>
                 <button onClick={() => dialog('edit')}>Review item text</button>
               </div>
-            ) : (
-              <>
+            </>
+          ) : (
+            <div className="lanes">
+              <section className="finals" aria-label="Finished items">
+                {baseHeader}
                 <FinalEditor
                   key={index + ':' + item.raw + ':' + which + ':' + revision}
                   item={item}
@@ -454,133 +467,129 @@ function Planner() {
                   initial={selected ?? []}
                   find={find}
                 />
-                <div className="lanes">
-                  <section className="finals" aria-label="Finished items">
-                    <div className="laneHead row">
-                      <h2>Finished items</h2>
-                      <span className="count">{finals.length}</span>
-                      <span className="newLegend push">New mod</span>
-                    </div>
-                    <div className="shelf" key={index + ':' + item.raw}>
-                      {finals.map((wishes, i) => {
-                        const key = finalKey(wishes)
-                        return (
-                          <FinalCard
-                            key={key}
-                            item={item}
-                            choices={options}
-                            plan={plan}
-                            wishes={wishes}
-                            selected={i === which}
-                            select={() => {
-                              update({ activeFinal: i })
-                              reset((n) => n + 1)
-                            }}
-                            remove={() => {
-                              setRemoveIndex(i)
-                              dialog('removeFinal')
-                            }}
-                            trade={openTrade}
-                            quote={(price, u) =>
-                              update({ amounts: { ...plan.amounts, [key]: price, [key + 'Unit']: u } })
-                            }
-                          />
-                        )
-                      })}
-                      {!finals.length && (
-                        <div className="empty">
-                          <p>Set your minimums above and choose Find crafts to add a finished item.</p>
-                        </div>
-                      )}
-                    </div>
-                  </section>
-                  <section className="methods" aria-label="Crafting routes">
-                    <div className="laneHead row">
-                      <h2>Crafting steps</h2>
-                      <span className="count">{ranked.length}</span>
-                      <label className="check push">
-                        <input
-                          type="checkbox"
-                          checked={includeOmens}
-                          onChange={(e) => toggleOmens(e.target.checked)}
-                        />
-                        Omens
-                      </label>
-                      <select
-                        className="quickSort"
-                        aria-label="Order crafts"
-                        value={sort}
-                        onChange={(e) => setSort(e.target.value)}
-                      >
-                        <option value="Average cost">
-                          {quote(inEx(amounts, 'base')) === null ? 'Lowest materials' : 'Lowest cost'}
-                        </option>
-                        <option value="Hit chance">Best odds</option>
-                        <option value="Total profit">Highest profit</option>
-                        <option value="Total material cost">Material cost</option>
-                        <option>Crafting steps</option>
-                      </select>
-                    </div>
-                    <div
-                      className="choices"
-                      ref={list}
-                      onScroll={(e) => {
-                        const el = e.currentTarget
-                        if (limit < ranked.length && el.scrollHeight - el.scrollTop - el.clientHeight < 450)
-                          setLimit((n) => n + 32)
-                      }}
-                    >
-                      {(missing || rows.some((r) => r.steps.some((s) => s.method.placeholder))) && (
-                        <label className="check estimation">
-                          <input
-                            type="checkbox"
-                            checked={plan.approx}
-                            onChange={(e) => update({ approx: e.target.checked })}
-                          />
-                          Estimate missing weights at 1,000
-                        </label>
-                      )}
-                      {depth && depth > 3 ? (
-                        <small>Long crafts use one Exalted Orb variant throughout.</small>
-                      ) : null}
-                      <MetricHelp>
-                        {ranked.slice(0, limit).map((row) => (
-                          <Choice
-                            key={index + ':' + which + ':' + row.id}
-                            row={row}
-                            amounts={amounts}
-                            item={item}
-                            unit={unit}
-                            openOdds={showOdds}
-                            open={(prices = false) => {
-                              setStartAtPrices(prices)
-                              inspect(row.id)
-                            }}
-                          />
-                        ))}
-                      </MetricHelp>
-                      {limit < ranked.length && (
-                        <button className="text more" onClick={() => setLimit((n) => n + 32)}>
-                          More routes
-                        </button>
-                      )}
-                      {!ranked.length && (
-                        <div className="empty">
-                          <h2>{selected ? 'No matching crafts' : 'Choose a finished item'}</h2>
-                          <p>
-                            {reason ||
-                              (missing
-                                ? 'This pool has missing weights. Enable estimates to explore it.'
-                                : 'Review the modifier minimums and available affix slots.')}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </section>
+                <div className="laneHead row">
+                  <h2>Finished items</h2>
+                  <span className="count">{finals.length}</span>
+                  <span className="newLegend push">New mod</span>
                 </div>
-              </>
-            )}
-          </>
+                <div className="shelf" key={index + ':' + item.raw}>
+                  {finals.map((wishes, i) => {
+                    const key = finalKey(wishes)
+                    return (
+                      <FinalCard
+                        key={key}
+                        item={item}
+                        choices={options}
+                        plan={plan}
+                        wishes={wishes}
+                        selected={i === which}
+                        select={() => {
+                          update({ activeFinal: i })
+                          reset((n) => n + 1)
+                        }}
+                        remove={() => {
+                          setRemoveIndex(i)
+                          dialog('removeFinal')
+                        }}
+                        trade={openTrade}
+                        quote={(price, u) =>
+                          update({ amounts: { ...plan.amounts, [key]: price, [key + 'Unit']: u } })
+                        }
+                      />
+                    )
+                  })}
+                  {!finals.length && (
+                    <div className="empty">
+                      <p>Set your minimums above and choose Find crafts to add a finished item.</p>
+                    </div>
+                  )}
+                </div>
+              </section>
+              <section className="methods" aria-label="Crafting routes">
+                <div className="laneHead row">
+                  <h2>Crafting steps</h2>
+                  <span className="count">{ranked.length}</span>
+                  <label className="check push">
+                    <input
+                      type="checkbox"
+                      checked={includeOmens}
+                      onChange={(e) => toggleOmens(e.target.checked)}
+                    />
+                    Omens
+                  </label>
+                  <select
+                    className="quickSort"
+                    aria-label="Order crafts"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value)}
+                  >
+                    <option value="Average cost">
+                      {quote(inEx(amounts, 'base')) === null ? 'Lowest materials' : 'Lowest cost'}
+                    </option>
+                    <option value="Hit chance">Best odds</option>
+                    <option value="Total profit">Highest profit</option>
+                    <option value="Total material cost">Material cost</option>
+                    <option>Crafting steps</option>
+                  </select>
+                </div>
+                <div
+                  className="choices"
+                  ref={list}
+                  onScroll={(e) => {
+                    const el = e.currentTarget
+                    if (limit < ranked.length && el.scrollHeight - el.scrollTop - el.clientHeight < 450)
+                      setLimit((n) => n + 32)
+                  }}
+                >
+                  {(missing || rows.some((r) => r.steps.some((s) => s.method.placeholder))) && (
+                    <label className="check estimation">
+                      <input
+                        type="checkbox"
+                        checked={plan.approx}
+                        onChange={(e) => update({ approx: e.target.checked })}
+                      />
+                      Estimate missing weights at 1,000
+                    </label>
+                  )}
+                  {depth && depth > 3 ? (
+                    <small>Long crafts use one Exalted Orb variant throughout.</small>
+                  ) : null}
+                  <MetricHelp>
+                    {ranked.slice(0, limit).map((row) => (
+                      <Choice
+                        key={index + ':' + which + ':' + row.id}
+                        row={row}
+                        amounts={amounts}
+                        item={item}
+                        unit={unit}
+                        openOdds={showOdds}
+                        open={(prices = false) => {
+                          setStartAtPrices(prices)
+                          inspect(row.id)
+                        }}
+                      />
+                    ))}
+                  </MetricHelp>
+                  {limit < ranked.length && (
+                    <button className="text more" onClick={() => setLimit((n) => n + 32)}>
+                      More routes
+                    </button>
+                  )}
+                  {!ranked.length && (
+                    <div className="empty">
+                      <h2>{selected ? 'No matching crafts' : 'Choose a finished item'}</h2>
+                      <p>
+                        {reason ||
+                          (missing
+                            ? 'This pool has missing weights. Enable estimates to explore it.'
+                            : 'Review the modifier minimums and available affix slots.')}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
+          )
         ) : (
           <div className="empty">
             <h2>No bases yet</h2>
@@ -589,7 +598,10 @@ function Planner() {
           </div>
         )}
         <footer className="quotesBar">
-          <label className="unit" title="Show total profit in">
+          <label
+            className="unit"
+            title="Display costs and profit in this currency. Values below 0.01 use a smaller currency."
+          >
             <Orb unit={unit} size={22} />
             <select
               aria-label="Profit currency"

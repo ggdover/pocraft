@@ -25,6 +25,13 @@ export function FinalEditor({
   }))
   const available = choices.filter((t) => !(t.family in values))
   const fields = Object.keys(values).flatMap((f) => choices.filter((t) => t.family === f))
+  const fieldList = useRef<HTMLDivElement>(null)
+  const previousCount = useRef(fields.length)
+  useEffect(() => {
+    const list = fieldList.current
+    if (list && fields.length > previousCount.current) list.scrollTop = list.scrollHeight
+    previousCount.current = fields.length
+  }, [fields.length])
   const wanted = fields.flatMap((t) => {
     const min = values[t.family] === '' ? NaN : +values[t.family]
     if (t.family === totalRes && (min === base || !Number.isFinite(min))) return []
@@ -46,80 +53,91 @@ export function FinalEditor({
         if (wanted.length && !invalid) find(wanted)
       }}
     >
-      {!!kept.length && (
-        <div className="retained" aria-label="Retained modifiers">
-          <LockKeyhole /> <span>On base</span>
-          {kept.map((m, i) => (
-            <b key={i} title={item.mods[i].text}>
-              {m}
-            </b>
-          ))}
-        </div>
-      )}
-      <div className="conditions">
-        {fields.map((t) => {
-          const isTotal = t === total
-          const percent = t.tier.text.includes('%')
-          const v = values[t.family]
-          const tier = t.tiers.find((r) => r.low === +v)
-          const id = 'tiers-' + t.family
-          return (
-            <div key={t.family} className={'condition' + (isTotal && minimum === base ? ' inherited' : '')}>
-              <label title={isTotal ? 'Fire + cold + lightning. Chaos does not count.' : t.label}>
-                <span>{isTotal ? 'Total elemental res.' : t.label}</span>
-                {!t.alternatives && (
-                  <>
-                    <span className="atLeast">min</span>
-                    <input
-                      type="number"
-                      aria-label={t.label}
-                      min={isTotal ? base : t.min}
-                      required={!isTotal}
-                      step={isTotal ? 1 : 'any'}
-                      placeholder={isTotal ? String(base) : 'Min'}
-                      list={isTotal ? undefined : id}
-                      value={v}
-                      onFocus={(e) => e.currentTarget.select()}
-                      onBlur={() => {
-                        if (isTotal && (v === '' || +v < base)) set({ ...values, [t.family]: String(base) })
-                      }}
-                      onChange={(e) => set({ ...values, [t.family]: e.target.value })}
-                    />
-                    {percent && <span>%</span>}
-                    {tier && <span className="tierMark">T{tier.rank}+</span>}
-                    {!isTotal && (
-                      <datalist id={id}>
-                        {t.tiers
-                          .slice()
-                          .reverse()
-                          .map((r) => (
-                            <option key={r.rank} value={r.low}>
-                              T{r.rank} · {r.low}–{r.high}
-                            </option>
-                          ))}
-                      </datalist>
-                    )}
-                  </>
+      <div className="modifierFields" ref={fieldList}>
+        {!!kept.length && (
+          <div className="retained" aria-label="Retained modifiers">
+            <LockKeyhole aria-label="On base" />
+            {kept.map((m, i) => (
+              <b key={i} title={item.mods[i].text}>
+                {m}
+              </b>
+            ))}
+          </div>
+        )}
+        <div className="conditions">
+          {fields.map((t) => {
+            const isTotal = t === total
+            const percent = t.tier.text.includes('%')
+            const v = values[t.family]
+            const tier = t.tiers.find((r) => r.low === +v)
+            const id = 'tiers-' + t.family
+            return (
+              <div key={t.family} className={'condition' + (isTotal && minimum === base ? ' inherited' : '')}>
+                <label title={isTotal ? 'Fire + cold + lightning. Chaos does not count.' : t.label}>
+                  <span className="conditionName">{isTotal ? 'Total elemental res.' : t.label}</span>
+                  {tier && <span className="tierMark">T{tier.rank}+</span>}
+                  {!t.alternatives && (
+                    <>
+                      <span className="atLeast">min</span>
+                      <input
+                        type="number"
+                        aria-label={t.label}
+                        min={isTotal ? base : t.min}
+                        required={!isTotal}
+                        step={isTotal ? 1 : 'any'}
+                        placeholder={isTotal ? String(base) : 'Min'}
+                        list={isTotal ? undefined : id}
+                        value={v}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onBlur={() => {
+                          if (isTotal && (v === '' || +v < base)) set({ ...values, [t.family]: String(base) })
+                        }}
+                        onChange={(e) => set({ ...values, [t.family]: e.target.value })}
+                      />
+                      {percent && <span className="suffix">%</span>}
+                      {!isTotal && (
+                        <datalist id={id}>
+                          {t.tiers
+                            .slice()
+                            .reverse()
+                            .map((r) => (
+                              <option key={r.rank} value={r.low}>
+                                T{r.rank} · {r.low}–{r.high}
+                              </option>
+                            ))}
+                        </datalist>
+                      )}
+                    </>
+                  )}
+                </label>
+                {!isTotal && (
+                  <button
+                    type="button"
+                    className="icon"
+                    title={'Remove ' + t.label}
+                    aria-label={'Remove ' + t.label}
+                    onClick={() => {
+                      const next = { ...values }
+                      delete next[t.family]
+                      set(next)
+                    }}
+                  >
+                    <X />
+                  </button>
                 )}
-              </label>
-              {!isTotal && (
-                <button
-                  type="button"
-                  className="icon"
-                  title={'Remove ' + t.label}
-                  aria-label={'Remove ' + t.label}
-                  onClick={() => {
-                    const next = { ...values }
-                    delete next[t.family]
-                    set(next)
-                  }}
-                >
-                  <X />
-                </button>
-              )}
-            </div>
-          )
-        })}
+              </div>
+            )
+          })}
+        </div>
+        {total && minimum > base && (
+          <small className={minimum > max ? 'limit' : 'balance'} role="status">
+            {minimum > max
+              ? 'Regular affixes can reach ' + max + '% on this base. You can still save the target.'
+              : base + '% on base · ' + (minimum - base) + '% more needed · ' + sources.join(' / ')}
+          </small>
+        )}
+      </div>
+      <div className="findActions">
         {!!available.length && (
           <label className="addCondition">
             <Plus /> Modifier
@@ -151,13 +169,6 @@ export function FinalEditor({
           Find crafts <ChevronRight />
         </button>
       </div>
-      {total && minimum > base && (
-        <small className={minimum > max ? 'limit' : 'balance'} role="status">
-          {minimum > max
-            ? 'Regular affixes can reach ' + max + '% on this base. You can still save the target.'
-            : base + '% on base · ' + (minimum - base) + '% more needed · ' + sources.join(' / ')}
-        </small>
-      )}
     </form>
   )
 }

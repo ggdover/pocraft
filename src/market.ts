@@ -40,11 +40,39 @@ export function rate(values: PriceMap, unit: Unit) {
   return n > 0 && Number.isFinite(n) ? n : null
 }
 
+const twoDecimals = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
+const tinyExalts = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2 })
+
+export function currencyNumber(value: number, unit: Unit) {
+  if (value > 0 && value < 0.01) return unit === 'ex' ? tinyExalts.format(value) : '<0.01'
+  return twoDecimals.format(value)
+}
+
 export function currencyAmount(n: number, unit: Unit, signed = false) {
-  const digits = Math.abs(n) < 0.01 ? 5 : unit === 'div' ? 4 : 2
-  const amount = Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: digits })
   const sign = n < 0 ? '−' : n > 0 && signed ? '+' : ''
-  return sign + (amount === '0' && n !== 0 ? '<0.00001' : amount) + ' ' + unit
+  return sign + currencyNumber(Math.abs(n), unit) + ' ' + unit
+}
+
+// The planner stores costs in exalts. Pick a readable unit for each unrounded
+// value independently, using only rates from this league and exchange hour.
+export function displayPrice(exalts: number | null, unit: Unit, amounts: PriceMap, signed = false) {
+  let factor = rate(amounts, unit)
+  if (exalts === null || !Number.isFinite(exalts) || !factor) return { unit, text: '—' }
+  if (exalts !== 0 && unit !== 'ex' && Math.abs(exalts) / factor < 0.01) {
+    const chaos = unit === 'div' ? rate(amounts, 'chaos') : null
+    if (chaos && Math.abs(exalts) / chaos >= 0.01) {
+      unit = 'chaos'
+      factor = chaos
+    } else {
+      unit = 'ex'
+      factor = 1
+    }
+  }
+  return { unit, text: currencyAmount(exalts / factor, unit, signed) }
+}
+
+export function moneyFor(amounts: PriceMap, unit: Unit) {
+  return (value: number | null, signed = false) => displayPrice(value, unit, amounts, signed).text
 }
 
 export function inEx(values: PriceMap, key: string) {

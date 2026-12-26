@@ -6,12 +6,11 @@ import { pct } from './controls'
 import type { PriceMap } from './engine'
 import { Art, Material } from './inventory'
 import type { Item } from './item'
-import { currencyAmount, rate, type Unit } from './market'
+import { currencyAmount, moneyFor, rate, type Unit } from './market'
 import { resultLine, type Route, type Step } from './routes'
 
 const preciseOdds = (p: number) => +(100 * p).toPrecision(6) + '%'
-export const amount = (n: number, precision = 2) =>
-  n.toLocaleString('en-US', { maximumFractionDigits: precision })
+export const amount = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 
 function oddsLine(row: Route) {
   const { method } = row.steps[0]
@@ -30,12 +29,6 @@ function oddsNote(step: Step) {
 }
 
 type Metrics = { row: Route; data: Breakdown; amounts: PriceMap; unit: Unit }
-
-function moneyFor(amounts: PriceMap, unit: Unit) {
-  const exchange = rate(amounts, unit)
-  return (value: number | null, signed = false) =>
-    value === null || !exchange ? '—' : currencyAmount(value / exchange, unit, signed)
-}
 
 export function AverageCost({ row, data, amounts, unit, compact }: Metrics & { compact?: boolean }) {
   const money = moneyFor(amounts, unit)
@@ -184,14 +177,8 @@ function SuccessChance({ row, data }: Pick<Metrics, 'row' | 'data'>) {
             )
           )}
           <p>
-            {+data.attempts.toFixed(4) === data.batch
-              ? 'The default is the average number of tries.'
-              : 'We round the average of ' +
-                amount(data.attempts, 4) +
-                ' tries up to ' +
-                amount(data.batch) +
-                '.'}{' '}
-            Edit the count to test your supply of bases. Average cost and profit stay the same.
+            The default uses the average number of tries, rounded up to a whole base. Edit the count to test
+            your supply of bases. Average cost and profit stay the same.
           </p>
         </MetricInfo>
       </div>
@@ -322,11 +309,7 @@ export function CostPanel({
                 </td>
                 <td
                   title={
-                    amount(reach * 100, 5) +
-                    '% of attempts × ' +
-                    amount(data.attempts, 6) +
-                    ' attempts = ' +
-                    amount(quantity, 6)
+                    pct(reach) + ' of attempts × ' + amount(data.attempts) + ' attempts ≈ ' + amount(quantity)
                   }
                 >
                   {amount(quantity)}

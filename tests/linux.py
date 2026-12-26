@@ -43,7 +43,11 @@ def check():
             document.querySelector('.find').click()
             return false
           }
-          return document.querySelectorAll('.finalCard').length === 2 &&
+          const left = document.querySelector('aside .shelf').getBoundingClientRect()
+          const right = document.querySelector('.choices').getBoundingClientRect()
+          const editor = document.querySelector('.finals .builder').getBoundingClientRect()
+          return left.top === right.top && left.bottom === right.bottom && editor.right <= right.left &&
+            document.querySelectorAll('.finalCard').length === 2 &&
             document.querySelectorAll('.finalItem.selected .added').length === 3 &&
             Number(document.querySelector('.methods .count')?.textContent) > 100 &&
             Number(document.querySelector('.attemptsGlance b')?.textContent.replaceAll(',','')) > 1

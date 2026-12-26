@@ -7,6 +7,8 @@ import { parseItem, tradeClass, type Tier } from '../src/item'
 import { cutoff, eligible, price, targetTier, simulate, strategies, targets, value } from '../src/engine'
 import {
   exchange,
+  displayPrice,
+  currencyNumber,
   tradeLink,
   plannerSettings,
   tradeTypes,
@@ -1549,4 +1551,30 @@ test('target prices migrate from older boards and stay separate by goal, league 
   assert.equal(restored.amounts[key], '17')
   assert.equal(restored.amounts[sequence.saleKey], '91')
   assert.equal(withFinals(fresh(swift.raw, false, 'Standard')).amounts[key], undefined)
+})
+
+test('select the smallest needed currency before rounding, keeping the requested unit at 0.01', () => {
+  const rates = { [DIV]: '300', [CHAOS]: '5' }
+  assert.equal(displayPrice(3.426, 'ex', rates).text, '3.43 ex')
+  assert.equal(displayPrice(1027.8, 'div', rates).text, '3.43 div')
+  assert.equal(displayPrice(17.13, 'chaos', rates).text, '3.43 chaos')
+  assert.deepEqual(displayPrice(3, 'div', rates), { unit: 'div', text: '0.01 div' })
+  assert.deepEqual(displayPrice(2.999, 'div', rates), { unit: 'chaos', text: '0.6 chaos' })
+  assert.equal(displayPrice(0.05, 'div', rates).text, '0.01 chaos')
+  assert.equal(displayPrice(0.05, 'chaos', rates).text, '0.01 chaos')
+  assert.equal(displayPrice(0.0499, 'div', rates).text, '0.05 ex')
+  assert.equal(displayPrice(0.0499, 'chaos', rates).text, '0.05 ex')
+  assert.equal(displayPrice(0.003426, 'div', rates).text, '0.0034 ex')
+  assert.equal(displayPrice(0.000000123, 'ex', rates).text, '0.00000012 ex')
+  assert.equal(currencyNumber(0.0099, 'div'), '<0.01')
+})
+test('small profits and losses use matching units, with zero and unknown rates kept distinct', () => {
+  const rates = { [DIV]: '300', [CHAOS]: '5' }
+  assert.deepEqual(displayPrice(-0.2, 'div', rates, true), { unit: 'chaos', text: '−0.04 chaos' })
+  assert.equal(displayPrice(0.2, 'div', rates, true).text, '+0.04 chaos')
+  assert.equal(displayPrice(0, 'div', rates, true).text, '0 div')
+  assert.equal(displayPrice(0.3, 'div', { [DIV]: '300' }).text, '0.3 ex')
+  assert.equal(displayPrice(0.3, 'div', {}).text, '—')
+  assert.equal(displayPrice(null, 'ex', rates).text, '—')
+  assert.equal(displayPrice(0.3, 'div', { [DIV]: '20', [CHAOS]: '5' }).text, '0.02 div')
 })

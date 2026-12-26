@@ -262,11 +262,11 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Compare costs</h3>
       <p>
-        Set minimums above the finished items. The base keeps its existing modifiers. Total elemental
-        resistance adds fire, cold and lightning. All elemental resistances contribute three times their roll.
-        Choose <b>Find crafts</b> to add a target. Change the minimums and repeat to keep another version
-        alongside it. Select a finished item to compare routes. The cheapest priced route appears first.
-        Without a base price, the list compares materials per success.
+        Set minimums in the middle column above the finished items. The base keeps its existing modifiers.
+        Total elemental resistance adds fire, cold and lightning. All elemental resistances contribute three
+        times their roll. Choose <b>Find crafts</b> to add a target. Change the minimums and repeat to keep
+        another version alongside it. Select a finished item to compare routes. The cheapest priced route
+        appears first. Without a base price, the list compares materials per success.
       </p>
       <p>
         Click the success percentage to see which tiers can roll and how a material’s minimum modifier level
@@ -280,6 +280,11 @@ export function Help({ close }: { close: () => void }) {
         across qualifying outcomes.
       </p>
       <h3>Read the profit</h3>
+      <p>
+        Costs, profit and average attempts are rounded for display only. Amounts below 0.01 div appear in
+        chaos. Below 0.01 chaos, or if its rate is missing, they appear in exalts. Very small exalt amounts
+        keep extra digits.
+      </p>
       <p>
         <b>Avg. attempts</b> is the average number of fresh bases for one success. Retrying on the same base
         still counts as one attempt. <b>Avg. cost</b> is the average spend per finished item. Choose{' '}
@@ -326,7 +331,7 @@ export function Help({ close }: { close: () => void }) {
         Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.15.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.15.1 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

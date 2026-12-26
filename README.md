@@ -17,9 +17,9 @@ The screenshot uses illustrative equipment prices of 20 ex per base and 5 div pe
 ## Try it without PoE 2
 
 1. Choose **Add base → 35% speed boots** on the left. The editor keeps the base’s 35% movement speed and 34% fire resistance. **Trade** opens a search in your browser. Enter the cost of one fresh base in **Buy**.
-2. On the right, click **Maximum life** under **Prefixes**, then choose **T3**. Under **Suffixes**, choose **T3** for **Lightning resistance** and **Cold resistance**. Choose **Find crafts**. Each successful item needs at least 100 life, 31% lightning resistance and 31% cold resistance.
+2. On the right, click **Maximum life** under **Prefixes**, then choose **T3**. Under **Suffixes**, choose **T3** for **Lightning resistance** and **Cold resistance**. The middle column updates after each selection. Each successful item needs at least 100 life, 31% lightning resistance and 31% cold resistance.
 3. Enter the estimated value of one success in **Sell**. Every matching route in the middle column uses that sale price. Click **Refresh prices** to update material costs. Choose **Expand costs** to check the arithmetic.
-4. Click the × beside maximum life. Click each selected resistance and change its tier to **T1**, then choose **Find crafts** again. The resulting boots need at least 41% cold and 41% lightning resistance.
+4. Click the × beside maximum life. Click each selected resistance and change its tier to **T1**. The resulting boots need at least 41% cold and 41% lightning resistance.
 
 ![Boots with T1 cold and lightning resistance selected](docs/elemental-target.png)
 
@@ -27,11 +27,13 @@ The screenshot uses illustrative equipment prices of 20 ex per base and 5 div pe
 
 Search by name or browse **Prefixes** and **Suffixes**. Click a modifier to reveal its tiers. Each row gives the roll range, required item level and base spawn weight. Click a tier to select it. Checkmarks and teal shading show all tiers that count. The gold edge marks the minimum you selected. Click the modifier again or press Esc to collapse it.
 
-Locks at the top mark explicit modifiers already on the base. Locks beside individual tiers mark rolls above the base’s item level. The counters include existing and selected affixes. When all three slots on one side are full, you can still edit your selected tiers. **Clear** removes your selections and keeps the base intact.
+Gray rows with locks show the base’s explicit modifiers in **Final modifiers** and in the prefix and suffix lists. They show the actual roll, such as 34% fire resistance. You can search for them, but their values are fixed. Locks beside individual tiers mark rolls above the base’s item level. The counters include existing and selected affixes. When all three slots on one side are full, you can still edit your selected tiers. **Clear** removes your selections and keeps the base intact.
 
-**Find crafts** applies your changes and saves one target per base. Editing a target hides the previous results until you apply the new requirements. A sale quote belongs to its exact combination of requirements and league. Recreate that combination to reuse its quote.
+![Fixed fire resistance alongside available suffixes](docs/locked-modifiers.png)
 
-Older plans with grouped modifiers, total elemental resistance or custom roll minimums open for review. The editor keeps supported explicit modifiers and suggests the whole tier for a custom minimum. Choose any replacement affixes and click **Find crafts** to apply. The original saved copy and its prices remain in the library.
+PoCraft saves one target per base. Choosing a tier, changing it or removing a modifier immediately updates the routes, odds, costs and finished-item trade filters. A sale quote belongs to its exact combination of requirements and league. Recreate that combination to reuse its quote.
+
+Older plans with grouped modifiers, total elemental resistance or custom roll minimums open for review. The editor keeps supported explicit modifiers and suggests the whole tier for a custom minimum. Select a tier to apply the revised target to your working copy. The original saved copy and its prices remain in the library.
 
 **Save plan** in craft details keeps a separate snapshot. Opening a saved plan adds a working copy. SQLite stores this data under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
 
@@ -95,13 +97,13 @@ Click a sequence in the middle column to see a full example of a successful item
 
 ## Choosing and pricing tiers
 
-Try **Add base → T1 Strength boots** for an example with T1 cold resistance selected. Click **Cold resistance** in the top summary and choose **T3** to broaden the target. Click **Find crafts** to compare the new odds and costs.
+Try **Add base → T1 Strength boots** for an example with T1 cold resistance selected. Click **Cold resistance** in the top summary and choose **T3** to broaden the target. The middle column immediately shows the new odds and costs.
 
 ![The three accepted cold resistance tiers on level 82 boots](docs/resistance-target.png)
 
 The picker offers explicit modifiers. A real **All elemental resistances** affix is available on eligible items. Selecting cold and lightning separately requires both affixes. The planner counts every value in each accepted tier.
 
-**Trade** above **Find crafts** uses the lowest roll in each selected tier. For example, T3 cold resistance on these boots gives a 31% minimum. Known tiers on retained modifiers also use their lowest rolls for resale comparisons. Base searches keep the original rolls. Check the filters on the site, especially if a modifier lacks a trade ID. PoCraft never reads the listings.
+**Trade** beside **Sell** uses the lowest roll in each selected tier. For example, T3 cold resistance on these boots gives a 31% minimum. Known tiers on retained modifiers also use their lowest rolls for resale comparisons. Base searches keep the original rolls. Check the filters on the site, especially if a modifier lacks a trade ID. PoCraft never reads the listings.
 
 ## Cost per successful craft
 

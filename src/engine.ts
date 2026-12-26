@@ -64,6 +64,15 @@ const names: Record<string, string> = {
   IncreasedCastSpeed: 'Cast speed',
 }
 
+export function modifierLabel(tier: Tier) {
+  return (
+    names[tier.family] ||
+    shape(tier.text)
+      .replace(/^\+?#%?\s*(to )?/, '')
+      .replace(/^./, (s) => s.toUpperCase())
+  )
+}
+
 // Each member has its own T1 threshold. In particular a T1 chaos roll
 // must never make a lower elemental tier qualify at the same percentage.
 const suffixGroups = [
@@ -95,11 +104,9 @@ export function explicitTargets(item: Item): Target[] {
     if (simple.split('#').length !== 2 || !tiers.every((t) => shape(t.text) === simple)) continue
     const ranges = tiers.map((t) => ({ ...bounds(t.text)!, rank: rankOf(t, item.pool) }))
     if (ranges.some((r) => r.rank == null)) continue
-    const label =
-      names[family] || simple.replace(/^\+?#%?\s*(to )?/, '').replace(/^./, (s) => s.toUpperCase())
     result.push({
       family,
-      label,
+      label: modifierLabel(tier),
       min: Math.min(...ranges.map((r) => r.low)),
       max: Math.max(...ranges.map((r) => r.high)),
       tiers: ranges.map(({ rank, low, high }) => ({ rank: rank!, low, high })).sort((a, b) => a.low - b.low),

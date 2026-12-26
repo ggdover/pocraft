@@ -81,7 +81,7 @@ export function solve(item: Item, choices: Target[], wishes: Wish[], approximate
   if (item.blocked) return empty(item.blocked)
   const goals = resolveGoals(choices, wishes)
   if (!goals.length || goals.length !== wishes.length)
-    return empty('Open a modifier on the right, then choose a tier and select Find crafts.')
+    return empty('Choose a tier for a prefix or suffix on the right to see crafting options.')
   const { base, max, slots } = resistanceLimits(item, choices)
   const total = goals.find((g) => g.target.family === totalRes)
   if (total && total.min <= base) return empty('Raise the resistance minimum above the base roll.')

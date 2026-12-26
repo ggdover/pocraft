@@ -36,16 +36,7 @@ import { Workspace } from './Workspace'
 import { solve } from './solver'
 import { finalKey, goalLabel, resolveGoals, tierWishes, withTarget } from './finals'
 import { MetricHelp } from './MetricInfo'
-import {
-  rankedRoutes,
-  changeLeague,
-  fresh,
-  type Wish,
-  type Plan,
-  type Saved,
-  type Route,
-  type Step,
-} from './routes'
+import { rankedRoutes, changeLeague, fresh, type Plan, type Saved, type Route, type Step } from './routes'
 import { successfulItem } from './outcome'
 import { samples, swiftBoots } from './samples'
 import { desktop } from './bridge'
@@ -105,7 +96,6 @@ function Planner() {
   const [sort, setSort] = useState('Average cost')
   const [limit, setLimit] = useState(32)
   const [includeOmens, toggleOmens] = useState(true)
-  const [draft, setDraft] = useState<Wish[]>()
   const [panel, show] = useState<Panel>('')
   const [pasted, setPasted] = useState('')
   const [search, showSearch] = useState<SearchProps>()
@@ -128,11 +118,11 @@ function Planner() {
   const item = useMemo(() => parseItem(plan.raw), [plan.raw])
   const options = useMemo(() => explicitTargets(item), [item])
   const selected = plan.target
-  const target = draft ?? tierWishes(options, selected ?? [])
-  const changed = finalKey(target) !== finalKey(selected ?? [])
+  const target = useMemo(() => tierWishes(options, selected ?? []), [options, selected])
+  const needsReview = finalKey(target) !== finalKey(selected ?? [])
   const { rows, missing, reason, depth } = useMemo(
-    () => solve(item, options, changed ? [] : (selected ?? []), plan.approx),
-    [item, options, selected, changed, plan.approx],
+    () => solve(item, options, needsReview ? [] : target, plan.approx),
+    [item, options, target, needsReview, plan.approx],
   )
   const amounts = useMemo(
     () => ({ ...plan.amounts, [EX]: '1', ...feed.snapshot?.prices }),
@@ -155,10 +145,6 @@ function Planner() {
     ? rows.find((r) => r.id === detail || (r.steps.length === 1 && r.steps[0].method.code === detail))
     : undefined
   const result = chosen ? successfulItem(item, chosen, plan.previewSeeds?.[chosen.id]) : undefined
-  function find(wishes: Wish[]) {
-    update({ target: wishes })
-    setDraft(undefined)
-  }
   const update = (change: Partial<Plan>) =>
     setBoard({
       index,
@@ -169,7 +155,6 @@ function Planner() {
       ),
     })
   function select(nextIndex: number) {
-    if (nextIndex !== index) setDraft(undefined)
     setBoard({ index: nextIndex, bases })
     inspect('')
     show('')
@@ -180,7 +165,6 @@ function Planner() {
     show(name)
   }
   function add(next: Plan) {
-    setDraft(undefined)
     setBoard({ index: 0, bases: [changeLeague(next, settings.league), ...bases] })
     list.current?.scrollTo(0, 0)
     dialog()
@@ -197,7 +181,6 @@ function Planner() {
     if (!sample || raw === swiftBoots.raw) next.target = []
     if (panel === 'edit' && !sample) {
       if (raw !== item.raw) {
-        setDraft(undefined)
         update({ ...next, leagueQuotes: undefined })
       }
       dialog()
@@ -532,21 +515,19 @@ function Planner() {
                   {!ranked.length && (
                     <div className="empty">
                       <h2>
-                        {!target.length
-                          ? 'Choose modifiers'
-                          : changed
-                            ? 'Target changed'
-                            : 'No matching crafts'}
+                        {needsReview
+                          ? 'Review saved modifiers'
+                          : target.length
+                            ? 'No matching crafts'
+                            : 'Choose modifiers'}
                       </h2>
                       <p>
-                        {changed && !draft
-                          ? 'This plan used a retired filter or custom minimum. Review the tiers on the right, then choose Find crafts.'
-                          : changed && target.length
-                            ? 'Choose Find crafts to compare routes for these modifiers.'
-                            : reason ||
-                              (missing
-                                ? 'This pool has missing weights. Enable estimates to explore it.'
-                                : 'Review the modifier minimums and available affix slots.')}
+                        {needsReview
+                          ? 'This plan used a retired filter or custom minimum. Review the tiers on the right and select a tier to update the plan.'
+                          : reason ||
+                            (missing
+                              ? 'This pool has missing weights. Enable estimates to explore it.'
+                              : 'Review the modifier minimums and available affix slots.')}
                       </p>
                     </div>
                   )}
@@ -559,8 +540,7 @@ function Planner() {
                   item={item}
                   choices={options}
                   wishes={target}
-                  edit={setDraft}
-                  find={find}
+                  edit={(target) => update({ target })}
                   plan={plan}
                   result={rows[0]}
                   trade={openTrade}
@@ -675,7 +655,6 @@ function Planner() {
               onClick={() => {
                 const remaining = bases.filter((_, i) => i !== index)
                 const pos = Math.max(0, Math.min(index, remaining.length - 1))
-                setDraft(undefined)
                 setBoard({ bases: remaining, index: pos })
                 dialog()
               }}

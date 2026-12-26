@@ -267,8 +267,8 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Choose final modifiers</h3>
       <p>
-        The locks at the top show the base’s explicit modifiers. Click a prefix or suffix to see its tiers.
-        The counters include both the base and your selections. Click a selected modifier to edit it.
+        Gray rows with locks show the base’s fixed modifiers and their actual rolls. They already count toward
+        your prefix and suffix limits. Click an available modifier to see its tiers.
       </p>
       <p>
         Choose <b>T3</b> on cold resistance to accept any roll in T3, T2 or T1. Checkmarks show which tiers
@@ -277,14 +277,14 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Compare costs</h3>
       <p>
-        <b>Find crafts</b> updates the target for this base. The cheapest priced route appears first. Without
-        a base price, the list compares materials per success. Use <b>Clear</b> to start again with just the
-        base modifiers.
+        Crafting routes update as you select, change or remove tiers. The cheapest priced route appears first.
+        Without a base price, the list compares materials per success. Use <b>Clear</b> to start again with
+        just the base modifiers.
       </p>
       <p>
         Click the success percentage to see which tiers can roll and how a material’s minimum modifier level
-        changes the odds. <b>PoE2DB weights</b> opens the pool for this base. Use <b>Trade</b> above
-        <b> Find crafts</b> to check the sale price.
+        changes the odds. <b>PoE2DB weights</b> opens the pool for this base. Use <b>Trade</b> beside
+        <b> Sell</b> to check the sale price.
       </p>
       <p>
         Enter <b>0.5d</b> for half a Divine Orb, <b>17e</b> for 17 Exalted Orbs or <b>51.5c</b> for 51.5 Chaos
@@ -338,7 +338,7 @@ export function Help({ close }: { close: () => void }) {
         Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.18.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.19.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

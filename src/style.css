@@ -2132,9 +2132,8 @@ main > .empty {
 }
 .routeFooter,
 .averageGlance,
-.lockedMod,
 .goalLine,
-.wanted,
+.modifierRow,
 .modFilter,
 .poolHeading {
   display: flex;
@@ -2154,7 +2153,7 @@ main > .empty {
 }
 .modifierFields {
   /* Leave room for the tier list, search and price controls on short windows. */
-  max-height: clamp(120px, 100% - 330px, 49%);
+  max-height: clamp(120px, 100% - 287px, 49%);
   flex: none;
   padding: 9px;
   background: linear-gradient(125deg, #211f1c, #19191a 55%);
@@ -2171,21 +2170,9 @@ main > .empty {
 .targetHeading button.text {
   color: #c3ad90;
 }
-.lockedMod {
-  gap: 7px;
-  padding: 2px 3px;
-  font-size: 15px;
-  color: #abb3fa;
-}
-.lockedMod span,
 .modName {
   overflow-wrap: anywhere;
   line-height: 1.17;
-}
-.lockedMod b {
-  font-size: 14px;
-  margin-left: auto;
-  color: #bdad92;
 }
 .lockedMod svg,
 .modOption svg {
@@ -2200,7 +2187,7 @@ main > .empty {
 .builder .Suffix {
   color: #91b9ee;
 }
-.wanted {
+.modifierRow {
   margin-top: 5px;
   padding: 1px 5px;
   border-radius: 5px;
@@ -2223,7 +2210,7 @@ button.goalLine {
   text-align: left;
   color: var(--new-mod);
 }
-.goalLine:hover .modName {
+.goalLine:enabled:hover .modName {
   color: var(--gold);
 }
 .goalTier {
@@ -2247,6 +2234,30 @@ button.goalLine {
 }
 .wanted button.icon svg {
   width: 15px;
+}
+.lockedMod,
+button.modOption.fromBase {
+  color: #b5b5b9;
+  background: #252527;
+  border-color: #3e3e41;
+}
+.lockedMod .goalLine,
+button.modOption.fromBase {
+  opacity: 1;
+}
+.lockedMod .goalLine > *,
+.lockedMod svg,
+.fromBase svg {
+  color: inherit;
+}
+.lockedMod .goalTier,
+.fromBase .goalTier {
+  background: #303033;
+  border-color: #4a4a4e;
+  color: #bfbfc3;
+}
+.lockedMod svg {
+  margin: 0 0 0 4px;
 }
 .modFilter {
   position: relative;
@@ -2429,7 +2440,7 @@ button.tierChoice {
   .modFilter {
     margin: 6px 0 2px;
   }
-  .wanted {
+  .modifierRow {
     margin-top: 3px;
   }
   button.goalLine {
@@ -2444,13 +2455,8 @@ button.tierChoice {
   border-top: 1px solid #433b30;
 }
 .targetActions .priceStrip {
-  padding: 0 2px 9px;
+  padding: 0 2px 3px;
   gap: 6px;
-}
-button.find {
-  width: 100%;
-  font: 17px var(--serif);
-  min-height: 39px;
 }
 .lanes {
   display: grid;
@@ -2860,7 +2866,6 @@ button.oddsGlance svg {
     gap: 4px;
   }
   .goalLine .modName,
-  .lockedMod,
   button.modOption {
     font-size: 14px;
   }

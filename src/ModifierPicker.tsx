@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, ChevronDown, ChevronLeft, LockKeyhole, Search, X } from 'lucide-react'
-import type { Target } from './engine'
+import { ArrowUpRight, Check, ChevronDown, LockKeyhole, Search, X } from 'lucide-react'
+import { modifierLabel, type Target } from './engine'
 import { PriceInput } from './controls'
 import { bounds, rankOf, shape, type Item } from './item'
 import type { Unit } from './market'
@@ -12,7 +12,6 @@ type Props = {
   choices: Target[]
   wishes: Wish[]
   edit: (wishes: Wish[]) => void
-  find: (wishes: Wish[]) => void
   plan: Plan
   result?: Route
   trade: (row: Route) => void
@@ -22,6 +21,26 @@ type Props = {
 const unit = (t: Target) => (t.tier.text.includes('%') ? '%' : '')
 const range = (low: number, high: number) => (low === high ? String(low) : low + '–' + high)
 const tierLabel = (rank: number) => 'T' + rank + (rank === 1 ? '' : '+')
+
+// These rows are for display only. The solver already accounts for their slots.
+function baseModifiers(item: Item) {
+  return item.mods.flatMap((mod) => {
+    const { tier, rank, number, text } = mod
+    if (!tier) return []
+    // Keep multi-stat affixes intact instead of reducing them to the first number.
+    const simple = number !== undefined && /^\+?#%? [^#]+$/.test(shape(tier.text))
+    return [
+      {
+        tier,
+        family: tier.family,
+        label: simple ? modifierLabel(tier) : text,
+        value: simple ? number + (text.includes('%') ? '%' : '') : '',
+        badge: 'T' + (rank ?? '?'),
+        description: 'Fixed on base · ' + (mod.display || text),
+      },
+    ]
+  })
+}
 
 function revealTiers(row: HTMLDivElement | null) {
   row?.scrollIntoView({ block: 'start' })
@@ -95,7 +114,7 @@ function TierList({
   )
 }
 
-export function ModifierPicker({ item, choices, wishes, edit, find, plan, result, trade, quote }: Props) {
+export function ModifierPicker({ item, choices, wishes, edit, plan, result, trade, quote }: Props) {
   const [query, search] = useState('')
   const [expanded, expand] = useState('')
   const fields = useRef<HTMLDivElement>(null)
@@ -111,17 +130,29 @@ export function ModifierPicker({ item, choices, wishes, edit, find, plan, result
   const goals = resolveGoals(choices, wishes)
   const layout = affixSets(item, choices, goals)
   const filter = query.trim().toLowerCase()
-  const matching = choices.filter((t) =>
+  const retained = baseModifiers(item)
+  const matching = [...retained, ...choices].filter((t) =>
     [t.label, t.tier.side, t.tier.text].some((text) => text.toLowerCase().includes(filter)),
   )
   const selected = new Map(
     goals.map(({ target, min }) => [target, target.tiers.find((r) => r.low === min)!.rank]),
   )
+  const summary = [
+    ...retained,
+    ...goals.map(({ target, min }) => ({
+      target,
+      family: target.family,
+      label: target.label,
+      tier: target.tier,
+      badge: tierLabel(selected.get(target)!),
+      value: min + unit(target),
+    })),
+  ]
   const key = result?.saleKey
-  function remove(t: Target) {
-    const next = wishes.filter((w) => w.family !== t.family)
-    if (next.length) edit(next)
-    else find([])
+  function showTiers(t: Target) {
+    if (!matching.includes(t)) search('')
+    if (expanded === t.family) revealTiers(openRow.current)
+    expand(t.family)
   }
   function change(t: Target, min: number) {
     const wish = { family: t.family, min }
@@ -139,60 +170,58 @@ export function ModifierPicker({ item, choices, wishes, edit, find, plan, result
               onClick={() => {
                 search('')
                 expand('')
-                find([])
+                edit([])
               }}
             >
               Clear
             </button>
           )}
         </div>
-        <div className="retained" aria-label="On the base">
-          {item.mods
-            .filter((m) => m.tier)
-            .map((m, i) => (
-              <div
-                className="lockedMod"
-                key={i}
-                title={'On base · ' + m.side + ' · ' + (m.display || m.text)}
+        {summary.map((row) => {
+          const fixed = 'description' in row
+          const {
+            family,
+            label,
+            badge,
+            value,
+            tier: { side },
+          } = row
+          const title = fixed ? row.description : 'Edit ' + label + ' tiers'
+          return (
+            <div className={'modifierRow ' + (fixed ? 'lockedMod' : 'wanted')} key={family} title={title}>
+              <button
+                className="goalLine"
+                disabled={fixed}
+                aria-label={title}
+                onClick={fixed ? undefined : () => showTiers(row.target)}
               >
+                <b className={side} title={side}>
+                  {side[0]}
+                </b>
+                <span className="modName">{label}</span>
+                <span className="goalTier">{badge}</span>
+                {value && (
+                  <span className="goalMin">
+                    {!fixed && <span>≥ </span>}
+                    {value}
+                  </span>
+                )}
+              </button>
+              {fixed ? (
                 <LockKeyhole aria-label="On base" />
-                <span>{m.text}</span>
-                <b className={m.side}>{m.side[0] + (m.rank ?? '?')}</b>
-              </div>
-            ))}
-        </div>
-        {goals.map(({ target: t, min }) => (
-          <div className="wanted" key={t.family}>
-            <button
-              className="goalLine"
-              aria-label={'Edit ' + t.label + ' tiers'}
-              title={'Edit ' + t.label + ' tiers'}
-              onClick={() => {
-                if (!matching.includes(t)) search('')
-                if (expanded === t.family) revealTiers(openRow.current)
-                expand(t.family)
-              }}
-            >
-              <b className={t.tier.side} title={t.tier.side}>
-                {t.tier.side[0]}
-              </b>
-              <span className="modName">{t.label}</span>
-              <span className="goalTier">{tierLabel(selected.get(t)!)}</span>
-              <span className="goalMin">
-                <span>≥</span> {min}
-                {unit(t)}
-              </span>
-            </button>
-            <button
-              className="icon"
-              aria-label={'Remove ' + t.label}
-              title={'Remove ' + t.label}
-              onClick={() => remove(t)}
-            >
-              <X />
-            </button>
-          </div>
-        ))}
+              ) : (
+                <button
+                  className="icon"
+                  aria-label={'Remove ' + label}
+                  title={'Remove ' + label}
+                  onClick={() => edit(wishes.filter((w) => w.family !== family))}
+                >
+                  <X />
+                </button>
+              )}
+            </div>
+          )
+        })}
       </div>
       <label className="modFilter">
         <Search />
@@ -219,6 +248,22 @@ export function ModifierPicker({ item, choices, wishes, edit, find, plan, result
                 <span title="Slots used by the base and your target">{used} / 3</span>
               </h3>
               {mods.map((t) => {
+                if ('description' in t)
+                  return (
+                    <div className="poolRow" key={t.family} title={t.description}>
+                      <button
+                        className="modOption fromBase"
+                        disabled
+                        data-family={t.family}
+                        aria-label={t.label + ' · Fixed on base'}
+                      >
+                        <LockKeyhole />
+                        <span className="modName">{t.label}</span>
+                        <span className="goalTier">{t.badge}</span>
+                        {t.value && <span>{t.value}</span>}
+                      </button>
+                    </div>
+                  )
                 const rank = selected.get(t)
                 const full = !rank && used >= 3
                 const open = expanded === t.family
@@ -270,8 +315,8 @@ export function ModifierPicker({ item, choices, wishes, edit, find, plan, result
         })}
         {filter && !matching.length && <small>No available modifiers match.</small>}
       </div>
-      <div className="targetActions">
-        {result && key && (
+      {result && key && (
+        <div className="targetActions">
           <div className="priceStrip">
             <button
               className="text tradeResult"
@@ -290,11 +335,8 @@ export function ModifierPicker({ item, choices, wishes, edit, find, plan, result
               onQuote={(v, u) => quote(key, v, u)}
             />
           </div>
-        )}
-        <button className="gold find" onClick={() => find(wishes)} disabled={!wishes.length}>
-          <ChevronLeft /> Find crafts
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   )
 }

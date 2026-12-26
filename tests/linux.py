@@ -33,7 +33,7 @@ def check():
             window.editedTiers = 0
           }
           const steps = ['[data-family="ColdResistance"]','.tierChoice[data-rank="3"]',
-                         '[data-family="LightningResistance"]','.tierChoice[data-rank="3"]','.find']
+                         '[data-family="LightningResistance"]','.tierChoice[data-rank="3"]']
           if (window.editedTiers < steps.length) {
             const button = document.querySelector(steps[window.editedTiers])
             if (!button || button.disabled) return false
@@ -77,7 +77,11 @@ def check():
         }
         if (bases.width !== window.initialWidths[0]) return false
         if (document.querySelectorAll('.lockedMod').length !== 2) return false
-        if (document.querySelector('[data-family="FireResistance"],[data-family="MovementVelocity"]')) return false
+        if (document.querySelector('.find')) return false
+        if (document.querySelectorAll('.lockedMod .goalLine:disabled').length !== 2) return false
+        if (document.querySelectorAll('.modOption.fromBase:disabled').length !== 2) return false
+        if (!document.querySelector('[data-family="FireResistance"]:disabled')?.textContent.includes('34%')) return false
+        if (!document.querySelector('[data-family="MovementVelocity"]:disabled')?.textContent.includes('30%')) return false
         if (!document.querySelector('.wanted .goalMin')?.textContent.includes('100')) return false
         if (document.querySelector('.wanted .goalTier')?.textContent !== 'T3+') return false
         if (document.querySelector('.modPool select, .modifierFields select, [data-family="AnyT1Resistance"], [data-family="AnyT1Attribute"]')) return false
@@ -140,7 +144,7 @@ with sqlite3.connect(app.storage / 'pocraft.sqlite') as db:
     assert 'Ruby Ring' in db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0]
     current = json.loads(db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0])
     assert {w['family']:w['min'] for w in current['bases'][0]['target']} == {'IncreasedLife':100, 'ColdResistance':31, 'LightningResistance':31}
-print("Native GTK/WebKit launch, resizable columns, modifier picker, pinned help and SQLite save passed")
+print("Native GTK/WebKit launch, resizable columns, locked affixes, live crafting, pinned help and SQLite save passed")
 
 # The native exchange gate survives a restart and obeys longer server cooldowns.
 from desktop import exchange

@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronDown, ChevronLeft, LockKeyhole, Plus, Search, X } from 'lucide-react'
-import { cutoff, type Target } from './engine'
+import { ArrowUpRight, Check, ChevronDown, ChevronLeft, LockKeyhole, Search, X } from 'lucide-react'
+import type { Target } from './engine'
 import { PriceInput } from './controls'
-import type { Item } from './item'
-import { searchGoal, totalRes, type Unit } from './market'
+import { bounds, rankOf, shape, type Item } from './item'
+import type { Unit } from './market'
 import { affixSets, resolveGoals } from './finals'
 import type { Plan, Route, Wish } from './routes'
 
@@ -19,69 +19,104 @@ type Props = {
   quote: (key: string, value: string, unit: Unit) => void
 }
 
-const unit = (t: Target) => (t.family === totalRes || t.tier.text.includes('%') ? '%' : '')
+const unit = (t: Target) => (t.tier.text.includes('%') ? '%' : '')
 const range = (low: number, high: number) => (low === high ? String(low) : low + '–' + high)
-function TierMenu({ target, min, pick }: { target: Target; min?: number; pick: (n: number) => void }) {
-  const match = target.tiers.find((r) => r.low === min)
-  const label = match ? 'T' + match.rank + (match.rank === 1 ? '' : '+') : min === undefined ? 'Tier' : 'Min'
+const tierLabel = (rank: number) => 'T' + rank + (rank === 1 ? '' : '+')
+
+function revealTiers(row: HTMLDivElement | null) {
+  row?.scrollIntoView({ block: 'start' })
+  row?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' })
+}
+
+function TierList({
+  item,
+  target,
+  selected,
+  pick,
+}: {
+  item: Item
+  target: Target
+  selected?: number
+  pick: (min: number) => void
+}) {
+  // Include higher-level tiers for context without changing the eligible roll pool.
+  const tiers = item.pool
+    .filter(
+      (t) =>
+        t.family === target.family &&
+        t.side === target.tier.side &&
+        shape(t.text) === shape(target.tier.text),
+    )
+    .sort((a, b) => b.level - a.level)
   return (
-    <label className="tierMenu" title="Choose a tier or better">
-      {label}
-      <ChevronDown />
-      <select
-        aria-label={target.label + ' tier or better'}
-        value={match?.low ?? ''}
-        onChange={(e) => pick(+e.target.value)}
-      >
-        <option value="" disabled>
-          {min === undefined ? 'Tier or better' : 'Custom minimum'}
-        </option>
-        {target.tiers
-          .slice()
-          .reverse()
-          .map((r) => (
-            <option key={r.rank} value={r.low}>
-              T{r.rank} · {range(r.low, r.high)}
-              {unit(target)}
-            </option>
-          ))}
-      </select>
-    </label>
+    <div className="tierList" id={'tiers-' + target.family} role="group" aria-label={target.label + ' tiers'}>
+      <div className="tierColumns" aria-hidden="true">
+        <span>Tier</span>
+        <span>Roll</span>
+        <span title="Minimum item level">iLvl</span>
+        <span title="Base spawn weight before crafting restrictions">Weight</span>
+      </div>
+      {tiers.map((t) => {
+        const rank = rankOf(t, item.pool)!
+        const { low, high } = bounds(t.text)!
+        const roll = range(low, high) + unit(target)
+        const locked = t.level > item.level
+        const included = !locked && selected !== undefined && rank <= selected
+        const active = rank === selected
+        const explanation = locked
+          ? 'Requires item level ' + t.level
+          : active
+            ? 'Selected minimum'
+            : included
+              ? 'Included'
+              : 'Choose this tier or better'
+        return (
+          <button
+            key={rank}
+            type="button"
+            className={'tierChoice' + (included ? ' included' : '')}
+            data-rank={rank}
+            disabled={locked}
+            aria-pressed={active}
+            title={t.name + ' · ' + explanation}
+            aria-label={target.label + ' T' + rank + ', ' + roll + ', ' + explanation}
+            onClick={() => pick(low)}
+          >
+            <span>
+              {locked ? <LockKeyhole /> : included && <Check />}T{rank}
+            </span>
+            <span>{roll}</span>
+            <span>{t.level}</span>
+            <span>{t.weight > 1 ? t.weight.toLocaleString('en-US') : '—'}</span>
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
 export function ModifierPicker({ item, choices, wishes, edit, find, plan, result, trade, quote }: Props) {
   const [query, search] = useState('')
-  const fields = useRef<HTMLFormElement>(null)
+  const [expanded, expand] = useState('')
+  const fields = useRef<HTMLDivElement>(null)
+  const openRow = useRef<HTMLDivElement>(null)
   const previous = useRef(wishes.length)
   useLayoutEffect(() => {
     const form = fields.current
-    if (form && wishes.length > previous.current && wishes.at(-1)?.family !== totalRes)
-      form.scrollTop = form.scrollHeight
+    if (form && wishes.length > previous.current) form.scrollTop = form.scrollHeight
     previous.current = wishes.length
-  }, [wishes])
-  const total = choices.find((t) => t.family === totalRes)
+    revealTiers(openRow.current)
+  }, [wishes.length, expanded, query, result?.saleKey])
+
   const goals = resolveGoals(choices, wishes)
-  const layout = affixSets(item, choices, goals, true)
-  const { base } = layout
-  const minimum = layout.sum?.min ?? base
-  const invalid = goals.some(
-    ({ min, target }) => !Number.isFinite(min) || min < target.min || (target !== total && min > target.max),
-  )
-  const available = choices.filter((t) => t !== total && !goals.some((g) => g.target === t))
+  const layout = affixSets(item, choices, goals)
   const filter = query.trim().toLowerCase()
-  const matching = available.flatMap((t) => {
-    const min = cutoff(t)
-    const { sets, candidates } = affixSets(item, choices, [...goals, { target: t, min }])
-    const fits = sets.length > 0
-    const alternatives = t.alternatives?.filter(
-      (r) =>
-        !fits || candidates.some((c, i) => c.family === r.family && sets.some((mask) => mask & (1 << i))),
-    )
-    const terms = [t.label, t.tier.side, ...(alternatives?.map((r) => r.family) ?? [t.tier.text])]
-    if (!terms.some((text) => text.toLowerCase().includes(filter))) return []
-    return [{ t, min, fits, alternatives }]
-  })
+  const matching = choices.filter((t) =>
+    [t.label, t.tier.side, t.tier.text].some((text) => text.toLowerCase().includes(filter)),
+  )
+  const selected = new Map(
+    goals.map(({ target, min }) => [target, target.tiers.find((r) => r.low === min)!.rank]),
+  )
   const key = result?.saleKey
   function remove(t: Target) {
     const next = wishes.filter((w) => w.family !== t.family)
@@ -89,52 +124,21 @@ export function ModifierPicker({ item, choices, wishes, edit, find, plan, result
     else find([])
   }
   function change(t: Target, min: number) {
-    if (t === total && min === base) return remove(t)
     const wish = { family: t.family, min }
-    if (wishes.some((w) => w.family === t.family)) edit(wishes.map((w) => (w.family === t.family ? wish : w)))
+    if (selected.has(t)) edit(wishes.map((w) => (w.family === t.family ? wish : w)))
     else edit([...wishes, wish])
-  }
-  function minimumField(t: Target, min: number) {
-    return (
-      <label className="goalMin">
-        <span aria-hidden="true">≥</span>
-        <input
-          type="number"
-          aria-label={t.label}
-          min={t.min}
-          max={t === total ? undefined : t.max}
-          step={t === total ? 1 : 'any'}
-          required
-          value={Number.isFinite(min) ? min : ''}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => change(t, e.target.valueAsNumber)}
-          onBlur={() => {
-            if (t === total && (!Number.isFinite(min) || min < base)) change(t, base)
-          }}
-        />
-        {unit(t)}
-      </label>
-    )
   }
   return (
     <div className="builder">
-      <form
-        ref={fields}
-        className="modifierFields"
-        id="modifiers"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (wishes.length && !invalid) find(wishes)
-        }}
-      >
+      <div ref={fields} className="modifierFields">
         <div className="targetHeading row">
           <h2>Final modifiers</h2>
           {!!wishes.length && (
             <button
               className="text push"
-              type="button"
               onClick={() => {
                 search('')
+                expand('')
                 find([])
               }}
             >
@@ -143,58 +147,53 @@ export function ModifierPicker({ item, choices, wishes, edit, find, plan, result
           )}
         </div>
         <div className="retained" aria-label="On the base">
-          {item.mods.map((m, i) => (
-            <div className="lockedMod" key={i} title={'On base · ' + m.side + ' · ' + (m.display || m.text)}>
-              <LockKeyhole aria-label="On base" />
-              <span>{m.text}</span>
-              <b className={m.side}>{m.tier ? m.side[0] + (m.rank ?? '?') : m.side}</b>
-            </div>
-          ))}
-        </div>
-        {total && (
-          <div className={'totalGoal' + (minimum > base ? ' active' : '')}>
-            <div className="goalLine">
-              <span className="modName" title="Fire + cold + lightning. Chaos does not count.">
-                Total elemental res.
-              </span>
-              {minimumField(total, minimum)}
-            </div>
-            <div className={'resBalance' + (minimum > layout.max ? ' limit' : '')} role="status">
-              {base}% on base ·{' '}
-              {minimum > base && minimum <= layout.max && minimum - base + '% more needed · '}
-              {layout.max}% max
-            </div>
-          </div>
-        )}
-        {goals.map(
-          ({ target: t, min }) =>
-            t !== total && (
-              <div className="goalLine wanted" key={t.family}>
-                <b className={t.tier.side} title={t.tier.side}>
-                  {t.tier.side[0]}
-                </b>
-                <span className="modName" title={t.alternatives ? searchGoal({ target: t, min }) : t.label}>
-                  {t.label}
-                </span>
-                {!t.alternatives && (
-                  <>
-                    <TierMenu target={t} min={min} pick={(n) => change(t, n)} />
-                    {minimumField(t, min)}
-                  </>
-                )}
-                <button
-                  type="button"
-                  className="icon"
-                  aria-label={'Remove ' + t.label}
-                  title={'Remove ' + t.label}
-                  onClick={() => remove(t)}
-                >
-                  <X />
-                </button>
+          {item.mods
+            .filter((m) => m.tier)
+            .map((m, i) => (
+              <div
+                className="lockedMod"
+                key={i}
+                title={'On base · ' + m.side + ' · ' + (m.display || m.text)}
+              >
+                <LockKeyhole aria-label="On base" />
+                <span>{m.text}</span>
+                <b className={m.side}>{m.side[0] + (m.rank ?? '?')}</b>
               </div>
-            ),
-        )}
-      </form>
+            ))}
+        </div>
+        {goals.map(({ target: t, min }) => (
+          <div className="wanted" key={t.family}>
+            <button
+              className="goalLine"
+              aria-label={'Edit ' + t.label + ' tiers'}
+              title={'Edit ' + t.label + ' tiers'}
+              onClick={() => {
+                if (!matching.includes(t)) search('')
+                if (expanded === t.family) revealTiers(openRow.current)
+                expand(t.family)
+              }}
+            >
+              <b className={t.tier.side} title={t.tier.side}>
+                {t.tier.side[0]}
+              </b>
+              <span className="modName">{t.label}</span>
+              <span className="goalTier">{tierLabel(selected.get(t)!)}</span>
+              <span className="goalMin">
+                <span>≥</span> {min}
+                {unit(t)}
+              </span>
+            </button>
+            <button
+              className="icon"
+              aria-label={'Remove ' + t.label}
+              title={'Remove ' + t.label}
+              onClick={() => remove(t)}
+            >
+              <X />
+            </button>
+          </div>
+        ))}
+      </div>
       <label className="modFilter">
         <Search />
         <input
@@ -202,15 +201,16 @@ export function ModifierPicker({ item, choices, wishes, edit, find, plan, result
           aria-label="Search modifiers"
           placeholder="Search modifiers"
           value={query}
-          onChange={(e) => search(e.target.value)}
+          onChange={(e) => {
+            search(e.target.value)
+            expand('')
+          }}
         />
       </label>
       <div className="modPool" key={filter}>
         {(['Prefix', 'Suffix'] as const).map((side) => {
           const used = side === 'Prefix' ? layout.prefixes : layout.suffixes
-          const mods = matching
-            .filter(({ t }) => t.tier.side === side)
-            .sort((a, b) => Number(!!b.alternatives) - Number(!!a.alternatives))
+          const mods = matching.filter((t) => t.tier.side === side)
           if (!mods.length && filter) return null
           return (
             <section key={side} aria-label={side + 'es'}>
@@ -218,32 +218,47 @@ export function ModifierPicker({ item, choices, wishes, edit, find, plan, result
                 {side}es
                 <span title="Slots used by the base and your target">{used} / 3</span>
               </h3>
-              {mods.map(({ t, min, fits, alternatives }) => {
-                const tooltip = alternatives
-                  ? searchGoal({ target: { ...t, alternatives }, min })
-                  : t.tier.side + ' · ' + t.label
+              {mods.map((t) => {
+                const rank = selected.get(t)
+                const full = !rank && used >= 3
+                const open = expanded === t.family
                 return (
                   <div
                     className="poolRow"
                     key={t.family}
-                    title={fits ? tooltip : 'No room with the current requirements'}
+                    ref={open ? openRow : null}
+                    onKeyDown={(e) => {
+                      if (open && e.key === 'Escape') {
+                        expand('')
+                        e.currentTarget.querySelector('button')?.focus()
+                      }
+                    }}
                   >
                     <button
-                      className="modOption"
+                      className={'modOption' + (rank ? ' chosen' : '')}
                       data-family={t.family}
-                      disabled={!fits}
-                      aria-label={'Add ' + t.label}
-                      onClick={() => change(t, min)}
+                      disabled={full}
+                      aria-label={t.label}
+                      aria-expanded={open}
+                      aria-controls={open ? 'tiers-' + t.family : undefined}
+                      title={
+                        full
+                          ? 'No free ' + side.toLowerCase() + ' slots'
+                          : t.label + ' · Choose a tier or better'
+                      }
+                      onClick={() => expand(open ? '' : t.family)}
                     >
-                      {fits ? <Plus /> : <LockKeyhole />}
+                      {full ? <LockKeyhole /> : <ChevronDown />}
                       <span className="modName">{t.label}</span>
-                      <span className="modRange">
-                        {alternatives
-                          ? alternatives.map((r) => r.family.replace('Resistance', '')).join(' / ')
-                          : range(t.min, t.max) + unit(t)}
-                      </span>
+                      {rank ? (
+                        <span className="goalTier">{tierLabel(rank)}</span>
+                      ) : (
+                        <span className="modRange">{range(t.min, t.max) + unit(t)}</span>
+                      )}
                     </button>
-                    {fits && !t.alternatives && <TierMenu target={t} pick={(n) => change(t, n)} />}
+                    {open && (
+                      <TierList item={item} target={t} selected={rank} pick={(min) => change(t, min)} />
+                    )}
                   </div>
                 )
               })}
@@ -276,7 +291,7 @@ export function ModifierPicker({ item, choices, wishes, edit, find, plan, result
             />
           </div>
         )}
-        <button className="gold find" type="submit" form="modifiers" disabled={!wishes.length || invalid}>
+        <button className="gold find" onClick={() => find(wishes)} disabled={!wishes.length}>
           <ChevronLeft /> Find crafts
         </button>
       </div>

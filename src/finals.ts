@@ -1,4 +1,4 @@
-import { cutoff, existing, targets, type Target } from './engine'
+import { cutoff, existing, targets, targetTier, type Target } from './engine'
 import { parseItem, type Item } from './item'
 import { totalRes, type Goal } from './market'
 import { routes, saleSource, tierPlan, type Plan, type Wish } from './routes'
@@ -119,6 +119,15 @@ export function resolveGoals(choices: Target[], wishes: Wish[]): Goal[] {
   return wishes.flatMap(({ family, min }) => {
     const target = choices.find((t) => t.family === family)
     return target ? [{ target, min, exact: true }] : []
+  })
+}
+
+// Keep the original plan intact until the user applies the reviewed tiers.
+// A retired filter or a minimum inside a tier must not silently change a quote.
+export function tierWishes(choices: Target[], wishes: Wish[]): Wish[] {
+  return resolveGoals(choices, wishes).flatMap(({ target, min }) => {
+    const tier = targetTier(target, min)
+    return tier ? [{ family: target.family, min: tier.low }] : []
   })
 }
 

@@ -2134,11 +2134,9 @@ main > .empty {
 .averageGlance,
 .lockedMod,
 .goalLine,
-.goalMin,
+.wanted,
 .modFilter,
-.poolRow,
-.poolHeading,
-.tierMenu {
+.poolHeading {
   display: flex;
   align-items: center;
 }
@@ -2155,7 +2153,8 @@ main > .empty {
   min-height: 0;
 }
 .modifierFields {
-  max-height: 49%;
+  /* Leave room for the tier list, search and price controls on short windows. */
+  max-height: clamp(120px, 100% - 330px, 49%);
   flex: none;
   padding: 9px;
   background: linear-gradient(125deg, #211f1c, #19191a 55%);
@@ -2201,61 +2200,45 @@ main > .empty {
 .builder .Suffix {
   color: #91b9ee;
 }
-.totalGoal,
 .wanted {
-  margin-top: 6px;
-  background: #171719;
-  border: 1px solid #433e37;
+  margin-top: 5px;
+  padding: 1px 5px;
   border-radius: 5px;
-  padding: 4px 7px;
+  background: linear-gradient(90deg, #162928, #171d1d);
+  border: 1px solid #30524d;
 }
-.goalLine {
-  gap: 6px;
-  font-size: 15px;
-  color: #e8dfce;
+button.goalLine {
+  flex: 1;
+  min-width: 0;
+  min-height: 31px;
+  padding: 3px;
+  gap: 7px;
+  border: 0;
+  background: transparent;
 }
 .goalLine .modName {
   flex: 1;
   font: 16px/1.1 var(--serif);
+  white-space: normal;
+  text-align: left;
+  color: var(--new-mod);
+}
+.goalLine:hover .modName {
+  color: var(--gold);
+}
+.goalTier {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #19332f;
+  border: 1px solid #365c54;
+  color: var(--new-mod);
+  font: 14px/1.4 var(--serif);
 }
 .goalMin {
-  gap: 5px;
-  font-size: 15px;
-  color: #bcad94;
+  color: #ffda99;
 }
 .goalMin span {
-  font: 14px sans-serif;
-}
-.goalMin input {
-  width: 52px;
-  height: 29px;
-  padding: 0 3px;
-  text-align: center;
-  font-size: 17px;
-  background: #101113;
-  border-color: #554832;
-  color: #ffda99;
-  border-radius: 4px;
-}
-.goalMin input:invalid {
-  border-color: var(--red);
-}
-.resBalance {
-  color: #b7b2aa;
-  font-size: 13px;
-  margin: 1px 0 0;
-}
-.resBalance.limit {
-  color: var(--red);
-}
-.wanted,
-.totalGoal.active {
-  background: linear-gradient(90deg, #162928, #171d1d);
-  border-color: #30524d;
-}
-.wanted .modName,
-.active .goalLine .modName {
-  color: var(--new-mod);
+  font: 13px sans-serif;
 }
 .wanted button.icon {
   width: 22px;
@@ -2289,18 +2272,20 @@ main > .empty {
   color: #a6a09a;
 }
 .modPool {
+  --heading-height: 36px;
   flex: 1;
   padding-bottom: 8px;
-  scroll-padding-top: 40px;
+  scroll-padding-top: var(--heading-height);
 }
 .poolHeading {
+  height: var(--heading-height);
   gap: 10px;
   font: 17px var(--serif);
   font-variant-ligatures: none;
   padding: 9px 3px 6px;
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   background: #151516;
 }
 .poolHeading::after {
@@ -2316,24 +2301,19 @@ main > .empty {
 }
 .poolRow {
   border-bottom: 1px solid #2c2b2a;
-  gap: 10px;
-  padding: 0 3px;
-}
-.poolRow:has(button:enabled):hover {
-  background: #25211d;
+  scroll-margin-bottom: 4px;
 }
 .modPool small {
   padding: 6px 3px;
 }
 button.modOption {
+  width: 100%;
   min-height: 35px;
   background: transparent;
   white-space: normal;
-  padding: 5px 0;
+  padding: 5px 4px;
   border: 0;
   gap: 7px;
-  min-width: 0;
-  flex: 1;
   text-align: left;
   justify-content: flex-start;
   font:
@@ -2356,41 +2336,108 @@ button.modOption {
 .modOption:enabled:hover svg {
   color: var(--gold);
 }
-.tierMenu {
-  position: relative;
-  min-width: 52px;
-  justify-content: space-between;
-  height: 24px;
-  padding: 0 4px 0 6px;
-  background: #212020;
-  border: 1px solid #443e34;
-  color: #d8c29e;
-  border-radius: 4px;
-  font: 14px var(--serif);
-}
-.wanted .tierMenu {
+.modOption.chosen {
   color: var(--new-mod);
-  border-color: #36534d;
-  background: #192321;
 }
-.tierMenu svg {
-  width: 13px;
+.modOption[aria-expanded='true'] {
+  position: sticky;
+  top: var(--heading-height);
+  z-index: 1;
 }
-.tierMenu select {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  padding: 0;
-  appearance: none;
+.modOption[aria-expanded='true'],
+.modOption:enabled:hover {
+  background: #25211d;
 }
-.tierMenu:hover,
-.tierMenu:focus-within {
+.modOption[aria-expanded='true'] svg {
   color: var(--gold);
-  border-color: var(--gold);
+  transform: rotate(180deg);
+}
+.tierList {
+  border-radius: 5px;
+  border: 1px solid #403a30;
+  background: #111113;
+  margin: 2px 0 6px;
+}
+.tierColumns,
+button.tierChoice {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 0.9fr 1.15fr;
+  align-items: center;
+  text-align: right;
+  width: 100%;
+  gap: 3px;
+  padding: 0 10px 0 5px;
+}
+.tierColumns {
+  color: #b6aa95;
+  font: 14px/1.9 var(--serif);
+}
+.tierColumns span:first-child {
+  text-align: left;
+  padding-left: 18px;
+}
+button.tierChoice {
+  scroll-margin-top: 38px;
+  border: 0;
+  border-top: 1px solid #2a2927;
+  border-radius: 0;
+  min-height: 28px;
+  font:
+    14px Fontin,
+    serif;
+  background: transparent;
+  color: #b2ada5;
+}
+.tierChoice span:first-child {
+  display: flex;
+  padding-left: 18px;
+  align-items: center;
+}
+.tierChoice svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.4;
+  margin-left: -18px;
+  margin-right: 4px;
+}
+.tierChoice span:nth-child(2) {
+  color: #d7d4d0;
+}
+.tierChoice.included {
+  color: var(--new-mod);
+  background: #172f2c;
+  border-color: #24413c;
+}
+.tierChoice.included span:nth-child(2) {
+  color: #c1fff4;
+}
+.tierChoice[aria-pressed='true'] {
+  background: #20433c;
+  box-shadow: inset 3px 0 var(--gold);
+}
+.tierChoice[aria-pressed='true'] span:first-child {
+  color: var(--gold);
+}
+.tierChoice:enabled:hover {
+  background: #332c23;
+  color: #ffda99;
+}
+@media (max-height: 700px) {
+  .modPool {
+    --heading-height: 29px;
+  }
+  .modFilter {
+    margin: 6px 0 2px;
+  }
+  .wanted {
+    margin-top: 3px;
+  }
+  button.goalLine {
+    min-height: 28px;
+  }
+  button.tierChoice {
+    min-height: 25px;
+  }
 }
 .targetActions {
   padding-top: 9px;
@@ -2809,8 +2856,7 @@ button.oddsGlance svg {
   .modifierFields {
     padding: 6px;
   }
-  .goalLine,
-  .poolRow {
+  button.goalLine {
     gap: 4px;
   }
   .goalLine .modName,
@@ -2818,17 +2864,15 @@ button.oddsGlance svg {
   button.modOption {
     font-size: 14px;
   }
-  .goalMin input {
-    width: 41px;
-    font-size: 15px;
-  }
-  .goalMin {
-    gap: 3px;
-  }
-  .tierMenu {
-    min-width: 43px;
-    padding: 0 2px 0 3px;
+  .goalMin,
+  .goalTier,
+  button.tierChoice,
+  .tierColumns {
     font-size: 13px;
+  }
+  .tierColumns,
+  button.tierChoice {
+    padding-right: 5px;
   }
   .targetActions .priceStrip .convertible {
     width: 108px;
@@ -2841,16 +2885,6 @@ button.oddsGlance svg {
   .bar h1 {
     font-size: 17px;
   }
-  .wanted:has(.tierMenu) {
-    flex-wrap: wrap;
-  }
-  .wanted:has(.tierMenu) .modName {
-    flex-basis: calc(100% - 25px);
-  }
-  .wanted .tierMenu {
-    margin-left: auto;
-  }
-  .resBalance,
   .modOption .modRange {
     font-size: 12px;
   }

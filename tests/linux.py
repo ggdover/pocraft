@@ -28,19 +28,17 @@ def check():
     app.view.evaluate_javascript("""
       (() => {
         if (window.attemptedSave) {
-          const field = document.querySelector('input[aria-label="Total elemental resistance"]')
-          if (!window.editedTotal) {
-            if (!document.body.innerText.includes('Plan saved locally') || field?.value !== '34') return false
-            window.editedTotal = true
-            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set
-            setter.call(field,'100')
-            field.dispatchEvent(new Event('input',{bubbles:true}))
-            return false
+          if (!window.editedTiers) {
+            if (!document.body.innerText.includes('Plan saved locally')) return false
+            window.editedTiers = 0
           }
-          if (!window.submittedTotal) {
-            if (field.value !== '100') return false
-            window.submittedTotal = true
-            document.querySelector('.find').click()
+          const steps = ['[data-family="ColdResistance"]','.tierChoice[data-rank="3"]',
+                         '[data-family="LightningResistance"]','.tierChoice[data-rank="3"]','.find']
+          if (window.editedTiers < steps.length) {
+            const button = document.querySelector(steps[window.editedTiers])
+            if (!button || button.disabled) return false
+            window.editedTiers++
+            button.click()
             return false
           }
           const left = document.querySelector('aside .shelf').getBoundingClientRect()
@@ -49,7 +47,8 @@ def check():
           return left.top === center.top && left.bottom === center.bottom &&
             left.right <= center.left && center.right <= editor.left &&
             document.querySelectorAll('.finalCard').length === 0 &&
-            document.querySelector('.resBalance').textContent.includes('66% more needed') &&
+            Array.from(document.querySelectorAll('.tierChoice.included'),n=>n.dataset.rank).join() === '1,2,3' &&
+            document.querySelector('.tierChoice[aria-pressed=true]')?.dataset.rank === '3' &&
             document.querySelector('.poolHeading.Suffix span').textContent === '3 / 3' &&
             document.querySelector('[data-family="ChaosResistance"]').disabled &&
             Number(document.querySelector('.methods .count')?.textContent) > 100 &&
@@ -79,8 +78,9 @@ def check():
         if (bases.width !== window.initialWidths[0]) return false
         if (document.querySelectorAll('.lockedMod').length !== 2) return false
         if (document.querySelector('[data-family="FireResistance"],[data-family="MovementVelocity"]')) return false
-        if (document.querySelector('.wanted input')?.value !== '100') return false
-        if (document.querySelector('.wanted select')?.value !== '100') return false
+        if (!document.querySelector('.wanted .goalMin')?.textContent.includes('100')) return false
+        if (document.querySelector('.wanted .goalTier')?.textContent !== 'T3+') return false
+        if (document.querySelector('.modPool select, .modifierFields select, [data-family="AnyT1Resistance"], [data-family="AnyT1Attribute"]')) return false
         if (option.querySelector('.attemptsGlance b')?.textContent !== '1') return false
         const craft = option.closest('.craft')
         if (!craft.querySelector('.costPanel')) { craft.querySelector('.costToggle').click(); return false }
@@ -139,7 +139,7 @@ with sqlite3.connect(app.storage / 'pocraft.sqlite') as db:
     assert 'Vaal Greaves' in db.execute("SELECT value FROM state WHERE key='plans'").fetchone()[0]
     assert 'Ruby Ring' in db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0]
     current = json.loads(db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0])
-    assert {w['family']:w['min'] for w in current['bases'][0]['target']} == {'IncreasedLife':100, 'TotalElementalResistance':100}
+    assert {w['family']:w['min'] for w in current['bases'][0]['target']} == {'IncreasedLife':100, 'ColdResistance':31, 'LightningResistance':31}
 print("Native GTK/WebKit launch, resizable columns, modifier picker, pinned help and SQLite save passed")
 
 # The native exchange gate survives a restart and obeys longer server cooldowns.

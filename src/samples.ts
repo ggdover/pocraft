@@ -63,7 +63,7 @@ Item Level: 82
 // An opt-in example for Add base. Keep the starter list unchanged.
 export const resistanceBoots = {
   title: 'T1 Strength boots',
-  source: 'Any T1 resistance',
+  source: 'T1 cold resistance',
   raw: `Item Class: Boots
 Rarity: Magic
 Cheetah's Vaal Greaves of the Titan

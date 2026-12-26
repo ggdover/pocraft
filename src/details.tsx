@@ -267,14 +267,13 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Choose final modifiers</h3>
       <p>
-        The locks show what the base already has. Search the prefixes and suffixes, then click a modifier or
-        choose a tier. The counters include existing affixes and the slots needed for your target. A single
-        roll can meet several requirements.
+        The locks at the top show the base’s explicit modifiers. Click a prefix or suffix to see its tiers.
+        The counters include both the base and your selections. Click a selected modifier to edit it.
       </p>
       <p>
-        For 120% total elemental resistance on boots with 34% fire resistance, enter <b>120</b>. Any mix of
-        cold and lightning that adds at least 86% works. All elemental resistances contribute three times
-        their roll. Chaos never counts toward this total.
+        Choose <b>T3</b> on cold resistance to accept any roll in T3, T2 or T1. Checkmarks show which tiers
+        count. The gold edge marks the minimum you picked. A lock beside a tier means the base’s item level is
+        too low. Each crafting step applies its own restrictions to the weights shown here.
       </p>
       <h3>Compare costs</h3>
       <p>
@@ -311,10 +310,9 @@ export function Help({ close }: { close: () => void }) {
         you reach that step.
       </p>
       <p>
-        Pick a tier floor in the modifier field to include every roll in that tier or better. Typing an exact
-        minimum inside a tier counts only rolls meeting it. Total resistance uses the actual rolls. Routes use
-        the fewest extra affixes needed. All viable orders within each material sequence count. Rolls outside
-        the target end the attempt, except when the route explicitly allows a retry.
+        A successful craft must meet every selected tier or better. All viable orders within each material
+        sequence count. Rolls outside the target end the attempt, except when the route explicitly allows a
+        retry.
       </p>
       <p>
         Total profit is one finished sale minus the average cost of all bases and materials used to get it.
@@ -326,11 +324,6 @@ export function Help({ close }: { close: () => void }) {
         exchange quotes. To update only when you click, turn off <b>Refresh on startup and each hour</b> in{' '}
         <b>Options → Currency Exchange</b>. Trade searches open in your browser. PoCraft never reads the
         listings.
-      </p>
-      <h3>Target any T1 suffix in a group</h3>
-      <p>
-        Under <b>Suffixes</b>, choose <b>Any T1 resistance</b> or <b>Any T1 attribute</b>. One eligible new
-        suffix in that group is enough. Chaos counts for the T1 resistance group only.
       </p>
       <h3>Special crafts</h3>
       <p>
@@ -345,7 +338,7 @@ export function Help({ close }: { close: () => void }) {
         Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.17.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.18.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

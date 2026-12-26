@@ -1,5 +1,6 @@
 import {
   cutoff,
+  explicitTargets,
   price,
   materialPrice,
   quote,
@@ -134,9 +135,9 @@ export function tierPlan(plan: Plan): Plan {
 
 export function fresh(raw: string, sample: boolean, league: string): Plan {
   const item = parseItem(raw)
-  const choices = targets(item)
-  const target =
-    sample && raw === resistanceBoots.raw ? choices.find((t) => t.family === 'AnyT1Resistance') : choices[0]
+  const choices = explicitTargets(item)
+  const example = sample && raw === resistanceBoots.raw
+  const target = example ? choices.find((t) => t.family === 'ColdResistance') : choices[0]
   const amounts = { base: sample ? '' : item.price || '', baseUnit: item.unit }
   return {
     raw,
@@ -148,7 +149,7 @@ export function fresh(raw: string, sample: boolean, league: string): Plan {
     selected: '',
     previewSeeds: {},
     family: target?.family || '',
-    min: target ? String(cutoff(target)) : '',
+    min: target ? String(example ? target.tiers.at(-1)!.low : cutoff(target)) : '',
     retry: false,
     approx: sample,
   }

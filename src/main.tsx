@@ -12,7 +12,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { parseItem } from './item'
-import { quote } from './engine'
+import { explicitTargets, quote } from './engine'
 import {
   EX,
   compareLinks,
@@ -34,7 +34,7 @@ import { Choice, Info } from './Craft'
 import { ModifierPicker } from './ModifierPicker'
 import { Workspace } from './Workspace'
 import { solve } from './solver'
-import { finalKey, goalChoices, goalLabel, resolveGoals, withTarget } from './finals'
+import { finalKey, goalLabel, resolveGoals, tierWishes, withTarget } from './finals'
 import { MetricHelp } from './MetricInfo'
 import {
   rankedRoutes,
@@ -126,10 +126,10 @@ function Planner() {
   const active = bases[index]
   const plan = active ?? initial.bases[0]
   const item = useMemo(() => parseItem(plan.raw), [plan.raw])
-  const options = useMemo(() => goalChoices(item), [item])
+  const options = useMemo(() => explicitTargets(item), [item])
   const selected = plan.target
-  const changed = !!draft && finalKey(draft) !== finalKey(selected ?? [])
-  const target = draft ?? selected ?? []
+  const target = draft ?? tierWishes(options, selected ?? [])
+  const changed = finalKey(target) !== finalKey(selected ?? [])
   const { rows, missing, reason, depth } = useMemo(
     () => solve(item, options, changed ? [] : (selected ?? []), plan.approx),
     [item, options, selected, changed, plan.approx],
@@ -539,12 +539,14 @@ function Planner() {
                             : 'No matching crafts'}
                       </h2>
                       <p>
-                        {changed && target.length
-                          ? 'Choose Find crafts to compare routes for these modifiers.'
-                          : reason ||
-                            (missing
-                              ? 'This pool has missing weights. Enable estimates to explore it.'
-                              : 'Review the modifier minimums and available affix slots.')}
+                        {changed && !draft
+                          ? 'This plan used a retired filter or custom minimum. Review the tiers on the right, then choose Find crafts.'
+                          : changed && target.length
+                            ? 'Choose Find crafts to compare routes for these modifiers.'
+                            : reason ||
+                              (missing
+                                ? 'This pool has missing weights. Enable estimates to explore it.'
+                                : 'Review the modifier minimums and available affix slots.')}
                       </p>
                     </div>
                   )}
@@ -689,7 +691,10 @@ function Planner() {
           {library.map(({ time, plan: p }) => {
             const i = parseItem(p.raw)
             const copy = withTarget(p)
-            const goals = resolveGoals(goalChoices(i), copy.target).map(goalLabel)
+            const choices = explicitTargets(i)
+            const wishes = tierWishes(choices, copy.target)
+            const goals = resolveGoals(choices, wishes).map(goalLabel)
+            if (finalKey(wishes) !== finalKey(copy.target)) goals.push('Review tiers')
             return (
               <div key={time} className="row saved">
                 <Art item={i} size={44} />

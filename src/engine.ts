@@ -84,7 +84,7 @@ function groupTiers(item: Item, members: string[]) {
   )
 }
 
-export function targets(item: Item): Target[] {
+export function explicitTargets(item: Item): Target[] {
   if (item.blocked) return []
   const all = eligible(item.pool, existing(item), item.level, false, 0)
   const result: Target[] = []
@@ -108,7 +108,12 @@ export function targets(item: Item): Target[] {
   }
   const rank = (f: string) => (names[f] ? Object.keys(names).indexOf(f) : 100)
   result.sort((a, b) => rank(a.family) - rank(b.family) || a.label.localeCompare(b.label))
-  return result.concat(suffixTargets(item))
+  return result
+}
+
+// Older plans may reference a group instead of an explicit affix.
+export function targets(item: Item): Target[] {
+  return explicitTargets(item).concat(suffixTargets(item))
 }
 
 export function suffixTargets(item: Item, after?: Tier): Target[] {

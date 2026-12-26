@@ -814,8 +814,12 @@ test('movement boots with a T1 attribute can hit any of four T1 suffixes on a si
   const { rows } = routes(strengthBoots, resGoal, cutoff(resGoal), false, false, false)
   assert.deepEqual(weightTotals(rows[0].steps[0].method), { qualifying: 3250, total: 99550 })
   const template = fresh(resistanceBoots.raw, true, 'Standard')
-  assert.equal(template.family, anyRes)
-  assert.equal(tierPlan({ ...template, selected: rows[1].id }).selected, rows[1].id)
+  assert.equal(template.family, 'ColdResistance')
+  assert.equal(template.min, '41')
+  assert.equal(
+    tierPlan({ ...template, family: anyRes, min: String(cutoff(resGoal)), selected: rows[1].id }).selected,
+    rows[1].id,
+  )
 })
 
 test('a first-step trade group keeps movement and strength required with one resistance at its own floor', () => {
@@ -1416,18 +1420,85 @@ import {
   finalKey,
   goalChoices,
   resistanceLimits,
+  tierWishes,
   withTarget,
 } from '../src/finals'
 import { solve } from '../src/solver'
 import { swiftBoots } from '../src/samples'
 import { totalRes } from '../src/market'
-import { existing, spawnWeight } from '../src/engine'
+import { existing, explicitTargets, spawnWeight } from '../src/engine'
 
 const swift = parseItem(swiftBoots.raw)
 const bootChoices = goalChoices(swift)
 const life100 = { family: 'IncreasedLife', min: 100 }
 const res100 = { family: totalRes, min: 100 }
 const combined = [res100, life100]
+test('the picker offers explicit affixes only and proposes whole tiers for review on older plans', () => {
+  const choices = explicitTargets(swift)
+  assert(choices.every((t) => t.tiers.length && !t.alternatives && t.family === t.tier.family))
+  assert(!choices.some((t) => ['MovementVelocity', 'FireResistance'].includes(t.family)))
+  assert(explicitTargets(ring).some((t) => t.family === 'AllResistances'))
+  const original = [res100, { family: anyRes, min: 24 }, { family: 'IncreasedLife', min: 115 }]
+  const next = tierWishes(choices, original)
+  assert.deepEqual(next, [life100])
+  assert.notEqual(finalKey(next), finalKey(original))
+  assert.equal(original[2].min, 115)
+})
+
+test('every selectable tier floor matches exactly the highlighted ranks in the bundled pools', () => {
+  for (const [kind, ids] of Object.entries(pools)) {
+    const item = { ...swift, pool: ids.map((i) => tiers[i]), mods: [], level: 100 }
+    for (const target of explicitTargets(item)) {
+      for (const selected of target.tiers) {
+        for (const tier of target.tiers) {
+          // Both ends must agree so no tier is counted only in part.
+          const included = tier.rank <= selected.rank
+          const description = kind + ' ' + target.family + ' T' + tier.rank + ' for T' + selected.rank + '+'
+          assert.equal(tier.low >= selected.low, included, description)
+          assert.equal(tier.high >= selected.low, included, description)
+        }
+      }
+    }
+  }
+})
+
+test('T3 cold counts T1 through T3 by spawn weight on both single and multi-step crafts', () => {
+  const choices = explicitTargets(swift)
+  const cold = choices.find((t) => t.family === 'ColdResistance')!
+  const min = cold.tiers.find((t) => t.rank === 3)!.low
+  assert.equal(min, 31)
+  const wish = { family: cold.family, min }
+  const regal = solve(swift, choices, [wish]).rows.find(
+    (r) => r.materials.length === 1 && r.materials[0].label === 'Regal Orb',
+  )!
+  assert.deepEqual(weightTotals(regal.steps[0].method), { qualifying: 3000, total: 99550 })
+  near(regal.success, 3000 / 99550)
+  assert.deepEqual(
+    regal.steps[0].method.rolls
+      .filter((r) => r.hit)
+      .map((r) => r.tier.level)
+      .sort(),
+    [60, 71, 82],
+  )
+
+  const afterLife = solve(swift, choices, [life100, wish]).rows.find(
+    (r) => r.materials.map((m) => m.code).join('/') === 'CurrencyGreaterEssenceLife/CurrencyAddModToRare2',
+  )!
+  near(afterLife.success, 3000 / 50050)
+  near(breakdown(afterLife, {}).attempts, 50050 / 3000)
+  const ranks = new Set<number | undefined>()
+  for (let i = 0; i < 80; i++) {
+    const hit = successfulItem(swift, afterLife, i).mods.find((m) => m.tier?.family === cold.family)!
+    ranks.add(hit.rank)
+  }
+  assert.deepEqual(ranks, new Set([1, 2, 3]))
+  const lower = { ...swift, level: 70 }
+  const lowResult = solve(lower, explicitTargets(lower), [wish]).rows.find(
+    (r) => r.materials[0].label === 'Regal Orb',
+  )!
+  assert.equal(weightTotals(lowResult.steps[0].method).qualifying, 1000)
+})
+
 const matches = solve(swift, bootChoices, combined)
 const sequence = matches.rows.find(
   (r) =>

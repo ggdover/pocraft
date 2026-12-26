@@ -255,23 +255,32 @@ export function Help({ close }: { close: () => void }) {
         A dotted underline marks base values supplied by the catalog.
       </p>
       <p>
-        Each result shows one successful example. Teal rows with a diamond beside the tier show what the craft
-        added. The game decides the actual rolls and new rare names. Click a row and choose{' '}
+        Click a crafting route to see one successful example. Teal rows with a diamond beside the tier show
+        what the craft added. The game decides the actual rolls and new rare names. Choose{' '}
         <b>Roll another success</b> to see a different possible result when several rolls qualify. This leaves
         your prices, odds and starting item unchanged.
       </p>
+      <h3>Choose final modifiers</h3>
+      <p>
+        The locks show what the base already has. Search the prefixes and suffixes, then click a modifier or
+        choose a tier. The counters include existing affixes and the slots needed for your target. A single
+        roll can meet several requirements.
+      </p>
+      <p>
+        For 120% total elemental resistance on boots with 34% fire resistance, enter <b>120</b>. Any mix of
+        cold and lightning that adds at least 86% works. All elemental resistances contribute three times
+        their roll. Chaos never counts toward this total.
+      </p>
       <h3>Compare costs</h3>
       <p>
-        Set minimums in the middle column above the finished items. The base keeps its existing modifiers.
-        Total elemental resistance adds fire, cold and lightning. All elemental resistances contribute three
-        times their roll. Choose <b>Find crafts</b> to add a target. Change the minimums and repeat to keep
-        another version alongside it. Select a finished item to compare routes. The cheapest priced route
-        appears first. Without a base price, the list compares materials per success.
+        <b>Find crafts</b> updates the target for this base. The cheapest priced route appears first. Without
+        a base price, the list compares materials per success. Use <b>Clear</b> to start again with just the
+        base modifiers.
       </p>
       <p>
         Click the success percentage to see which tiers can roll and how a material’s minimum modifier level
-        changes the odds. <b>PoE2DB weights</b> opens the pool for this base. Use <b>Trade</b> on the finished
-        item to check the sale price.
+        changes the odds. <b>PoE2DB weights</b> opens the pool for this base. Use <b>Trade</b> above
+        <b> Find crafts</b> to check the sale price.
       </p>
       <p>
         Enter <b>0.5d</b> for half a Divine Orb, <b>17e</b> for 17 Exalted Orbs or <b>51.5c</b> for 51.5 Chaos
@@ -315,7 +324,7 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Target any T1 suffix in a group</h3>
       <p>
-        Choose <b>+ Modifier</b> and add <b>Any T1 resistance</b> or <b>Any T1 attribute</b>. One eligible new
+        Under <b>Suffixes</b>, choose <b>Any T1 resistance</b> or <b>Any T1 attribute</b>. One eligible new
         suffix in that group is enough. Chaos counts for the T1 resistance group only.
       </p>
       <h3>Special crafts</h3>
@@ -331,7 +340,7 @@ export function Help({ close }: { close: () => void }) {
         Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.15.2 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.16.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

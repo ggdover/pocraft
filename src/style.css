@@ -918,15 +918,6 @@ main {
 .finishedItem .text + .icon {
   margin-left: 0;
 }
-.newLegend {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  letter-spacing: 0.3px;
-  color: var(--new-mod);
-}
-.newLegend::before,
 .added .tierLabel::before {
   content: '';
   display: inline-block;
@@ -2086,177 +2077,284 @@ main > .empty {
   padding-left: 0;
 }
 
-/* Only the center column gives up list space to the target editor. */
+/* The base and route lists keep their full height as the target changes. */
 .finals .bar {
   margin: 0;
+}
+.routeFooter,
+.averageGlance,
+.lockedMod,
+.goalLine,
+.goalMin,
+.modFilter,
+.poolRow,
+.poolHeading,
+.tierMenu {
+  display: flex;
+  align-items: center;
 }
 .builder {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: min(38vh, 360px);
-  flex: none;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #39352e;
+  flex: 1;
 }
-.modifierFields {
-  min-height: 0;
+.modifierFields,
+.modPool {
   overflow-y: auto;
   overscroll-behavior: contain;
+  min-height: 0;
 }
-.retained,
-.findActions,
-.condition,
-.condition label,
-.addCondition,
-.routeFooter,
-.averageGlance {
-  display: flex;
-  align-items: center;
-}
-.retained {
-  color: #b4a897;
-  gap: 3px 8px;
-  flex-wrap: wrap;
-  margin: 0 0 10px;
-  line-height: 1.25;
-}
-.retained svg {
-  height: 14px;
-  width: 14px;
-}
-.retained b {
-  color: #a6acfb;
-  font:
-    14px Fontin,
-    serif;
-  overflow-wrap: anywhere;
-}
-.retained b + b::before {
-  content: '·';
-  color: #87745e;
-  margin-right: 8px;
-}
-.conditions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 5px;
-}
-.condition {
-  gap: 4px;
-  border: 1px solid #403c37;
-  background: #1b1b1d;
-  padding: 3px 7px 3px 10px;
-  border-radius: 5px;
-  min-height: 38px;
-}
-.condition label {
-  flex: 1;
-  min-width: 0;
-  gap: 6px;
-  font: 16px var(--serif);
-  color: #e0d4bc;
-}
-.conditionName {
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-.condition .suffix {
-  min-width: 18px;
-}
-.findActions {
-  gap: 8px;
-  margin-top: 9px;
-}
-.findActions > * {
-  flex: 1;
-  justify-content: center;
-  min-height: 36px;
-}
-.findActions .find {
-  flex: 1.4;
-  padding: 0 5px;
-}
-.condition input {
+.modifierFields {
+  max-height: 49%;
   flex: none;
-  width: 57px;
-  height: 30px;
-  text-align: center;
+  padding: 9px;
+  background: linear-gradient(125deg, #211f1c, #19191a 55%);
+  border: 1px solid #494034;
+  border-radius: 7px;
+}
+.targetHeading {
+  padding: 0 2px 6px;
+}
+.targetHeading h2 {
+  font: 18px var(--serif);
+  color: #efd7ae;
+}
+.targetHeading button.text {
+  color: #c3ad90;
+}
+.lockedMod {
+  gap: 7px;
+  padding: 2px 3px;
+  font-size: 15px;
+  color: #abb3fa;
+}
+.lockedMod span,
+.modName {
+  overflow-wrap: anywhere;
+  line-height: 1.17;
+}
+.lockedMod b {
+  font-size: 14px;
+  margin-left: auto;
+  color: #bdad92;
+}
+.lockedMod svg,
+.modOption svg {
+  color: #a49887;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.builder .Prefix {
+  color: #ef9891;
+}
+.builder .Suffix {
+  color: #91b9ee;
+}
+.totalGoal,
+.wanted {
+  margin-top: 6px;
+  background: #171719;
+  border: 1px solid #433e37;
+  border-radius: 5px;
+  padding: 4px 7px;
+}
+.goalLine {
+  gap: 6px;
+  font-size: 15px;
+  color: #e8dfce;
+}
+.goalLine .modName {
+  flex: 1;
+  font: 16px/1.1 var(--serif);
+}
+.goalMin {
+  gap: 5px;
+  font-size: 15px;
+  color: #bcad94;
+}
+.goalMin span {
+  font: 14px sans-serif;
+}
+.goalMin input {
+  width: 52px;
+  height: 29px;
   padding: 0 3px;
-  background: #0f1012;
+  text-align: center;
+  font-size: 17px;
+  background: #101113;
   border-color: #554832;
-  color: #f6d69d;
-  font:
-    17px Fontin,
-    serif;
+  color: #ffda99;
   border-radius: 4px;
 }
-.condition input::-webkit-calendar-picker-indicator {
-  opacity: 0.6;
-  margin: 0;
-  padding: 0;
-  width: 10px;
+.goalMin input:invalid {
+  border-color: var(--red);
 }
-.condition.inherited input {
-  color: #b5bbd8;
-  border-color: #43414a;
+.resBalance {
+  color: #b7b2aa;
+  font-size: 13px;
+  margin: 1px 0 0;
 }
-.atLeast {
-  margin-left: auto;
-  color: #b6a992;
-  font: 13px var(--serif);
+.resBalance.limit {
+  color: var(--red);
 }
-.tierMark {
+.wanted,
+.totalGoal.active {
+  background: linear-gradient(90deg, #162928, #171d1d);
+  border-color: #30524d;
+}
+.wanted .modName,
+.active .goalLine .modName {
   color: var(--new-mod);
-  font-size: 14px;
 }
-.condition button.icon {
-  margin-right: -5px;
-  width: 24px;
-  color: #998e80;
+.wanted button.icon {
+  width: 22px;
+  height: 26px;
+  margin-right: -4px;
 }
-.condition button.icon svg {
+.wanted button.icon svg {
   width: 15px;
 }
-.addCondition {
-  min-height: 40px;
+.modFilter {
   position: relative;
-  padding: 0 10px 0 7px;
-  gap: 4px;
-  color: #cfbaa0;
-  border: 1px dashed #5e503c;
-  border-radius: 6px;
-  font: 16px var(--serif);
+  margin: 12px 0 5px;
 }
-.addCondition svg {
+.modFilter svg {
+  position: absolute;
   width: 16px;
+  left: 10px;
+  color: #b8ac99;
+  pointer-events: none;
 }
-.addCondition select {
+.modFilter input {
+  width: 100%;
+  height: 35px;
+  padding: 0 9px 0 34px;
+  border-radius: 5px;
+  border-color: #403c36;
+  background: #101113;
+  font-size: 15px;
+}
+.modFilter input::placeholder {
+  color: #a6a09a;
+}
+.modPool {
+  flex: 1;
+  padding-bottom: 8px;
+  scroll-padding-top: 40px;
+}
+.poolHeading {
+  gap: 10px;
+  font: 17px var(--serif);
+  font-variant-ligatures: none;
+  padding: 9px 3px 6px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #151516;
+}
+.poolHeading::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  opacity: 0.3;
+  background: currentColor;
+}
+.poolHeading span {
+  order: 1;
+  font-size: 14px;
+}
+.poolRow {
+  border-bottom: 1px solid #2c2b2a;
+  gap: 10px;
+  padding: 0 3px;
+}
+.poolRow:has(button:enabled):hover {
+  background: #25211d;
+}
+.modPool small {
+  padding: 6px 3px;
+}
+button.modOption {
+  min-height: 35px;
+  background: transparent;
+  white-space: normal;
+  padding: 5px 0;
+  border: 0;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  justify-content: flex-start;
+  font:
+    15px Fontin,
+    serif;
+  color: #dcd7d0;
+}
+.modOption .modRange {
+  margin-left: auto;
+  color: #b7ac98;
+  font-size: 14px;
+  text-align: right;
+  line-height: 1.2;
+  max-width: 46%;
+}
+.modOption .modName {
+  flex: 1;
+}
+.modOption:enabled:hover,
+.modOption:enabled:hover svg {
+  color: var(--gold);
+}
+.tierMenu {
+  position: relative;
+  min-width: 52px;
+  justify-content: space-between;
+  height: 24px;
+  padding: 0 4px 0 6px;
+  background: #212020;
+  border: 1px solid #443e34;
+  color: #d8c29e;
+  border-radius: 4px;
+  font: 14px var(--serif);
+}
+.wanted .tierMenu {
+  color: var(--new-mod);
+  border-color: #36534d;
+  background: #192321;
+}
+.tierMenu svg {
+  width: 13px;
+}
+.tierMenu select {
   position: absolute;
   inset: 0;
+  opacity: 0;
   cursor: pointer;
   width: 100%;
   height: 100%;
-  opacity: 0;
+  min-width: 0;
+  padding: 0;
+  appearance: none;
 }
-.addCondition:hover,
-.addCondition:focus-within {
+.tierMenu:hover,
+.tierMenu:focus-within {
   color: var(--gold);
   border-color: var(--gold);
 }
-.find {
-  margin-left: auto;
+.targetActions {
+  padding-top: 9px;
+  border-top: 1px solid #433b30;
+}
+.targetActions .priceStrip {
+  padding: 0 2px 9px;
+  gap: 6px;
+}
+button.find {
+  width: 100%;
   font: 17px var(--serif);
-  min-height: 40px;
-}
-.limit,
-.balance {
-  margin: 5px 0 0 2px;
-  font-size: 13px;
-  color: var(--second);
-}
-.limit {
-  color: #ffc88c;
+  min-height: 39px;
 }
 .lanes {
   display: grid;
@@ -2294,47 +2392,6 @@ main > .empty {
   gap: 5px;
   color: #c7b797;
   margin-block: 0;
-}
-.finals .shelf {
-  margin-inline: -3px -8px;
-}
-.finalCard .priceStrip {
-  gap: 6px;
-}
-.finalCard .priceStrip .icon {
-  width: 22px;
-  color: #978e81;
-}
-.finalCard .priceStrip .icon svg {
-  width: 15px;
-}
-.finalCard .priceStrip .icon:hover {
-  color: var(--red);
-}
-.goalTitle {
-  display: block;
-  font: 16px var(--serif);
-  color: #ead3a5;
-  text-align: center;
-  padding: 5px 2px 6px;
-  background: #1a1918;
-}
-.selected .goalTitle {
-  background: #281f14;
-  color: #ffdd9b;
-}
-.unavailable {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 12px;
-  color: #e3c698;
-  text-align: left;
-  line-height: 1.45;
-}
-.unavailable svg {
-  flex: none;
-  width: 20px;
 }
 .choices {
   overflow-y: auto;
@@ -2644,22 +2701,6 @@ button.oddsGlance svg {
   .priceHint {
     display: none;
   }
-
-  .condition label,
-  .addCondition {
-    font-size: 14px;
-  }
-  .condition {
-    padding-left: 7px;
-    padding-right: 4px;
-  }
-  .condition input {
-    width: 48px;
-  }
-  button.find {
-    font-size: 15px;
-    padding-inline: 10px;
-  }
 }
 @media (max-width: 1040px) {
   .app {
@@ -2674,15 +2715,6 @@ button.oddsGlance svg {
   .base .itemListing {
     grid-template-columns: 36px minmax(0, 1fr);
   }
-  .newLegend {
-    display: none;
-  }
-  .retained b {
-    font-size: 14px;
-  }
-  .finalCard .priceStrip .convertible {
-    width: 105px;
-  }
   .priceStrip {
     padding-inline: 4px;
   }
@@ -2695,27 +2727,6 @@ button.oddsGlance svg {
   .shelfTitle h2 {
     font-size: 17px;
   }
-  .goalTitle {
-    font-size: 14px;
-  }
-
-  .conditions {
-    gap: 5px;
-  }
-  .condition label {
-    gap: 3px;
-  }
-  .condition,
-  .addCondition,
-  .find {
-    min-height: 34px;
-  }
-  .condition input {
-    height: 26px;
-  }
-  .tierMark {
-    display: none;
-  }
 }
 @media (max-height: 790px) {
   .app {
@@ -2726,12 +2737,6 @@ button.oddsGlance svg {
 
   .laneHead {
     min-height: 42px;
-  }
-  .retained {
-    margin-bottom: 6px;
-  }
-  .builder {
-    padding-bottom: 9px;
   }
   .quotesBar {
     padding-block: 6px;
@@ -2753,20 +2758,32 @@ button.oddsGlance svg {
   .bar .specialLink svg {
     display: block;
   }
-  .retained {
-    gap: 3px 6px;
+  .modifierFields {
+    padding: 6px;
   }
-  .retained b {
+  .goalLine,
+  .poolRow {
+    gap: 4px;
+  }
+  .goalLine .modName,
+  .lockedMod,
+  button.modOption {
+    font-size: 14px;
+  }
+  .goalMin input {
+    width: 41px;
+    font-size: 15px;
+  }
+  .goalMin {
+    gap: 3px;
+  }
+  .tierMenu {
+    min-width: 43px;
+    padding: 0 2px 0 3px;
     font-size: 13px;
   }
-  .condition .tierMark {
-    display: none;
-  }
-  .findActions {
-    gap: 6px;
-  }
-  .findActions .find {
-    gap: 3px;
+  .targetActions .priceStrip .convertible {
+    width: 108px;
   }
 }
 @container finals (max-width: 265px) {
@@ -2776,30 +2793,21 @@ button.oddsGlance svg {
   .bar h1 {
     font-size: 17px;
   }
-  .retained b + b::before {
-    display: none;
+  .wanted:has(.tierMenu) {
+    flex-wrap: wrap;
   }
-  .retained b + b {
-    padding-left: 22px;
+  .wanted:has(.tierMenu) .modName {
+    flex-basis: calc(100% - 25px);
   }
-
-  .findActions .find svg {
-    display: none;
+  .wanted .tierMenu {
+    margin-left: auto;
   }
-  .conditionName {
-    font-size: 13px;
-  }
-  .condition label {
-    gap: 3px;
-  }
-  .atLeast {
+  .resBalance,
+  .modOption .modRange {
     font-size: 12px;
   }
-  .condition {
-    padding-left: 6px;
-  }
-  .addCondition {
-    padding-inline: 3px;
+  .goalLine .modName {
+    font-size: 13px;
   }
 }
 @media (max-width: 975px) {

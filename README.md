@@ -15,10 +15,21 @@ The screenshot uses illustrative equipment prices of 20 ex per base and 5 div pe
 ## Try it without PoE 2
 
 1. Choose **Add base → 35% speed boots** on the left. The editor keeps the base’s 35% movement speed and 34% fire resistance. **Trade** opens a search in your browser. Enter the cost of one fresh base in **Buy**.
-2. Enter **100** in **Total elemental res.** and pick **+ Modifier → Maximum life**. Set it to **100**, then choose **Find crafts**. PoCraft adds and selects a finished target in the middle.
+2. Enter **100** in **Total elemental res.** and click **Maximum life** under **Prefixes**. Set the minimum to **100**, then choose **Find crafts**.
 3. Enter the estimated value of one success in **Sell**. Every matching method on the right uses that sale price. Click **Refresh prices** to update material costs. Choose **Expand costs** to check the arithmetic.
-4. Remove maximum life with its ×, set resistance to **110** and choose **Find crafts** again. Select either card to switch targets. Matching the same requirements twice reselects the existing card. The bin on a card removes that target after confirmation.
-5. The modifier editor stays above the middle list. Adding more modifiers leaves the item bases and crafting routes at full height. All three lists scroll independently. The planner saves each base, its targets, selection and prices automatically. **Save plan** in craft details keeps a separate snapshot. Opening a saved plan adds a working copy. SQLite stores this data under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
+4. Remove maximum life with its ×, set resistance to **120** and choose **Find crafts** again. The boots need another 86% from cold and lightning. Both +41% cold with +45% lightning and +43% of each qualify. The same target covers all of those outcomes.
+
+![A single 120% resistance target on boots with fire resistance](docs/elemental-target.png)
+
+### Choose final modifiers
+
+The middle panel has one target per base. Locks mark existing modifiers. The picker excludes occupied affix families and unavailable tiers. Search by name or browse **Prefixes** and **Suffixes**. Click a row to add it, or open **Tier** to pick a minimum tier directly. Edit the number beside ≥ for a specific roll.
+
+The counters show how many of the three slots on each side the base and your requirements use together. With 34% fire resistance and a 120% elemental target, both remaining suffixes must add elemental resistance. Chaos resistance is unavailable, but you can still set a minimum on cold or lightning. **Clear** removes your requirements and keeps the base intact.
+
+**Find crafts** applies your changes and saves the target. Editing the target hides the previous results until you apply the new requirements. A sale quote belongs to its exact combination of requirements and league. Recreate that combination to reuse its quote. On upgrade, the previously selected finished item supplies the initial target.
+
+**Save plan** in craft details keeps a separate snapshot. Opening a saved plan adds a working copy. SQLite stores this data under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
 
 ### Add your own base
 
@@ -59,7 +70,7 @@ The 35% speed boots need 66 more resistance to reach 100%. With fire already pre
 
 ![Conditional odds for the last roll](docs/level-odds.png)
 
-A 130% target is out of reach with these regular affixes. The existing 34% plus two rolls of at most 45% each give 124%. You can keep an unreachable target in the middle list. PoCraft explains the limit and leaves the route list empty.
+A 130% target is out of reach with these regular affixes. The existing 34% plus two rolls of at most 45% each give 124%. The picker shows the maximum, and **Find crafts** explains the limit in the empty route list.
 
 ## Reading the item cards
 
@@ -73,20 +84,20 @@ Click the selected base name to open **Base details** for the full listing. To c
 
 ![PoCraft item details for the example boots](docs/item-cards.png)
 
-The middle column shows one qualifying example for each target. **Teal rows with a diamond beside the tier** mark added modifiers. Click a sequence on the right for the result of that particular route. **Roll another success** in the details explores other qualifying rolls. This changes the route preview without changing your target, prices or odds.
+Click a sequence on the right to see a full example of a successful item for that route. **Teal rows with a diamond beside the tier** mark added modifiers. **Roll another success** in the details explores other qualifying rolls. This changes the route preview without changing your target, prices or odds.
 
 - New rare names are illustrative. Existing rares keep their names. Magic items use their rolled affix names. For an eligible retry, the first preview shows both the earlier miss and the successful second roll. Other examples can succeed on the first roll.
 - The preview updates requirements and supported local properties such as armour, physical damage and attack speed. Rounded clipboard values, omitted stats, special quality effects and unrecognized interactions can affect these estimates.
 
 ## Choosing and pricing tiers
 
-Try **Add base → T1 Strength boots** to target **Any T1 resistance**. Pick this group or **Any T1 attribute** from **+ Modifier** on other bases. A single eligible T1 suffix is enough. Combine the group with maximum life to compare essence and orb sequences.
+Try **Add base → T1 Strength boots** to target **Any T1 resistance**. Pick this group or **Any T1 attribute** under **Suffixes** on other bases. A single eligible T1 suffix is enough. Combine the group with maximum life to compare essence and orb sequences.
 
-![Multiple targets including any T1 resistance](docs/resistance-target.png)
+![Maximum life and any T1 resistance in one target](docs/resistance-target.png)
 
 Choose a tier floor in a modifier field to include its entire range and all stronger tiers. For example, enter 36 for T2 lightning resistance or better. If you type a minimum inside a tier, only values at or above the minimum count. The planner assumes values within a tier are equally likely. **Total elemental res.** sums fire, cold and lightning, including actual copied implicit and rune rolls. A roll to all elemental resistances counts three times. Chaos only qualifies for the separate resistance group.
 
-**Trade** on the middle card uses the requested minimums, including the total elemental resistance filter. Known tiers on retained modifiers use their lowest rolls for resale comparisons. Base searches keep the original rolls. Review the filters on the site, especially if a modifier lacks a trade ID. PoCraft never reads the listings.
+**Trade** above **Find crafts** uses the requested minimums, including the total elemental resistance filter. Known tiers on retained modifiers use their lowest rolls for resale comparisons. Base searches keep the original rolls. Review the filters on the site, especially if a modifier lacks a trade ID. PoCraft never reads the listings.
 
 ## Cost per successful craft
 

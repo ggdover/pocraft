@@ -1408,7 +1408,15 @@ test('new and legacy Standard planners use the seasonal Instant Buyout market', 
   }
 })
 
-import { elemental, finalKey, goalChoices, resistanceLimits, withFinals } from '../src/finals'
+import {
+  affixSets,
+  elemental,
+  resolveGoals,
+  finalKey,
+  goalChoices,
+  resistanceLimits,
+  withTarget,
+} from '../src/finals'
 import { solve } from '../src/solver'
 import { swiftBoots } from '../src/samples'
 import { totalRes } from '../src/market'
@@ -1442,6 +1450,42 @@ test('a pinned base supplies its actual rolls, including implicits and runes but
   const low = parseItem(swift.raw.replace('82', '78'))
   assert.equal(resistanceLimits(low, goalChoices(low)).max, 114)
   assert.equal(solve(swift, bootChoices, [res100, { family: 'ChaosResistance', min: 24 }]).rows.length, 0)
+})
+
+test('the picker counts shared suffixes once and keeps locked modifier families out of the pool', () => {
+  const slots = (...wishes: typeof combined) =>
+    affixSets(swift, bootChoices, resolveGoals(bootChoices, wishes), true)
+  assert(!bootChoices.some((t) => ['MovementVelocity', 'FireResistance'].includes(t.family)))
+  const total = { family: totalRes, min: 120 }
+  const cold = { family: 'ColdResistance', min: 41 }
+  const chaos = { family: 'ChaosResistance', min: 24 }
+  const group = { family: 'AnyT1Resistance', min: 24 }
+  assert.equal(slots(total, life100).prefixes, 2)
+  assert.equal(slots(total, life100).suffixes, 3)
+  assert.equal(slots(total, cold, group).depth, 2)
+  assert.equal(slots(group, cold).suffixes, 2)
+  assert.equal(slots(total, chaos).max, 79)
+  assert.equal(slots(total, chaos).sets.length, 0)
+  assert.equal(
+    slots(life100, { family: 'IncreasedMana', min: 10 }, { family: 'BaseLocalDefences', min: 16 }).sets
+      .length,
+    0,
+  )
+  assert.equal(slots().max, 124)
+  assert.equal(solve(swift, bootChoices, [{ family: totalRes, min: 34 }]).rows.length, 0)
+  const { rows } = solve(swift, bootChoices, [total])
+  assert(rows.length > 0)
+  for (const row of rows) {
+    const result = successfulItem(swift, row)
+    assert(elemental(result) >= 120)
+    assert.deepEqual(
+      result.mods
+        .filter((m) => m.added)
+        .map((m) => m.tier?.family)
+        .sort(),
+      ['ColdResistance', 'LightningResistance'],
+    )
+  }
 })
 
 test('the two resistance rolls enumerate both orders and partial tiers with correct early stopping', () => {
@@ -1534,23 +1578,25 @@ test('a numeric minimum inside a tier counts only qualifying values and a tier f
 test('target prices migrate from older boards and stay separate by goal, league and base', () => {
   const old = fresh(swift.raw, false, 'Standard')
   old.amounts = { base: '2', win: '17', winUnit: 'div' }
-  const p = withFinals(old)
+  const p = withTarget(old)
   const key = finalKey([life100])
   assert.equal(p.amounts[key], '17')
   assert.equal(p.amounts[key + 'Unit'], 'div')
   const board = {
     ...p,
-    finals: [...p.finals!, combined],
+    target: undefined,
+    finals: [p.target, combined],
     activeFinal: 1,
     amounts: { ...p.amounts, [finalKey(combined)]: '91' },
   }
   const other = changeLeague(board, 'Hardcore')
   assert.deepEqual(other.amounts, {})
-  const restored = withFinals(changeLeague(JSON.parse(JSON.stringify(other)), 'Standard'))
-  assert.equal(restored.activeFinal, 1)
+  const restored = withTarget(changeLeague(JSON.parse(JSON.stringify(other)), 'Standard'))
+  assert.deepEqual(restored.target, combined)
+  assert.deepEqual(withTarget({ ...restored, target: [] }).target, [])
   assert.equal(restored.amounts[key], '17')
   assert.equal(restored.amounts[sequence.saleKey], '91')
-  assert.equal(withFinals(fresh(swift.raw, false, 'Standard')).amounts[key], undefined)
+  assert.equal(withTarget(fresh(swift.raw, false, 'Standard')).amounts[key], undefined)
 })
 
 test('select the smallest needed currency before rounding, keeping the requested unit at 0.1', () => {

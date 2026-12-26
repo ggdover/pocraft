@@ -47,20 +47,20 @@ def check():
           const right = document.querySelector('.choices').getBoundingClientRect()
           const editor = document.querySelector('.finals .builder').getBoundingClientRect()
           return left.top === right.top && left.bottom === right.bottom && editor.right <= right.left &&
-            document.querySelectorAll('.finalCard').length === 2 &&
-            document.querySelectorAll('.finalItem.selected .added').length === 3 &&
+            document.querySelectorAll('.finalCard').length === 0 &&
+            document.querySelector('.resBalance').textContent.includes('66% more needed') &&
+            document.querySelector('.poolHeading.Suffix span').textContent === '3 / 3' &&
+            document.querySelector('[data-family="ChaosResistance"]').disabled &&
             Number(document.querySelector('.methods .count')?.textContent) > 100 &&
             Number(document.querySelector('.attemptsGlance b')?.textContent.replaceAll(',','')) > 1
         }
         const option = document.querySelector('.choice[aria-label="Greater Essence of the Body"]')
         if (!option || !option.innerText.includes('Set prices')) return false
-        const finished=document.querySelector('.finalCard .selected')
-        if (finished.querySelectorAll('.explicitLine').length !== 3) return false
-        if (finished.querySelector('.added .modTier')?.textContent !== 'P3') return false
-        if (finished.querySelector('.added .tierLabel')?.textContent !== 'T3') return false
+        if (document.querySelectorAll('.lockedMod').length !== 2) return false
+        if (document.querySelector('[data-family="FireResistance"],[data-family="MovementVelocity"]')) return false
+        if (document.querySelector('.wanted input')?.value !== '100') return false
+        if (document.querySelector('.wanted select')?.value !== '100') return false
         if (option.querySelector('.attemptsGlance b')?.textContent !== '1') return false
-        if (getComputedStyle(finished.querySelector('.added .modText')).color !== getComputedStyle(document.querySelector('.newLegend')).color) return false
-        if (finished.querySelector('.added .rollRange')?.textContent !== '(100–119)') return false
         const craft = option.closest('.craft')
         if (!craft.querySelector('.costPanel')) { craft.querySelector('.costToggle').click(); return false }
         if (craft.querySelector('.costEquation strong')?.textContent !== '—') return false
@@ -70,7 +70,7 @@ def check():
         if (!window.checkedTrade) {
             window.checkedTrade = true
             document.querySelector('.baseCard .jump').click()
-            document.querySelector('.finalCard .tradeResult').click()
+            document.querySelector('.targetActions .tradeResult').click()
             return false
         }
         if (!window.checkedHelp) {
@@ -89,6 +89,11 @@ def check():
         if (!Array.from(document.images).every(image => image.complete && image.naturalWidth)) return false
         if (!Array.from(document.fonts).some(font => font.family.includes('SmallCaps') && font.status === 'loaded')) return false
         if (!document.querySelector('dialog')) { option.click(); return false }
+        const finished = document.querySelector('dialog .finishedItem')
+        if (finished.querySelectorAll('.explicitLine').length !== 3) return false
+        if (finished.querySelector('.added .modTier')?.textContent !== 'P3') return false
+        if (finished.querySelector('.added .tierLabel')?.textContent !== 'T3') return false
+        if (finished.querySelector('.added .rollRange')?.textContent !== '(100–119)') return false
         const save = Array.from(document.querySelectorAll('dialog button')).find(node => node.innerText.includes('Save plan'))
         if (!save || save.disabled) return false
         window.attemptedSave = true
@@ -113,8 +118,8 @@ with sqlite3.connect(app.storage / 'pocraft.sqlite') as db:
     assert 'Vaal Greaves' in db.execute("SELECT value FROM state WHERE key='plans'").fetchone()[0]
     assert 'Ruby Ring' in db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0]
     current = json.loads(db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0])
-    assert len(current['bases'][0]['finals']) == 2
-print("Native GTK/WebKit launch, multi-target search, pinned help and SQLite save passed")
+    assert {w['family']:w['min'] for w in current['bases'][0]['target']} == {'IncreasedLife':100, 'TotalElementalResistance':100}
+print("Native GTK/WebKit launch, modifier picker, pinned help and SQLite save passed")
 
 # The native exchange gate survives a restart and obeys longer server cooldowns.
 from desktop import exchange

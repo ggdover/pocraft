@@ -19,6 +19,8 @@ import { resistanceBoots } from './samples'
 
 export type Wish = { family: string; min: number }
 export type Plan = {
+  target?: Wish[]
+  // Read older boards without losing their previously saved configurations.
   finals?: Wish[][]
   activeFinal?: number
   raw: string
@@ -98,7 +100,7 @@ export function tierPlan(plan: Plan): Plan {
     plan = { ...plan, raw: plan.raw.replace(/\n--------\nNote: ~price 4 exalted$/, '') }
   }
   plan = { ...plan, equipmentOnly: true, amounts }
-  if (plan.finals) return plan
+  if (plan.target || plan.finals) return plan
   const item = parseItem(plan.raw)
   const target = targets(item).find((t) => t.family === plan.family)
   if (!target) return plan

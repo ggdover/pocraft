@@ -31,9 +31,9 @@ import { Dialog, PriceInput, Import, SearchDialog, type SearchProps } from './co
 import { Art, ItemDetails, Orb } from './inventory'
 import { Help, Odds } from './details'
 import { Choice, Info } from './Craft'
-import { FinalEditor, FinalCard } from './FinalItems'
+import { ModifierPicker } from './ModifierPicker'
 import { solve } from './solver'
-import { finalKey, goalChoices, goalLabel, resolveGoals, withFinals } from './finals'
+import { finalKey, goalChoices, goalLabel, resolveGoals, withTarget } from './finals'
 import { MetricHelp } from './MetricInfo'
 import {
   rankedRoutes,
@@ -64,7 +64,6 @@ type Panel =
   | 'settings'
   | 'exchangeSettings'
   | 'help'
-  | 'removeFinal'
   | 'item'
   | 'remove'
   | ''
@@ -105,7 +104,7 @@ function Planner() {
   const [sort, setSort] = useState('Average cost')
   const [limit, setLimit] = useState(32)
   const [includeOmens, toggleOmens] = useState(true)
-  const [revision, reset] = useState(0)
+  const [draft, setDraft] = useState<Wish[]>()
   const [panel, show] = useState<Panel>('')
   const [pasted, setPasted] = useState('')
   const [search, showSearch] = useState<SearchProps>()
@@ -127,12 +126,12 @@ function Planner() {
   const plan = active ?? initial.bases[0]
   const item = useMemo(() => parseItem(plan.raw), [plan.raw])
   const options = useMemo(() => goalChoices(item), [item])
-  const finals = plan.finals ?? []
-  const which = plan.activeFinal ?? 0
-  const selected = finals[which]
+  const selected = plan.target
+  const changed = !!draft && finalKey(draft) !== finalKey(selected ?? [])
+  const target = draft ?? selected ?? []
   const { rows, missing, reason, depth } = useMemo(
-    () => solve(item, options, selected ?? [], plan.approx),
-    [item, options, selected, plan.approx],
+    () => solve(item, options, changed ? [] : (selected ?? []), plan.approx),
+    [item, options, selected, changed, plan.approx],
   )
   const amounts = useMemo(
     () => ({ ...plan.amounts, [EX]: '1', ...feed.snapshot?.prices }),
@@ -150,16 +149,14 @@ function Planner() {
   useEffect(() => {
     list.current?.scrollTo(0, 0)
     setLimit(32)
-  }, [rows, sort, includeOmens, revision])
+  }, [rows, sort, includeOmens])
   const chosen = detail
     ? rows.find((r) => r.id === detail || (r.steps.length === 1 && r.steps[0].method.code === detail))
     : undefined
   const result = chosen ? successfulItem(item, chosen, plan.previewSeeds?.[chosen.id]) : undefined
-  const [removeIndex, setRemoveIndex] = useState(0)
   function find(wishes: Wish[]) {
-    const match = finals.findIndex((f) => finalKey(f) === finalKey(wishes))
-    update(match === -1 ? { finals: [wishes, ...finals], activeFinal: 0 } : { activeFinal: match })
-    reset((r) => r + 1)
+    update({ target: wishes })
+    setDraft(undefined)
   }
   const update = (change: Partial<Plan>) =>
     setBoard({
@@ -170,9 +167,9 @@ function Planner() {
           : b,
       ),
     })
-  function select(index: number) {
-    reset((r) => r + 1)
-    setBoard({ index, bases })
+  function select(nextIndex: number) {
+    if (nextIndex !== index) setDraft(undefined)
+    setBoard({ index: nextIndex, bases })
     inspect('')
     show('')
     list.current?.scrollTo(0, 0)
@@ -182,7 +179,7 @@ function Planner() {
     show(name)
   }
   function add(next: Plan) {
-    reset((r) => r + 1)
+    setDraft(undefined)
     setBoard({ index: 0, bases: [changeLeague(next, settings.league), ...bases] })
     list.current?.scrollTo(0, 0)
     dialog()
@@ -195,10 +192,13 @@ function Planner() {
         return
       }
     }
-    const next = withFinals(fresh(raw, sample, settings.league))
-    if (!sample || raw === swiftBoots.raw) next.finals = []
+    const next = withTarget(fresh(raw, sample, settings.league))
+    if (!sample || raw === swiftBoots.raw) next.target = []
     if (panel === 'edit' && !sample) {
-      if (raw !== item.raw) update({ ...next, leagueQuotes: undefined })
+      if (raw !== item.raw) {
+        setDraft(undefined)
+        update({ ...next, leagueQuotes: undefined })
+      }
       dialog()
     } else add(next)
   }
@@ -245,7 +245,7 @@ function Planner() {
       .then(([raw, saved]) => {
         const state: Board = JSON.parse(raw) ?? initial
         setLibrary(JSON.parse(saved))
-        setBoard({ ...state, bases: state.bases.map((b) => changeLeague(withFinals(b), settings.league)) })
+        setBoard({ ...state, bases: state.bases.map((b) => changeLeague(withTarget(b), settings.league)) })
       })
       .catch(() => setFailure(true))
   }, [initial])
@@ -458,52 +458,22 @@ function Planner() {
             </>
           ) : (
             <div className="lanes">
-              <section className="finals" aria-label="Finished items">
+              <section className="finals" aria-label="Final item modifiers">
                 {baseHeader}
-                <FinalEditor
-                  key={index + ':' + item.raw + ':' + which + ':' + revision}
+                <ModifierPicker
+                  key={index + ':' + item.raw}
                   item={item}
                   choices={options}
-                  initial={selected ?? []}
+                  wishes={target}
+                  edit={setDraft}
                   find={find}
+                  plan={plan}
+                  result={rows[0]}
+                  trade={openTrade}
+                  quote={(key, price, u) =>
+                    update({ amounts: { ...plan.amounts, [key]: price, [key + 'Unit']: u } })
+                  }
                 />
-                <div className="laneHead row">
-                  <h2>Finished items</h2>
-                  <span className="count">{finals.length}</span>
-                  <span className="newLegend push">New mod</span>
-                </div>
-                <div className="shelf" key={index + ':' + item.raw}>
-                  {finals.map((wishes, i) => {
-                    const key = finalKey(wishes)
-                    return (
-                      <FinalCard
-                        key={key}
-                        item={item}
-                        choices={options}
-                        plan={plan}
-                        wishes={wishes}
-                        selected={i === which}
-                        select={() => {
-                          update({ activeFinal: i })
-                          reset((n) => n + 1)
-                        }}
-                        remove={() => {
-                          setRemoveIndex(i)
-                          dialog('removeFinal')
-                        }}
-                        trade={openTrade}
-                        quote={(price, u) =>
-                          update({ amounts: { ...plan.amounts, [key]: price, [key + 'Unit']: u } })
-                        }
-                      />
-                    )
-                  })}
-                  {!finals.length && (
-                    <div className="empty">
-                      <p>Set your minimums above and choose Find crafts to add a finished item.</p>
-                    </div>
-                  )}
-                </div>
               </section>
               <section className="methods" aria-label="Crafting routes">
                 <div className="laneHead row">
@@ -557,7 +527,7 @@ function Planner() {
                   <MetricHelp>
                     {ranked.slice(0, limit).map((row) => (
                       <Choice
-                        key={index + ':' + which + ':' + row.id}
+                        key={index + ':' + row.id}
                         row={row}
                         amounts={amounts}
                         item={item}
@@ -577,12 +547,20 @@ function Planner() {
                   )}
                   {!ranked.length && (
                     <div className="empty">
-                      <h2>{selected ? 'No matching crafts' : 'Choose a finished item'}</h2>
+                      <h2>
+                        {!target.length
+                          ? 'Choose modifiers'
+                          : changed
+                            ? 'Target changed'
+                            : 'No matching crafts'}
+                      </h2>
                       <p>
-                        {reason ||
-                          (missing
-                            ? 'This pool has missing weights. Enable estimates to explore it.'
-                            : 'Review the modifier minimums and available affix slots.')}
+                        {changed && target.length
+                          ? 'Choose Find crafts to compare routes for these modifiers.'
+                          : reason ||
+                            (missing
+                              ? 'This pool has missing weights. Enable estimates to explore it.'
+                              : 'Review the modifier minimums and available affix slots.')}
                       </p>
                     </div>
                   )}
@@ -694,26 +672,8 @@ function Planner() {
               onClick={() => {
                 const remaining = bases.filter((_, i) => i !== index)
                 const pos = Math.max(0, Math.min(index, remaining.length - 1))
+                setDraft(undefined)
                 setBoard({ bases: remaining, index: pos })
-                dialog()
-              }}
-            >
-              Remove
-            </button>
-          </div>
-        </Dialog>
-      )}
-      {panel === 'removeFinal' && (
-        <Dialog title="Remove finished item?" close={() => dialog()}>
-          <p>{resolveGoals(options, finals[removeIndex]).map(goalLabel).join(' · ')}</p>
-          <div className="row actions">
-            <button onClick={() => dialog()}>Cancel</button>
-            <button
-              className="gold"
-              onClick={() => {
-                const remaining = finals.filter((_, i) => i !== removeIndex)
-                update({ finals: remaining, activeFinal: Math.max(0, remaining.indexOf(selected)) })
-                reset((n) => n + 1)
                 dialog()
               }}
             >
@@ -727,10 +687,8 @@ function Planner() {
           {!library.length && <p>No saved plans yet. Open a craft to save a copy.</p>}
           {library.map(({ time, plan: p }) => {
             const i = parseItem(p.raw)
-            const copy = withFinals(p)
-            const goals = resolveGoals(goalChoices(i), copy.finals?.[copy.activeFinal ?? 0] ?? []).map(
-              goalLabel,
-            )
+            const copy = withTarget(p)
+            const goals = resolveGoals(goalChoices(i), copy.target).map(goalLabel)
             return (
               <div key={time} className="row saved">
                 <Art item={i} size={44} />

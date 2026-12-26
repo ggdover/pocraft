@@ -11,7 +11,7 @@ import {
   type Target,
 } from './engine'
 import { bounds, type Tier, type Item } from './item'
-import { elements, finalKey, resistanceLimits, resolveGoals } from './finals'
+import { affixSets, elements, finalKey, resistanceLimits, resolveGoals } from './finals'
 import { totalRes, type Goal } from './market'
 import { route, type Route, type Step, type Wish } from './routes'
 
@@ -76,13 +76,7 @@ function methodKey(m: Method) {
 }
 type Result = { rows: Route[]; missing: boolean; reason?: string; depth?: number }
 
-export function solve(
-  item: Item,
-  choices: Target[],
-  wishes: Wish[],
-  approximate = false,
-  exampleOnly = false,
-): Result {
+export function solve(item: Item, choices: Target[], wishes: Wish[], approximate = false): Result {
   const empty = (reason: string): Result => ({ rows: [], missing: false, reason })
   if (item.blocked) return empty(item.blocked)
   const goals = resolveGoals(choices, wishes)
@@ -90,6 +84,7 @@ export function solve(
     return empty('Choose an additional modifier or raise the resistance minimum.')
   const { base, max, slots } = resistanceLimits(item, choices)
   const total = goals.find((g) => g.target.family === totalRes)
+  if (total && total.min <= base) return empty('Raise the resistance minimum above the base roll.')
   if (total && total.min > max)
     return empty(
       'Up to ' +
@@ -132,29 +127,20 @@ export function solve(
       depth: 1,
     }
   }
-  return multi(item, choices, goals, key, approximate, exampleOnly)
+  return multi(item, choices, goals, key, approximate)
 }
 
-function multi(
-  item: Item,
-  choices: Target[],
-  goals: Goal[],
-  saleKey: string,
-  approximate: boolean,
-  exampleOnly = false,
-): Result {
-  const sum = goals.find((g) => g.target.family === totalRes)
-  const need = sum ? sum.min - resistanceLimits(item, choices).base : 0
-  const exact = goals.filter((g) => g !== sum && !g.target.alternatives)
-  const groups = goals.flatMap((g) => (g.target.alternatives ? [g.target.alternatives] : []))
-  const candidates = choices.filter(
-    (t) =>
-      !t.alternatives &&
-      t.family !== totalRes &&
-      ((need > 0 && elements[t.family]) ||
-        exact.some((g) => g.target === t) ||
-        groups.some((group) => group.some((tier) => tier.family === t.family))),
-  )
+function multi(item: Item, choices: Target[], goals: Goal[], saleKey: string, approximate: boolean): Result {
+  const { sum, need, exact, groups, candidates, sets, depth, max } = affixSets(item, choices, goals)
+  if (!sets.length)
+    return {
+      rows: [],
+      missing: false,
+      reason:
+        sum && sum.min > max
+          ? 'With these modifiers, the item can reach at most ' + max + '% elemental resistance.'
+          : 'These modifiers cannot fit together. Check the three prefix and three suffix slots, item level and existing modifiers.',
+    }
   const bit = (family: string) => {
     const i = candidates.findIndex((t) => t.family === family)
     return i < 0 ? 0 : 1 << i
@@ -188,49 +174,12 @@ function multi(
       group,
     })
   }
-  const byFamily = candidates.map((t) =>
-    [...options].filter(([tier]) => tier.family === t.family).map(([, v]) => v),
-  )
   const prior = new Map<number, Tier[]>()
   function existingAt(mask: number) {
     if (!prior.has(mask))
       prior.set(mask, initial.concat(candidates.flatMap((t, i) => (mask & (1 << i) ? [t.tier] : []))))
     return prior.get(mask)!
   }
-  // Find the smallest sufficient sets of distinct, legal affixes. This
-  // prevents counting a padding modifier as another successful craft.
-  let depth = 7
-  const sets: number[] = []
-  for (let mask = 1; mask < 1 << candidates.length; mask++) {
-    if ((mask & required) !== required) continue
-    const filled = existingAt(mask),
-      n = filled.length - initial.length
-    if (n > depth || filled.length > 6) continue
-    const prefixes = filled.filter((t) => t.side === 'Prefix').length
-    if (prefixes > 3 || filled.length - prefixes > 3) continue
-    let best = 0,
-      groups = 0,
-      valid = true
-    for (const [i, opts] of byFamily.entries())
-      if (mask & (1 << i)) {
-        if (!opts.length) valid = false
-        best += Math.max(...opts.map((t) => t.high * t.factor))
-        for (const t of opts) groups |= t.group
-      }
-    if (!valid || best < need || groups !== allGroups) continue
-    if (n < depth) {
-      sets.length = 0
-      depth = n
-    }
-    sets.push(mask)
-  }
-  if (!sets.length)
-    return {
-      rows: [],
-      missing: false,
-      reason:
-        'These modifiers cannot fit together. Check the three prefix and three suffix slots, item level and existing modifiers.',
-    }
   const masks = new Set<number>()
   for (const set of sets) for (let part = set; part; part = (part - 1) & set) masks.add(part)
   const pools = new Map<string, Pool>()
@@ -321,7 +270,6 @@ function multi(
     return cache.get(key)!
   }
   function search(seq: Method[]) {
-    if (exampleOnly && rows.length) return
     if (seq.length < depth) {
       const rarity = seq.at(-1)?.result ?? item.rarity
       for (const m of methods(rarity, initial.length + seq.length)) {

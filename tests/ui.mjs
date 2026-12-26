@@ -141,9 +141,11 @@ try {
     [30, 34],
   )
 
-  const finals = page.locator('.finalCard')
-  const activeSale = page.locator('.finalCard:has(.selected) input')
-  const addGoal = async (family) => select('Add modifier').selectOption(family)
+  const picker = page.getByRole('region', { name: 'Final item modifiers' })
+  const saleTrade = button('Trade finished item')
+  const activeSale = edit('Sale price')
+  const option = (family) => picker.locator('button[data-family="' + family + '"]')
+  const addGoal = (family) => option(family).click()
   const find = () => click('Find crafts')
   const crafts = page.locator('.craft')
   const report = page.getByRole('region', { name: 'Cost breakdown' })
@@ -153,13 +155,29 @@ try {
   const avg = report.locator('.averageMetric strong')
   const chance = report.locator('.trialLine strong')
   assert.equal(await button('Craft options').count(), 0)
-  assert.equal(await finals.count(), 1)
+  assert.equal(await picker.count(), 1)
+  assert.equal(await page.locator('.finalCard').count(), 0)
+  assert.equal(await picker.locator('.lockedMod').count(), 2)
+  assert.equal(await option('FireResistance').count(), 0)
+  assert.equal(await option('MovementVelocity').count(), 0)
+  assert.equal(await option('IncreasedLife').count(), 0)
   assert.equal(await edit('Total elemental resistance').inputValue(), '34')
   assert.equal(await edit('Maximum life').inputValue(), '100')
+  const filter = edit('Search modifiers')
+  await filter.fill('lightning')
+  assert.equal(await option('ColdResistance').count(), 0)
+  assert.equal(await option('LightningResistance').count(), 1)
+  await select('Lightning resistance tier or better').selectOption('36')
+  assert.equal(await edit('Lightning resistance').inputValue(), '36')
+  assert.equal(await rows.count(), 0)
+  assert.equal(await saleTrade.count(), 0)
+  await select('Lightning resistance tier or better').selectOption('41')
+  assert.equal(await edit('Lightning resistance').inputValue(), '41')
+  await click('Remove Lightning resistance')
+  await filter.fill('')
   await addGoal('AnyT1Resistance')
   await find()
-  const grouped = finals.first()
-  await grouped.locator('.tradeResult').click()
+  await saleTrade.click()
   await verifyLink('Standard', 'online')
   const saleSearch = JSON.parse((await lastURL()).searchParams.get('q')).query
   assert.equal(saleSearch.filters.type_filters.filters.rarity.option, 'rare')
@@ -170,7 +188,7 @@ try {
   )
   assert.equal(await page.locator('dialog').count(), 0)
   assert.equal(await page.locator('aside .baseCard .priceStrip input').count(), await bases.count())
-  assert.equal(await page.locator('.finalCard input').count(), await finals.count())
+  assert.equal(await activeSale.count(), 1)
   await click('Trade base 2')
   await verifyLink('Standard', 'online')
   assert.equal(JSON.parse((await lastURL()).searchParams.get('q')).query.type, 'Ruby Ring')
@@ -187,9 +205,10 @@ try {
   await activeSale.fill('51.5c')
   await activeSale.press('Enter')
   assert.equal(await activeSale.inputValue(), '51.5')
-  assert.equal(await grouped.locator('select').inputValue(), 'chaos')
+  assert.equal(await edit('Sale price unit').inputValue(), 'chaos')
   assert((await rows.locator('.profit').count()) > 1)
-  await finals.last().locator('button.finalItem').click()
+  await click('Remove Any T1 resistance')
+  await find()
   assert.equal(await activeSale.inputValue(), '')
   await edit('Base cost').fill('20')
   await activeSale.fill('80e')
@@ -289,20 +308,13 @@ try {
     }),
     3,
   )
+  await click(body)
+  const card = page.locator('dialog .finishedItem .inventoryDetails')
   assert.equal(
-    await finals
-      .last()
-      .locator('button.finalItem')
-      .first()
-      .locator('.itemTitle')
-      .evaluate((el) => getComputedStyle(el).color),
+    await card.locator('.itemTitle').evaluate((el) => getComputedStyle(el).color),
     'rgb(235, 210, 146)',
   )
-  assert.match(
-    await finals.last().locator('button.finalItem').first().locator('.itemArt img').getAttribute('src'),
-    /BootsStr05.webp/,
-  )
-  const card = finals.last().locator('.inventoryDetails')
+  assert.match(await page.locator('dialog .finishedItem .itemArt img').getAttribute('src'), /BootsStr05.webp/)
   assert.equal(await card.locator('.itemTitle.double.Rare span').textContent(), 'Vaal Greaves')
   for (const selector of ['.itemLevel', '.propertyList', '.requires', '.explicitLine:not(.added)']) {
     assert.deepEqual(
@@ -318,7 +330,7 @@ try {
       const tier = line.querySelector('.tierLabel')
       const color = getComputedStyle(text).color
       return {
-        teal: color === getComputedStyle(document.querySelector('.newLegend')).color,
+        teal: color === getComputedStyle(document.querySelector('.wanted .modName')).color,
         shaded: getComputedStyle(line).backgroundImage !== 'none',
         tierMatches: getComputedStyle(tier).color === color,
         onRight: tier.getBoundingClientRect().left > text.getBoundingClientRect().right,
@@ -336,6 +348,7 @@ try {
   )
   assert.match(await card.locator('.added').first().textContent(), /\+100\(100–119\) to maximum Life/)
 
+  await escape()
   const guaranteed = crafts.filter({ has: button(body) })
   assert.equal(await guaranteed.locator('.attemptsGlance b').textContent(), '1')
   await guaranteed.locator('.costToggle').click()
@@ -449,7 +462,7 @@ try {
   assert.equal(await bases.count(), 4)
   for (const name of ['Ruby Ring', 'Gold Ring', 'Ironmail Gauntlets']) {
     await bases.filter({ hasText: name }).first().click()
-    await finals.first().filter({ hasText: name }).waitFor()
+    await picker.locator('.baseTitle').filter({ hasText: name }).waitFor()
     assert((await rows.count()) >= 3)
   }
   await click(/Add base/)
@@ -479,7 +492,8 @@ try {
   await click('Add to list')
   assert.equal(await bases.count(), 5)
 
-  assert.equal(await finals.count(), 0)
+  assert.equal(await picker.locator('.wanted').count(), 0)
+  assert(await button('Find crafts').isDisabled())
   await addGoal('IncreasedLife')
   await find()
   await check('Set prices')
@@ -563,13 +577,13 @@ try {
     '+11 to Stun Threshold',
   ])
 
-  // Start with just the inherited stats. A new search keeps its siblings.
+  // One editable target per base. Revisiting a combination restores only its own sale quote.
   await click(/Add base/)
   await click(/35% speed boots/)
   const res = edit('Total elemental resistance')
   assert.equal(await res.inputValue(), '34')
   assert.equal(await res.getAttribute('min'), '34')
-  assert.match(await page.locator('.retained').innerText(), /35% movement speed/i)
+  assert.match(await page.locator('.retained').innerText(), /35% increased movement speed/i)
   assert.equal(await rows.count(), 0)
   await res.fill('100')
   await addGoal('IncreasedLife')
@@ -577,9 +591,12 @@ try {
   await find()
   await activeSale.fill('2000e')
   await activeSale.press('Enter')
-  assert.match(await finals.first().innerText(), /100 life/i)
-  assert.equal(await finals.first().locator('.added').count(), 3)
-  assert.equal(await finals.first().locator('.explicitLine').count(), 5)
+  assert.equal(await edit('Maximum life').inputValue(), '100')
+  assert.match(await picker.locator('.resBalance').innerText(), /66% more needed/)
+  await rows.first().click()
+  assert.equal(await card.locator('.added').count(), 3)
+  assert.equal(await card.locator('.explicitLine').count(), 5)
+  await escape()
   assert((await rows.count()) > 10)
   assert((await rows.locator('.profit').count()) > 0)
   const saleProfit = await rows.locator('.profit').first().textContent()
@@ -600,25 +617,32 @@ try {
   assert.equal(await report.locator('tbody tr').count(), 4)
   await toggle.click()
   await page.evaluate(() => (window.open = (url) => (window.lastURL = url)))
-  await finals.first().locator('.tradeResult').click()
+  await saleTrade.click()
   const filters = JSON.parse((await lastURL()).searchParams.get('q')).query.stats[0].filters
   assert.equal(filters.find((f) => f.id === 'pseudo.pseudo_total_elemental_resistance').value.min, 100)
   assert(filters.some((f) => f.id.startsWith('explicit.') && f.value.min === 100))
   await click('Remove Maximum life')
   await res.fill('130')
   await find()
-  assert.equal(await finals.count(), 2)
   assert.match(await page.locator('.methods').innerText(), /124%/)
   assert.equal(await rows.count(), 0)
-  await res.fill('112')
+  await res.fill('120')
+  assert.match(await picker.locator('.resBalance').innerText(), /34% on base · 86% more needed · 124% max/)
+  assert(await option('ChaosResistance').isDisabled())
+  assert(await option('ColdResistance').isEnabled())
+  assert(await option('LightningResistance').isEnabled())
+  assert.equal(await option('AnyT1Resistance').locator('.modRange').innerText(), 'Cold / Lightning')
   await find()
-  assert.equal(await finals.count(), 3)
   assert.equal(await activeSale.inputValue(), '')
   await activeSale.fill('7d')
   await activeSale.press('Enter')
+  await saleTrade.click()
+  const totalFilters = JSON.parse((await lastURL()).searchParams.get('q')).query.stats[0].filters
+  assert.equal(totalFilters.find((f) => f.id === 'pseudo.pseudo_total_elemental_resistance').value.min, 120)
+  await res.fill('100')
+  assert.equal(await activeSale.count(), 0)
+  await addGoal('IncreasedLife')
   await find()
-  assert.equal(await finals.count(), 3)
-  await finals.last().locator('button.finalItem').click()
   assert.equal(await activeSale.inputValue(), '2000')
   await changeMarket(page, 'Hardcore')
   assert.equal(await activeSale.inputValue(), '')
@@ -627,7 +651,7 @@ try {
   await bases.filter({ hasText: 'Ruby Ring' }).first().click()
   assert.equal(await res.inputValue(), '58')
   await bases.first().click()
-  assert.equal(await finals.count(), 3)
+  assert.equal(await picker.locator('.wanted').count(), 1)
   await page.reload()
   assert.equal(await activeSale.inputValue(), '2000')
   assert.equal(await rows.locator('.profit').first().textContent(), saleProfit)
@@ -635,36 +659,46 @@ try {
   assert.equal(await res.inputValue(), '100')
   const verifyLists = async () => {
     const [left, right, editor, center] = await Promise.all(
-      ['aside .shelf', '.choices', '.finals .builder', '.finals .shelf'].map((sel) =>
+      ['aside .shelf', '.choices', '.finals .builder', '.finals .modPool'].map((sel) =>
         page.locator(sel).boundingBox(),
       ),
     )
     assert.equal(right.y, left.y)
     assert.equal(right.height, left.height)
     assert(editor.x >= left.x + left.width && editor.x + editor.width <= right.x)
-    assert(center.y >= editor.y + editor.height)
+    assert(center.y > editor.y && center.height > 50)
     return right
   }
   for (const width of [800, 880, 975, 976, 1024, 1210, 1366, 1550]) {
     await page.setViewportSize({ width, height: 750 })
     await verifyLists()
     const overflow = await page
-      .locator('.choice,.priceStrip,.shelf,.lanes,.app,.builder,.modifierFields,.laneHead,.craftTop')
+      .locator(
+        '.choice,.priceStrip,.shelf,.lanes,.app,.builder,.modifierFields,.modPool,.poolRow,.wanted,.laneHead,.craftTop',
+      )
       .evaluateAll((nodes) => nodes.filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.className))
     assert.deepEqual(overflow, [], String(width))
   }
   await page.setViewportSize({ width: 1366, height: 900 })
   const originalList = await verifyLists()
   await addGoal('IncreasedMana')
-  await addGoal('ChaosResistance')
+  assert(await option('DefencesPercent').isDisabled())
+  await addGoal('ColdResistance')
   assert.deepEqual(await verifyLists(), originalList)
-  await finals.nth(1).locator('button.icon').click()
-  await click('Remove')
-  assert.equal(await finals.count(), 2)
+  await click('Clear')
+  assert.equal(await res.inputValue(), '34')
+  assert.equal(await option('FireResistance').count(), 0)
+  assert.equal(await picker.locator('.wanted').count(), 0)
+  assert.equal(await rows.count(), 0)
+  assert(await option('ChaosResistance').isEnabled())
+  await page.reload()
+  await res.waitFor()
+  assert.equal(await res.inputValue(), '34')
+  assert.equal(await rows.count(), 0)
   await click(/Add base/)
   await click(/T1 Strength boots/)
   await page.evaluate(() => (window.open = (url) => (window.lastURL = url)))
-  await finals.first().locator('.tradeResult').click()
+  await saleTrade.click()
   const any = JSON.parse((await lastURL()).searchParams.get('q')).query.stats[1]
   assert.equal(any.filters.length, 4)
   await select('Order crafts').selectOption('Crafting steps')
@@ -792,7 +826,7 @@ try {
   await changeMarket(auto, seasonal)
   assert.equal(await essencePrice.textContent(), '4 ex')
   await auto.getByLabel('Base cost', { exact: true }).fill('0.5d')
-  await auto.locator('.finalCard input').first().fill('17e')
+  await auto.getByLabel('Sale price', { exact: true }).fill('17e')
   assert.equal(await auto.locator('.choice .pending').first().innerText(), 'No rate')
   await auto.getByLabel('Base cost', { exact: true }).fill('3e')
   const manualEssence = auto
@@ -850,7 +884,11 @@ try {
   await legacy.evaluate(() => {
     const board = JSON.parse(localStorage.bases)
     for (const base of board.bases) base.league = 'Standard'
-    board.bases[0].amounts = { base: '38', baseUnit: 'ex' }
+    const first = board.bases[0]
+    first.finals = [first.target, [{ family: 'TotalElementalResistance', min: 120 }]]
+    first.activeFinal = 1
+    delete first.target
+    first.amounts = { base: '38', baseUnit: 'ex', 'sale_final_TotalElementalResistance-120': '73' }
     localStorage.bases = JSON.stringify(board)
     localStorage.settings = JSON.stringify({ league: 'Standard', client: '', contact: '' })
     localStorage.plans = JSON.stringify([{ time: 1, plan: board.bases[0] }])
@@ -859,6 +897,8 @@ try {
   const buy = legacy.getByLabel('Base cost', { exact: true })
   await legacy.reload()
   assert.equal(await buy.inputValue(), '')
+  assert.equal(await legacy.getByLabel('Total elemental resistance', { exact: true }).inputValue(), '120')
+  assert.equal(await legacy.locator('.wanted').count(), 0)
   await pressLegacy('Trade base')
   const readLink = async () => new URL(await legacy.evaluate(() => window.lastURL))
   assert.equal((await readLink()).pathname, '/trade2/search/poe2/Conquerors%20of%20Wraeclast')
@@ -871,6 +911,7 @@ try {
   assert.equal((await readLink()).pathname, '/trade2/search/poe2/Conquerors%20of%20Wraeclast')
   await changeMarket(legacy, 'Standard', 'online')
   assert.equal(await buy.inputValue(), '38')
+  assert.equal(await legacy.getByLabel('Sale price', { exact: true }).inputValue(), '73')
   await legacy.reload()
   assert.equal(await buy.inputValue(), '38')
   await pressLegacy('Trade base 2')

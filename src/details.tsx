@@ -244,8 +244,9 @@ export function Help({ close }: { close: () => void }) {
         and add it to the list. Include the item level to calculate odds.
       </p>
       <p>
-        Select a base and read the materials from left to right. Hover over an icon to inspect it. II marks
-        Greater orbs and III marks Perfect orbs. Click a row for prices and odds.
+        Select a base on the left and set your target on the right. The middle column shows crafting steps in
+        order from left to right. Hover over an icon to inspect it. II marks Greater orbs and III marks
+        Perfect orbs. Click a row for prices and odds.
       </p>
       <h3>Read an item</h3>
       <p>
@@ -340,7 +341,7 @@ export function Help({ close }: { close: () => void }) {
         Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.16.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.16.1 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

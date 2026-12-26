@@ -15,15 +15,15 @@ The screenshot uses illustrative equipment prices of 20 ex per base and 5 div pe
 ## Try it without PoE 2
 
 1. Choose **Add base → 35% speed boots** on the left. The editor keeps the base’s 35% movement speed and 34% fire resistance. **Trade** opens a search in your browser. Enter the cost of one fresh base in **Buy**.
-2. Enter **100** in **Total elemental res.** and click **Maximum life** under **Prefixes**. Set the minimum to **100**, then choose **Find crafts**.
-3. Enter the estimated value of one success in **Sell**. Every matching method on the right uses that sale price. Click **Refresh prices** to update material costs. Choose **Expand costs** to check the arithmetic.
+2. In the panel on the right, enter **100** in **Total elemental res.** and click **Maximum life** under **Prefixes**. Set the minimum to **100**, then choose **Find crafts**.
+3. Enter the estimated value of one success in **Sell**. Every matching route in the middle column uses that sale price. Click **Refresh prices** to update material costs. Choose **Expand costs** to check the arithmetic.
 4. Remove maximum life with its ×, set resistance to **120** and choose **Find crafts** again. The boots need another 86% from cold and lightning. Both +41% cold with +45% lightning and +43% of each qualify. The same target covers all of those outcomes.
 
 ![A single 120% resistance target on boots with fire resistance](docs/elemental-target.png)
 
 ### Choose final modifiers
 
-The middle panel has one target per base. Locks mark existing modifiers. The picker excludes occupied affix families and unavailable tiers. Search by name or browse **Prefixes** and **Suffixes**. Click a row to add it, or open **Tier** to pick a minimum tier directly. Edit the number beside ≥ for a specific roll.
+The panel on the right has one target per base. Locks mark existing modifiers. The picker excludes occupied affix families and unavailable tiers. Search by name or browse **Prefixes** and **Suffixes**. Click a row to add it, or open **Tier** to pick a minimum tier directly. Edit the number beside ≥ for a specific roll.
 
 The counters show how many of the three slots on each side the base and your requirements use together. With 34% fire resistance and a 120% elemental target, both remaining suffixes must add elemental resistance. Chaos resistance is unavailable, but you can still set a minimum on cold or lightning. **Clear** removes your requirements and keeps the base intact.
 
@@ -84,7 +84,7 @@ Click the selected base name to open **Base details** for the full listing. To c
 
 ![PoCraft item details for the example boots](docs/item-cards.png)
 
-Click a sequence on the right to see a full example of a successful item for that route. **Teal rows with a diamond beside the tier** mark added modifiers. **Roll another success** in the details explores other qualifying rolls. This changes the route preview without changing your target, prices or odds.
+Click a sequence in the middle column to see a full example of a successful item for that route. **Teal rows with a diamond beside the tier** mark added modifiers. **Roll another success** in the details explores other qualifying rolls. This changes the route preview without changing your target, prices or odds.
 
 - New rare names are illustrative. Existing rares keep their names. Magic items use their rolled affix names. For an eligible retry, the first preview shows both the earlier miss and the successful second roll. Other examples can succeed on the first roll.
 - The preview updates requirements and supported local properties such as armour, physical damage and attack speed. Rounded clipboard values, omitted stats, special quality effects and unrecognized interactions can affect these estimates.

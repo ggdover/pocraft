@@ -44,9 +44,10 @@ def check():
             return false
           }
           const left = document.querySelector('aside .shelf').getBoundingClientRect()
-          const right = document.querySelector('.choices').getBoundingClientRect()
+          const center = document.querySelector('.choices').getBoundingClientRect()
           const editor = document.querySelector('.finals .builder').getBoundingClientRect()
-          return left.top === right.top && left.bottom === right.bottom && editor.right <= right.left &&
+          return left.top === center.top && left.bottom === center.bottom &&
+            left.right <= center.left && center.right <= editor.left &&
             document.querySelectorAll('.finalCard').length === 0 &&
             document.querySelector('.resBalance').textContent.includes('66% more needed') &&
             document.querySelector('.poolHeading.Suffix span').textContent === '3 / 3' &&

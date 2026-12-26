@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronDown, ChevronRight, LockKeyhole, Plus, Search, X } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ChevronLeft, LockKeyhole, Plus, Search, X } from 'lucide-react'
 import { cutoff, type Target } from './engine'
 import { PriceInput } from './controls'
 import type { Item } from './item'
@@ -277,7 +277,7 @@ export function ModifierPicker({ item, choices, wishes, edit, find, plan, result
           </div>
         )}
         <button className="gold find" type="submit" form="modifiers" disabled={!wishes.length || invalid}>
-          Find crafts <ChevronRight />
+          <ChevronLeft /> Find crafts
         </button>
       </div>
     </div>

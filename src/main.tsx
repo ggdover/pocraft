@@ -458,23 +458,6 @@ function Planner() {
             </>
           ) : (
             <div className="lanes">
-              <section className="finals" aria-label="Final item modifiers">
-                {baseHeader}
-                <ModifierPicker
-                  key={index + ':' + item.raw}
-                  item={item}
-                  choices={options}
-                  wishes={target}
-                  edit={setDraft}
-                  find={find}
-                  plan={plan}
-                  result={rows[0]}
-                  trade={openTrade}
-                  quote={(key, price, u) =>
-                    update({ amounts: { ...plan.amounts, [key]: price, [key + 'Unit']: u } })
-                  }
-                />
-              </section>
               <section className="methods" aria-label="Crafting routes">
                 <div className="laneHead row">
                   <h2>Crafting steps</h2>
@@ -565,6 +548,23 @@ function Planner() {
                     </div>
                   )}
                 </div>
+              </section>
+              <section className="finals" aria-label="Final item modifiers">
+                {baseHeader}
+                <ModifierPicker
+                  key={index + ':' + item.raw}
+                  item={item}
+                  choices={options}
+                  wishes={target}
+                  edit={setDraft}
+                  find={find}
+                  plan={plan}
+                  result={rows[0]}
+                  trade={openTrade}
+                  quote={(key, price, u) =>
+                    update({ amounts: { ...plan.amounts, [key]: price, [key + 'Unit']: u } })
+                  }
+                />
               </section>
             </div>
           )

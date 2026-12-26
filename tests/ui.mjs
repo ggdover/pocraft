@@ -658,16 +658,17 @@ try {
   assert.equal(await edit('Maximum life').inputValue(), '100')
   assert.equal(await res.inputValue(), '100')
   const verifyLists = async () => {
-    const [left, right, editor, center] = await Promise.all(
+    const [left, center, editor, pool] = await Promise.all(
       ['aside .shelf', '.choices', '.finals .builder', '.finals .modPool'].map((sel) =>
         page.locator(sel).boundingBox(),
       ),
     )
-    assert.equal(right.y, left.y)
-    assert.equal(right.height, left.height)
-    assert(editor.x >= left.x + left.width && editor.x + editor.width <= right.x)
-    assert(center.y > editor.y && center.height > 50)
-    return right
+    assert.equal(center.y, left.y)
+    assert.equal(center.height, left.height)
+    assert(left.x + left.width <= center.x && center.x + center.width <= editor.x)
+    assert(center.width > editor.width)
+    assert(pool.y > editor.y && pool.height > 50)
+    return center
   }
   for (const width of [800, 880, 975, 976, 1024, 1210, 1366, 1550]) {
     await page.setViewportSize({ width, height: 750 })

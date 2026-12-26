@@ -58,9 +58,12 @@ export function currencyAmount(n: number, unit: Unit, signed = false) {
 export function displayPrice(exalts: number | null, unit: Unit, amounts: PriceMap, signed = false) {
   let factor = rate(amounts, unit)
   if (exalts === null || !Number.isFinite(exalts) || !factor) return { unit, text: '—' }
-  if (exalts !== 0 && unit !== 'ex' && Math.abs(exalts) / factor < 0.01) {
+  // Compare in exalts so an exact tenth stays in its unit even when
+  // dividing the amount by the exchange rate rounds down (e.g. 0.3 / 3).
+  const belowTenth = (exPerUnit: number) => Math.abs(exalts) < exPerUnit / 10
+  if (exalts !== 0 && unit !== 'ex' && belowTenth(factor)) {
     const chaos = unit === 'div' ? rate(amounts, 'chaos') : null
-    if (chaos && Math.abs(exalts) / chaos >= 0.01) {
+    if (chaos && !belowTenth(chaos)) {
       unit = 'chaos'
       factor = chaos
     } else {

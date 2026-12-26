@@ -395,13 +395,15 @@ try {
   await regal.locator('.costToggle').click()
   await select('Profit currency').selectOption('chaos')
   await check('+11.2 chaos')
+  assert.equal(await regal.locator('.stepCost').innerText(), '0.3 ex')
   await select('Profit currency').selectOption('div')
   await check('+0.56 div')
-  // This hour is 100 ex/div and 5 ex/chaos. A 0.3 ex Regal falls below
-  // 0.01 div, while the total for a successful craft stays in divines.
-  assert.equal(await regal.locator('.stepCost').innerText(), '0.06 chaos')
+  // With 100 ex/div and 5 ex/chaos, the 4 ex essence uses chaos and
+  // the 0.3 ex Regal falls below both thresholds. Totals stay in divines.
+  assert.equal(await guaranteed.locator('.stepCost').innerText(), '0.8 chaos')
+  assert.equal(await regal.locator('.stepCost').innerText(), '0.3 ex')
   await regal.locator('.costToggle').click()
-  assert.equal(await report.locator('tbody tr').last().locator('td').nth(3).textContent(), '0.06 chaos')
+  assert.equal(await report.locator('tbody tr').last().locator('td').nth(3).textContent(), '0.3 ex')
   assert.match(await avg.textContent(), /^\d+(?:\.\d{1,2})? div$/)
   const quantities = await report
     .locator('tbody td:nth-child(3)')
@@ -410,8 +412,8 @@ try {
   await regal.locator('.costToggle').click()
   const icon = guaranteed.locator('.profit img')
   const divIcon = await icon.getAttribute('src')
-  await activeSale.fill('24.3e')
-  assert.equal(await guaranteed.locator('.profit').innerText(), '+0.06 chaos')
+  await activeSale.fill('27e')
+  assert.equal(await guaranteed.locator('.profit').innerText(), '+0.6 chaos')
   const chaosIcon = await icon.getAttribute('src')
   assert.notEqual(chaosIcon, divIcon)
   await activeSale.fill('23.996574e')

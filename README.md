@@ -117,9 +117,9 @@ For example, with a guaranteed essence and a 5% chance on the orb, expect to use
 
 For the starter Vaal Greaves, select maximum life 100 and **Any T1 resistance**. Greater Essence of the Body guarantees +100–119 life. The boots already have fire resistance, so a Greater Exalted Orb can hit T1 cold, lightning or chaos resistance. Their weights total 2,250 out of 50,050. This sequence needs about 22.24 sets of inputs per success.
 
-Costs, profits and average attempts display up to two decimal places. For example, an average of 3.426 attempts displays as 3.43. PoCraft checks each amount before rounding. A nonzero value below 0.01 div displays in chaos, then in exalts if it is below 0.01 chaos or the chaos rate is missing. Small exalt amounts retain extra digits. Zero keeps your chosen unit. Calculations and entered quotes keep their full precision.
+Costs, profits and average attempts display up to two decimal places. For example, an average of 3.426 attempts displays as 3.43. PoCraft checks each amount before rounding. Amounts below 0.1 div display in chaos. Anything below 0.1 chaos displays in exalts, even when chaos is the selected currency. A value of exactly 0.1 keeps its unit. If the chaos rate is missing, small divine amounts go straight to exalts. Small exalt amounts retain extra digits. Zero keeps your chosen unit. Calculations and entered quotes keep their full precision.
 
-![Divine display with smaller costs in chaos](docs/currency-display.png)
+![Divine display with smaller costs in chaos and exalts](docs/currency-display.png)
 
 The Currency Exchange table keeps its fixed column units. It displays amounts below 0.01 chaos or divine as `<0.01`. A dash means a required quote or rate is missing. Actual costs and sale prices vary, so a positive estimate can still end in a loss.
 

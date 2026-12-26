@@ -600,7 +600,7 @@ function Planner() {
         <footer className="quotesBar">
           <label
             className="unit"
-            title="Display costs and profit in this currency. Values below 0.01 use a smaller currency."
+            title="Display costs and profit in this currency. Values below 0.1 use a smaller currency."
           >
             <Orb unit={unit} size={22} />
             <select

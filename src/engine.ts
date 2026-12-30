@@ -1,6 +1,7 @@
 import exchangeNames from './data/exchangeNames.json'
 import essences from './data/essences.json'
-import { bounds, rankOf, shape, type Item, type Tier } from './item'
+import tiers from './data/tiers.json'
+import { baseKey, sideLimit, magicOnly, bounds, rankOf, shape, type Item, type Tier } from './item'
 
 export type PriceMap = Record<string, string>
 export type Target = {
@@ -11,13 +12,23 @@ export type Target = {
   tiers: { rank: number; low: number; high: number }[]
   tier: Tier
   alternatives?: Tier[]
+  fixed?: number
+  pseudo?: { id: string; base: number; factors: Record<string, number>; description: string }
+  group?: {
+    type: 'count' | 'weight'
+    members: { target: Target; min?: number; weight?: number }[]
+  }
 }
 export type Method = {
   label: string
   code: string
   floor: number
   fixed?: Tier
+  choices?: Tier[]
+  draws?: number
+  quantity?: number
   omen?: Method
+  extraOmen?: Method
   restrict?: string
   result: 'Magic' | 'Rare'
 }
@@ -33,14 +44,13 @@ export type Strategy = Method & {
 }
 export function eligible(pool: Tier[], existing: Tier[], level: number, magic: boolean, floor: number) {
   if (level < floor) return []
-  const blocked = new Set(existing.map((m) => m.family))
+  const blocked = new Set(existing.flatMap((m) => [m.family, ...(m.blocks ?? [])]))
   const prefix = existing.filter((m) => m.side === 'Prefix').length
-  const limit = magic ? 1 : 3
   const all = pool.filter(
     (t) =>
       t.level <= level &&
       !blocked.has(t.family) &&
-      (t.side === 'Prefix' ? prefix : existing.length - prefix) < limit,
+      (t.side === 'Prefix' ? prefix : existing.length - prefix) < (magic ? 1 : sideLimit(pool, t.side)),
   )
   if (!floor) return all
   // If a minimum level would remove an entire family, retain its best available tier.
@@ -181,29 +191,29 @@ function weightedPool(pool: Tier[], hit: (tier: Tier) => 0 | 1): Roll[] {
 export function possible(item: Item, family: string, count = existing(item).length): Method[] {
   if (item.rarity === 'Rare') return exalt
   if (item.rarity === 'Normal') return transmute
-  const list = [...regal]
-  if (count === 1) list.push(...aug)
-  for (const e of essences.filter((e) => e.family === family && e.kind.replaceAll('_', ' ') === item.kind)) {
-    const fixed = item.pool.find(
-      (t) => t.name === e.name && t.family === family && t.text === e.text && t.level <= item.level,
-    )
-    if (fixed) list.push({ code: e.code, label: e.label, floor: 0, result: 'Rare', fixed })
+  const list = magicOnly(item.kind) ? [] : [...regal]
+  if (count < 2) list.push(...aug)
+  if (item.mods.some((m) => m.origin?.toLowerCase() === 'crafted')) return list
+  const recipes: Record<string, number[]> =
+    (essences as Record<string, Record<string, number[]>>)[baseKey(item)] ?? {}
+  for (const [code, indices] of Object.entries(recipes)) {
+    const choices = indices.map((i) => tiers[i]).filter((t) => t.level <= item.level && item.pool.includes(t))
+    if (!choices.some((t) => t.family === family)) continue
+    const label = (exchangeNames as Record<string, string>)[code]
+    list.push({
+      code,
+      label,
+      floor: 0,
+      result: 'Rare',
+      ...(choices.length === 1 ? { fixed: choices[0] } : { choices }),
+    })
   }
   return list
 }
 
 export function paired(method: Method, side: string): Method[] {
-  const prefix = side === 'Prefix'
-  const code = method.code.startsWith('CurrencyUpgradeMagicToRare')
-    ? prefix
-      ? 'OmenOnRegalPrefix'
-      : 'OmenOnRegalSuffix'
-    : method.code.startsWith('CurrencyAddModToRare')
-      ? prefix
-        ? 'OmenOnExaltAddPrefixes'
-        : 'OmenOnExaltAddSuffixes'
-      : undefined
-  if (!code) return []
+  if (!method.code.startsWith('CurrencyAddModToRare')) return []
+  const code = side === 'Prefix' ? 'OmenOnExaltAddPrefixes' : 'OmenOnExaltAddSuffixes'
   return [{ ...method, restrict: side, omen: { label: exchangeNames[code], code, result: 'Rare', floor: 0 } }]
 }
 export function strategies(
@@ -228,7 +238,14 @@ export function strategies(
   for (const method of methods) {
     let placeholder = false
     const roll = (m: Method, prior: Tier[]): Roll[] => {
-      let pool = m.fixed ? [m.fixed] : eligible(item.pool, prior, item.level, m.result === 'Magic', m.floor)
+      let pool = eligible(item.pool, prior, item.level, m.result === 'Magic', m.floor)
+      if (m.fixed) pool = pool.filter((t) => t === m.fixed)
+      if (m.choices) {
+        pool = pool.filter((t) => m.choices!.includes(t))
+        if (!pool.some(qualifies)) return []
+        placeholder ||= pool.length > 1
+        return pool.map((tier) => ({ tier, chance: 1 / pool.length, hit: qualifies(tier) ? 1 : 0 }))
+      }
       if (m.restrict) pool = pool.filter((t) => t.side === m.restrict)
       if (!pool.some(qualifies)) return []
       if (!m.fixed && pool.some((t) => t.weight <= 1)) placeholder = true
@@ -298,7 +315,8 @@ export function value(p: number, base: number, cost: number, win: number, miss: 
 export function materialPrice(method: Method, amounts: PriceMap) {
   const orb = quote(amounts[method.code])
   const omen = method.omen ? quote(amounts[method.omen.code]) : 0
-  return orb === null || omen === null ? null : orb + omen
+  const extra = method.extraOmen ? quote(amounts[method.extraOmen.code]) : 0
+  return orb === null || omen === null || extra === null ? null : orb + omen + extra
 }
 export function price(plan: Strategy, amounts: PriceMap) {
   const { success, second, follow } = plan
@@ -337,3 +355,6 @@ export function simulate(plan: Strategy, attempts = 100000, random = Math.random
   }
   return { hits, followups, attempts }
 }
+
+export const statUnit = (t: Target) =>
+  t.pseudo ? (t.family === 'PseudoElementalResistance' ? '%' : '') : t.tier.text.includes('%') ? '%' : ''

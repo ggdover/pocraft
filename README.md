@@ -25,15 +25,27 @@ The screenshot uses illustrative equipment prices of 20 ex per base and 5 div pe
 
 ### Choose final modifiers
 
-Search by name or browse **Prefixes** and **Suffixes**. Click a modifier to reveal its tiers. Each row gives the roll range, required item level and base spawn weight. Click a tier to select it. Checkmarks and teal shading show all tiers that count. The gold edge marks the minimum you selected. Click the modifier again or press Esc to collapse it.
+Search by name or browse **Prefixes** and **Suffixes**. Click a modifier to reveal its tiers. Each row gives the roll range, required item level and base spawn weight. Click a tier to select it. Checkmarks and teal shading show all tiers that count. The gold edge marks the minimum you selected. Click that tier again to remove the modifier from the final craft. Click the modifier name again or press Esc to collapse the list.
 
-Gray rows with locks show the base’s explicit modifiers in **Final modifiers** and in the prefix and suffix lists. They show the actual roll, such as 34% fire resistance. You can search for them, but their values are fixed. Locks beside individual tiers mark rolls above the base’s item level. The counters include existing and selected affixes. When all three slots on one side are full, you can still edit your selected tiers. **Clear** removes your selections and keeps the base intact.
+Gray rows with locks show the base’s explicit modifiers in **Static** and in the prefix and suffix lists. They show the actual roll, such as 34% fire resistance. You can search for them, but their values are fixed. Locks beside individual tiers mark rolls above the base’s item level. The counters include existing and selected affixes. When all three slots on one side are full, you can still edit your selected tiers. **Clear** removes your selections and groups and keeps the base intact.
 
 ![Fixed fire resistance alongside available suffixes](docs/locked-modifiers.png)
 
 PoCraft saves one target per base. Choosing a tier, changing it or removing a modifier immediately updates the routes, odds, costs and finished-item trade filters. A sale quote belongs to its exact combination of requirements and league. Recreate that combination to reuse its quote.
 
-Older plans with grouped modifiers, total elemental resistance or custom roll minimums open for review. The editor keeps supported explicit modifiers and suggests the whole tier for a custom minimum. Select a tier to apply the revised target to your working copy. The original saved copy and its prices remain in the library.
+### Modifier groups
+
+**Static** is selected by default. Each modifier you add there is required. Browse **Explicit** for available tiers or **Pseudo** for calculated totals.
+
+Click **+ Count** or **+ Weight** to create and select a separate group. Click any group title, including **Static**, to choose where new modifiers go. Both views add to the highlighted group. Switching groups leaves your existing selections in place.
+
+Edits save immediately. Empty groups have no effect on crafts or trade searches. The item must satisfy each populated group and every individual requirement. One roll can help several groups at once.
+
+- **Count** requires at least the number of matches you enter. Set it to 1, select cold resistance and lightning resistance, and enter 40 for each. A 40% roll of either kind qualifies, even when 40 falls inside a tier. Leave a member’s minimum blank to accept any roll of that modifier.
+- **Weight** adds each selected value multiplied by its weight. Missing modifiers contribute zero. Set the minimum to 40 and leave cold, fire and lightning at weight 1 to accept a single 40% roll or a split such as 20% cold and 20% fire. A weight of 1.5 makes 20% contribute 30 points. Fixed explicit rolls count when selected.
+- **Pseudo** lists calculated totals separately. Choose a total and edit its minimum, or add it to a group. **Total elemental resistance** adds fire, cold and lightning, so +5% to all elemental resistances adds 15. **Total maximum life** includes flat life, hybrid life and [2 life per Strength](https://poe2db.tw/us/Strength), including Strength from all attributes. Known base rolls, copied implicits and runes count. A total does not use a slot of its own.
+
+The planner saves groups, minimums and weights with each base and uses them for finished-item trade filters. Older plans with retired groups or custom standalone roll minimums still open for review. The original saved copy and its prices remain in the library.
 
 **Save plan** in craft details keeps a separate snapshot. Opening a saved plan adds a working copy. SQLite stores this data under `$XDG_DATA_HOME/pocraft` (normally `~/.local/share/pocraft`) on Linux and Electron's user data folder in `%APPDATA%` on Windows.
 
@@ -109,7 +121,7 @@ The picker offers explicit modifiers. A real **All elemental resistances** affix
 
 **Avg. attempts** beside the profit shows how many fresh bases one finished item takes on average. At a 1% success chance, expect 100 bases per success over many crafts. An individual craft may finish earlier or later. A retry on the same base stays within the same attempt. The percentage below the icons is the chance per fresh base.
 
-**Avg. cost** below each row of materials is the average spend on all bases and materials for one finished item. It includes the cost of unsuccessful attempts, before any resale of failed items. Compare it with the price of one sale to judge long-term profitability. A single item can take more or fewer attempts.
+Each route shows **Materials**, **Item base** and **Total** side by side. **Per attempt** includes one fresh base and the average cost of materials used on it. **Per success** multiplies each amount by the unrounded average number of attempts, before any resale of failed items. At 10% success per base, 5 ex in materials and a 20 ex base cost 25 ex per attempt. Over 10 attempts on average, that comes to 50 ex in materials and 200 ex in bases, or 250 ex per success.
 
 Choose **Expand costs** to see both figures. Hover over either info icon or focus it with the keyboard for the calculation using that craft's numbers. Click or press Enter to pin the explanation. Click the icon again, click outside or press Esc to dismiss it.
 
@@ -120,7 +132,7 @@ Consider a route that takes 61.1 attempts on average. If 100 players each have 6
 
 The table lists the average quantities, unit prices and totals for a single success. Each new attempt uses a new base. Materials used only on some attempts have lower counts. Hover over a quantity to see the calculation. Click the step odds to inspect the eligible weights or guaranteed tiers. **Edit prices** updates the open breakdown.
 
-The profit figure on each route is **total expected profit for one finished item**. Green indicates profit and red indicates loss. Failed items contribute zero by default. To include a resale estimate for each miss, enable **Include failed item sales for this base** in Prices.
+**Total profit** shows a dash until the base, finished item and required materials have prices and any needed conversion rates are available. Hover over the dash to see what's missing. The figure updates automatically and shows the expected profit for one finished item. Green indicates profit and red indicates loss. Failed items contribute zero by default. To include a resale estimate for each miss, enable **Include failed item sales for this base** in craft details and enter a failed item price.
 
 | Calculation | Formula |
 |---|---|
@@ -143,7 +155,7 @@ The Currency Exchange table keeps its fixed column units. It displays amounts be
 ## Prices and assumptions
 
 - For multi-step results, stop when the remaining materials cannot reach the target. Each step’s cost is weighted by the chance of reaching it. The model accepts any qualifying roll order for the selected sequence.
-- Searches compare the fewest additional affixes needed to meet the target. For four or more new affixes, the search repeats the same Exalted Orb and Omen combination on successive Exalted steps to bound the number of sequences. Single tier goals also include routes with one retry on an eligible miss. Special crafts are separate previews.
+- Searches can compare routes of different lengths when several rolls can contribute to a group. Stop as soon as the target is met. Only steps you reach cost materials. For four or more new affixes, the search repeats the same Exalted Orb and Omen combination on successive Exalted steps. Very broad combinations can produce a partial route list, which the planner flags. Single tier goals also include routes with one retry on an eligible miss. Multi-modifier orbs always finish their full set of draws. Other crafting actions have a separate calculator.
 
 - Changing league switches all bases at once. Each base keeps separate equipment quotes for each league. Use the arrows in craft details to review prefilled official searches and enter conservative resale values. Verify filters before relying on listings. Miss searches are broad and can include successes.
 
@@ -160,24 +172,82 @@ The **poe.ninja** and **PoE2 Scout** buttons open the selected league’s curren
 - All exchange prices in a calculation come from one league and hour. Each Scout league has a separate cache. Only equipment quotes and their original units stay with a plan. The exchange has no equipment listings. The app never submits automatic trade searches, controls the game or buys items.
 - On upgrade, old currency overrides and recognized starter defaults are excluded from calculations. A manually entered price identical to an old starter default on a starter item may need re-entry. Check equipment quotes after upgrading.
 
-## Special crafts and Omens
+## Searching sequences and comparing starts
 
-**Omens** above the routes adds Sinistral and Dextral variants for eligible Regal and Exalted Orb rolls. Activate the Omen before its orb. The odds use only eligible tiers on the chosen side. Both inputs are charged whenever the step is reached. A retry uses its normal pool.
+Choose **Deep search** to plan from the selected item, even a rare with no free slots. The right side starts with the existing selectable tiers and your Quick goals. Remove any you are willing to lose and add the tiers you want on the finished item. Deep search and **Compare bases** share this target. Editing the Quick target seeds a new one.
 
-Choose **Special crafts** above the editor for the selected base or open **Special crafts** from a finished item’s details. Try the Ruby Ring for Desecration, or select a successful rare boot craft to continue from it. Choose the material, optional Omen and desired result. The preview leaves the original item unchanged.
+### Try the boots example
 
-- Desecration uses Ribs, Jawbones or Collarbones and supports Necromancy or Abyssal Echoes. Inspect regular and exclusive reveal options on a rare item with a free slot.
-- Conquerors of Wraeclast materials let you replace a chosen modifier with a Forgemark or a suffix with a compatible Bloodmark and preview the bench result. The preview covers one mark at a time.
-- Vaal Orbs preview the corruption enchantment outcome, optionally with an Omen of Corruption. Chaos Orbs and Orbs of Annulment preview a desired random removal.
-- Special previews show cost per attempt and leave unverified odds unknown. **Trade** searches the preview with the available filters. Check special modifiers and fractured properties manually when filters are incomplete. **Test your own estimate** combines a percentage you provide and a finished sale quote with the starting cost and material quotes. On a craft result, each final attempt includes the average gross spend for its previous steps. This scenario assumes the displayed starting outcome, a fresh start after each miss, and no recovery. These temporary estimates are separate from saved plan odds and price sorting.
+1. Select the sample **Vaal Greaves**, then **Deep search**. Remove Fire resistance from the right. Keep **Movement speed T2+** and **Maximum life T3+**. Add **Maximum mana T2+**. These minimums are 30%, 100 and 90.
+2. Open **Search settings**. Leave the technique boxes clear to see all modeled methods. Check **Desecration**, **Fracture** and **Chaos spam** together to require all three in each recipe. A requirement can make some starts impossible within the step limit.
+3. Choose **Best odds**, **Lowest cost** or **Fewest steps**. Open a sequence to see which roll to keep or lose, the item after each step, the conditions for retrying and the cost per base and per success.
 
-![Desecration on a Ruby Ring](docs/special-crafts.png)
+![A six-step search from the selected boots](docs/deep-search.png)
+
+4. Switch to **Compare bases**. The first two columns merge. The list includes the selected item, other eligible saved items of the same base type, and purchases at the selected item level with different combinations of the target modifiers. The white base has no explicit affixes. A magic item can have one prefix and one suffix. These three boots modifiers are prefixes, so the pairs appear on rares. This example has 12 starts including the selected boots, or 24 if you include pre-fractured purchases. A zero-step result means the item already meets the target.
+5. Filter by a starting stat or rarity. Enter a separate buy price for each start. The **Trade** link searches the base, rarity, item level and supported minimums. Check actual free slots, fractures, intrinsic rolls and other affixes on the listing. Click **View routes** to page through that base's recipes.
+
+![Starting items and the best sequence for each](docs/compare-bases.png)
+
+### What the search counts
+
+- A route is a sequence of instructions up to the first success. Changing the order, currency grade, Omen combination or required intermediate result can create a different route. Several routes can accept the same outcome. Their probabilities should never be added.
+- The background worker shares calculations between equivalent items and ranks pages on demand. **Pause** and **Resume** control the search. Changing the target or search settings starts a new calculation. Large searches can take substantial time and memory.
+- The default is six steps and one common spare family per side. These extra rolls can set up a fracture or a replacement. Raise **Max steps** up to 32 and select **All** spare families to broaden the search. By default the planner protects qualifying rolls during targeted removals. The option to lose wanted rolls also explores rerolling spares and postponing a reveal. Alchemy can replace the whole magic item.
+- **Chaos spam** counts as one step with repeated charges. A miss can be retried if the same strategy can remove the new roll. Losing another modifier or being unable to target the miss ends that attempt. The **Repeat desecration** strategy can restore a free slot after an unsuccessful reveal. Other failed steps start over with another base. Failed bases have zero resale value in these modes.
+- A step that accepts multiple tiers shows an example of a qualifying roll. Grouped targets use sufficient individual contributions and can miss other ways of splitting a total. Use **Chance per reveal** to test a specific assumption including the desired side and tier. It applies to all reveals in the search. Missing rates or prices show a dash. Missing material prices can be entered temporarily in a sequence. The sale price is shared by starts for the same final target.
+- The search enumerates the modeled actions and intermediate outcomes within your settings. It cannot cover arbitrary recovery policies, every possible off-target roll or every bench outcome. Use **Special crafts** for manual actions such as catalyst bias, lord-specific reveals and unique or corruption outcomes. See the [calculation notes](DATA_SOURCES.md#multi-step-search).
+
+## Path of Exile 2 1.0 crafting
+
+Open **Omens** above the crafting results. Search by name, effect or currency. **Crafting Omens** lists 23 gear Omens. **Usable only** narrows the list to your current item. For example, 20 are available on the sample rare Ruby Ring. The browser explains what the others require. Nine utility Omens and four Expedition Sagas have their own groups.
+
+![Searchable Omen browser for a rare Ruby Ring](docs/omens.png)
+
+Choose a highlighted craft to select its material and Omen. **Combine with** lists compatible additions. **More crafting methods** jumps directly to a craft. You can also open **Special crafts** on a sample finished item. It starts with the average spend on the earlier steps. Give the new outcome a separate sale price.
+
+- **Compare methods** compares a single application against one desired tier. It starts with the first selected tier when available. Change **Desired tier**, turn **Or better** on or off, or filter by **With Omens only** and **Replace modifiers**. Each row identifies the required loss, if any. Select a row to inspect the outcome and enter missing prices or estimates.
+- **Exalt Omens** filters the additive routes on the main screen. Those routes keep the starting modifiers. Regal Orbs have no side-targeting Omen. Alchemy rolls four modifiers on a normal base. Using Alchemy on a magic item replaces its existing modifiers, so it appears in the separate comparison.
+- **All materials** searches 646 entries, including the crafting Omens, 314 socketable augments, four shards, 42 uncut gem levels and five Wombgifts. **Recipes & other items** covers Runeforging, instilling, sockets, gem cutting, Waystones, Tablets and three-to-one bench recipes. The cost includes repeated ingredients. An independent recipe uses its own starting item price.
+
+### Combining Omens
+
+Sinistral targets prefixes and Dextral targets suffixes. The browser lists the following 23 crafting Omens by their full names.
+
+| Trigger | Omens |
+| --- | --- |
+| Exalted Orb | Sinistral Exaltation, Dextral Exaltation, Greater Exaltation, Catalysing Exaltation |
+| Chaos Orb | Sinistral Erasure, Dextral Erasure, Whittling |
+| Orb of Annulment | Sinistral Annulment, Dextral Annulment, Light |
+| Alloy, Perfect Essence or Corrupted Essence | Sinistral Crystallisation, Dextral Crystallisation |
+| Desecration and reveal | Sinistral Necromancy, Dextral Necromancy, the Sovereign, the Liege, the Blackblooded, Putrefaction, Abyssal Echoes |
+| Divine Orb | the Blessed, Sanctification |
+| Orb of Chance | Chance, the Ancients |
+
+- **Exaltation** can combine a side restriction with Greater Exaltation. Choose a second tier to target both rolls, or leave it open to count a hit in either position. Each draw excludes occupied families and filled sides. Catalysing Exaltation uses catalyst tags and consumes the quality. Enter a weight multiplier to test an estimate.
+- **Removal and replacement** takes account of the modifier you want to lose. Erasure restricts the side removed by a Chaos Orb. The added affix can fill either open side. Whittling targets the lowest eligible modifier level, with equal odds for ties. Crystallisation works with Perfect and Corrupted Essences and Alloys.
+- **Desecration** can combine Necromancy, one lord and Abyssal Echoes. On a full item the calculation includes the risk of losing a modifier. Enter the chance per reveal. The estimate assumes independent reveals and charges Echoes only on a first miss. When the base can be restored, you can pay for Light and Annulment after unsuccessful attempts.
+- **Divine and Chance** account for retries on a retained base. A Divine Orb can target an individual numeric roll. Sanctification ends ordinary crafting and uses an estimated distribution. Omen of Chance saves the base on failure. An unwanted unique still consumes it. The Ancients guarantees a unique of the same class, with unknown odds for a specific unique.
+
+![Abyssal Echoes, Sinistral Necromancy and the Liege on a Ruby Ring](docs/omen-combinations.png)
+
+### Costs and follow-up crafts
+
+For Forgemarks, Bloodmarks and Fracturing Orbs, select the affected modifier. The bench preview covers one mark at a time. Forgemark estimates use ordinary weights on the same side. A fracture protects a modifier from removal. Other actions include resistance conversion, Vaal enchantments, follow-up crafts on compatible corrupted items and quality costs by application count.
+
+A guaranteed tier can still roll any value in its range. A dash means a required quote or probability is missing. **Test your own estimate** accepts a percentage when the outcome weights are unknown. For a random replacement with known removal odds, enter the probability conditional on the specified removal. The comparison labels probabilities that use estimated weights. A failed attempt starts over without resale unless the panel says the base is retained.
+
+In this example, a 25 ex base and 5 ex of materials give an estimated 1,051.5 ex per success for the first row. Adding Whittling to Dextral Erasure changes which modifier you lose. The table uses the unrounded probabilities, illustrative prices and the optional estimate for missing weights.
+
+![Comparison of Chaos Orb and Omen options with example prices](docs/omen-costs.png)
+
+When a preview defines the next item, **Continue crafting** carries that outcome and its average cost into the next step. **Undo last step** restores the previous item. Keep the dialog open to retain your chain, estimates and temporary material quotes. Check any trade filters that cannot represent a special modifier.
 
 ## Model limits
 
-The inventory pictures, rarity frames and Fontin typefaces are bundled for offline use. The artwork index covers all 1,258 bases in the local catalog, 71 crafting and currency entries and 298 named uniques. An unrecognized item displays a question mark. The planner uses its own window, controls and tier indicators. See [visual sources and credits](DATA_SOURCES.md#inventory-art-and-fonts).
+The inventory pictures, rarity frames and Fontin typefaces are bundled for offline use. The artwork index covers all 1,320 bases in the local catalog, 340 crafting and currency entries and 298 named uniques. An unrecognized item displays a question mark. The planner uses its own window, controls and tier indicators. See [visual sources and credits](DATA_SOURCES.md#inventory-art-and-fonts).
 
-PoCraft models regular affixes on recognized English equipment. It compares eligible Transmutation, Augmentation, Regal and Exalted orbs and matched non-perfect essences. It uses pooled weights, level and slot limits and family exclusion. The picker supports regular explicit modifiers with a single numeric range and identifiable tiers. The minimum-level fallback keeps the highest available tier in otherwise excluded families. Modifier tiers marked with weight 1 are treated as missing. Samples allow estimates with an assumed weight of 1,000. For imported items this requires opting in above the route list. Simulations exercise these assumptions. Unidentified affixes, special bases, aggregated hybrid lines, omitted item levels, unique or locked equipment and unmodeled mechanics can limit analysis. See [data sources](DATA_SOURCES.md).
+PoCraft models regular affixes on recognized English equipment. The Quick search covers additive routes with Transmutation, Augmentation, Regal and Exalted orbs, basic Essences and Alchemy on normal bases. Deep search also considers replacement and setup steps. The separate material planner includes actions outside the tier picker. It uses pooled weights, level and slot limits and family exclusion. The picker supports regular explicit modifiers with a single numeric range and identifiable tiers. The minimum-level fallback keeps the highest available tier in otherwise excluded families. Modifier tiers with weight 0 or 1 are treated as missing. For an Essence with multiple eligible attributes, the exploratory model uses equal weights. Samples allow estimates with an assumed weight of 1,000. For imported items this requires opting in above the route list. Simulations exercise these assumptions. Unidentified affixes, special bases, aggregated hybrid lines, omitted item levels, unique or locked equipment and unmodeled mechanics can limit analysis. See [data sources](DATA_SOURCES.md).
 
 ## Develop
 

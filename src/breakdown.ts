@@ -3,6 +3,8 @@ import { inEx } from './market'
 import { economics, saleSource, type Route, type Step } from './routes'
 
 export function weightTotals(method: Strategy) {
+  if (method.choices)
+    return { total: method.rolls.length, qualifying: method.rolls.reduce((sum, r) => sum + r.hit, 0) }
   if (method.fixed) return { total: 1, qualifying: 1 }
   const total = method.rolls.reduce((sum, r) => sum + spawnWeight(r.tier), 0)
   const qualifying = method.rolls.reduce((sum, r) => sum + spawnWeight(r.tier) * r.hit, 0)
@@ -65,8 +67,10 @@ export function breakdown(row: Route, amounts: PriceMap) {
   add(base, 1)
   let reach = 1
   for (const step of row.steps) {
+    reach = step.reach ?? reach
     const m = step.method
     const direct = m.follow ? m.rolls.reduce((sum, r) => sum + r.chance * r.hit, 0) : m.success
+    if (m.extraOmen) add(quote(amounts[m.extraOmen.code]), reach, undefined, undefined, false, m.extraOmen)
     if (m.omen) add(quote(amounts[m.omen.code]), reach, undefined, undefined, false, m.omen)
     add(quote(amounts[m.code]), reach, step, direct)
     // Only eligible misses spend another orb. The retry chance is conditional
@@ -76,12 +80,14 @@ export function breakdown(row: Route, amounts: PriceMap) {
     }
     reach *= m.success
   }
-  const spent = base === null || cost === null ? null : (base + cost) * attempts
+  const total = base === null || cost === null ? null : base + cost
+  const spent = total === null ? null : total * attempts
   const materials = cost === null ? null : cost * attempts
   const recovered = recovery === null ? null : recovery * misses
   const netCost = spent === null || recovered === null ? null : spent - recovered
   return {
     attempts,
+    perAttempt: { base, materials: cost, total },
     misses,
     inputs,
     batch,

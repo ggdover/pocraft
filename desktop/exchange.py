@@ -8,7 +8,7 @@ from urllib.request import build_opener, Request, HTTPRedirectHandler
 from urllib.error import HTTPError
 from urllib.parse import quote
 
-PERMITTED = re.compile(r'https://(?:poe2db\.tw/us/[A-Za-z0-9_]{1,90}(?:#ModifiersCalc)?|poe\.ninja/poe2/economy(?:/[a-z0-9]{1,70}/currency)?|poe2scout\.com/(?:poe2/(?:standard|hardcore|conquerors|conquerorshc)/economy/currencies/currency)?|web\.poecdn\.com/api/currency-exchange/poe2/[0-9]{10})')
+PERMITTED = re.compile(r'https://(?:poe2db\.tw/us/(?:Time-Lost_)?[A-Za-z0-9_]{1,90}(?:#ModifiersCalc)?|poe\.ninja/poe2/economy(?:/[a-z0-9]{1,70}/currency)?|poe2scout\.com/(?:poe2/(?:standard|hardcore|conquerors|conquerorshc)/economy/currencies/currency)?|web\.poecdn\.com/api/currency-exchange/poe2/[0-9]{10})')
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args):

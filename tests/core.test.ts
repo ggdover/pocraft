@@ -68,7 +68,7 @@ export function withExamples(plan: Plan, rows: Route[]): PriceMap {
 const life = 'IncreasedLife'
 test('every equipment base, orb grade and essence resolves to a local inventory image', () => {
   assert.deepEqual(Object.keys(art.bases).sort(), Object.keys(bases).sort())
-  for (const { code } of essences) assert(currencyArt(code), code)
+  for (const code of new Set(Object.values(essences).flatMap(Object.keys))) assert(currencyArt(code), code)
   for (const family of [
     EX,
     'CurrencyUpgradeMagicToRare',
@@ -182,9 +182,12 @@ test('normal, magic and rare currency applicability', () => {
   assert(strategies(gloves, life, 110).plans.some((p) => p.label.includes('Augmentation')))
   assert(strategies(ring, life, 110, false, true).plans.every((p) => p.label.includes('Exalted')))
 })
-test('snapshot indices are valid and all weights positive', () => {
-  assert.equal(Object.keys(pools).length, 51)
-  for (const ids of Object.values(pools)) assert(ids.every((i) => tiers[i].weight > 0))
+test('snapshot indices are valid and unweighted pools require opt-in', () => {
+  assert.equal(Object.keys(pools).length, 63)
+  for (const [key, ids] of Object.entries(pools)) {
+    assert(ids.length > 0)
+    assert(ids.every((i) => tiers[i].weight >= (/Flasks|Charms/.test(key) ? 0 : 1)))
+  }
 })
 test('placeholder weights require explicit opt-in', () => {
   assert(strategies(ring, life, 110).missing)
@@ -685,6 +688,9 @@ test('the gauntlets use fractional expected cost and a whole number of bases for
   const prices = withExamples(fresh(gloves.raw, true, 'Standard'), rows)
   const data = breakdown(rows[0], prices)
   near(data.attempts, 61.1)
+  assert.deepEqual(data.perAttempt, { materials: 5, base: 4, total: 9 })
+  near(data.materials!, 305.5)
+  near(data.inputs[0].total!, 244.4)
   near(data.spent!, 549.9)
   near(data.profit!, -129.9)
   assert.equal(data.batch, 62)
@@ -712,6 +718,8 @@ test('one-in-twenty resistance finish needs an average of twenty bases, essences
   )
   near(row.success, 0.05)
   const report = breakdown(row, { ...costs, [row.saleKey]: '420' })
+  assert.deepEqual(report.perAttempt, { materials: 7, base: 20, total: 27 })
+  near(report.materials!, 140)
   assert.deepEqual(
     report.inputs.map((x) => x.quantity),
     [20, 20, 20],
@@ -976,9 +984,16 @@ test('unavailable tiers stay numbered by the full pool and fixed rolls keep thei
 test('each breakdown reconciles with one sale and total costs for every chain and retry', () => {
   for (const row of [...rows, ...routes(boots, targets(boots)[0], 110, true, false, false).rows]) {
     const report = breakdown(row, costs)
-    const { inputs, attempts, misses } = report
+    const { inputs, attempts, misses, perAttempt } = report
     near(attempts, 1 / row.success)
     near(misses, attempts - 1)
+    near(
+      perAttempt.materials!,
+      inputs.slice(1).reduce((sum, x) => sum + x.reach * x.each!, 0),
+    )
+    near(perAttempt.base! * attempts, inputs[0].total!)
+    near(perAttempt.materials! * attempts, report.materials!)
+    near(perAttempt.total! * attempts, report.spent!)
     near(
       inputs.reduce((sum, x) => sum + x.total!, 0),
       report.spent!,
@@ -1005,6 +1020,7 @@ test('costs remain available without resale quotes and missing inputs never beco
     (r) => r.steps.length === 1 && r.steps[0].method.fixed,
   )!
   const free = breakdown(sure, { ...costs, miss: '', base: '0' })
+  assert.deepEqual(free.perAttempt, { materials: 4, base: 0, total: 4 })
   assert.equal(free.recovered, 0)
   assert.equal(free.netCost, 4)
   assert.equal(free.profit, 76)
@@ -1012,7 +1028,12 @@ test('costs remain available without resale quotes and missing inputs never beco
   const noSale = breakdown(chain, { ...costs, [chain.saleKey]: '' })
   assert(noSale.netCost! > 0)
   assert.equal(noSale.profit, null)
+  const noBase = breakdown(sure, { ...costs, base: '' })
+  assert.deepEqual(noBase.perAttempt, { materials: 4, base: null, total: null })
+  assert.equal(noBase.materials, 4)
+  assert.equal(noBase.spent, null)
   const gap = breakdown(chain, { ...costs, [chain.materials[1].code]: '' })
+  assert.deepEqual(gap.perAttempt, { materials: null, base: 20, total: null })
   assert(gap.inputs[0].total! > 0)
   assert.equal(gap.inputs[2].total, null)
   assert.equal(gap.spent, null)
@@ -1059,7 +1080,7 @@ test('completed digest handles omens, non-orbs, indirect and disconnected pairs 
     next_change_id: (now + HOUR) / 1000,
     markets: [
       pair(EX, 634, DIV, 2),
-      pair(DIV, 1, 'OmenOnRegalSuffix', 10),
+      pair(DIV, 1, 'OmenOnChaosSuffix', 10),
       pair(EX, 2, 'AbyssalBenchTicketArmour', 3),
       pair(DIV, 2, 'AbyssalBenchTicketArmour', 2),
       pair('ConquerorsReforgeArmour', 4, 'CurrencyCorrupt', 1),
@@ -1074,8 +1095,8 @@ test('completed digest handles omens, non-orbs, indirect and disconnected pairs 
   const data = digest(file, 'api', now)
   const [s, h] = data.snapshots
   assert.equal(s.prices[DIV], '317')
-  near(+s.prices.OmenOnRegalSuffix, 31.7)
-  assert.equal(s.via.OmenOnRegalSuffix, DIV)
+  near(+s.prices.OmenOnChaosSuffix, 31.7)
+  assert.equal(s.via.OmenOnChaosSuffix, DIV)
   near(+s.prices.AbyssalBenchTicketArmour, 2 / 3)
   assert.equal(s.volume.AbyssalBenchTicketArmour, 5)
   assert.equal(s.prices['AtlasExiles/ApplyInfluence'], '5')
@@ -1108,12 +1129,13 @@ test('native exchange gate respects UTC boundaries, contact checks, site allowli
   assert(!permitted.test('https://poe2scout.com.evil.example/'))
   assert(!permitted.test('https://poe.ninja/poe2/economy/standard/currency?x=1'))
 })
-test('coronation and exaltation constrain the paid roll, excluding other slots and charging at reach', () => {
-  const base = parseItem(resistanceBoots.raw)
+test('only Exalted rolls can target one side and pay for their Omen at reach', () => {
+  const magic = parseItem(resistanceBoots.raw)
+  const base: typeof magic = { ...magic, rarity: 'Rare' }
   const goal = targets(base).find((t) => t.family === 'AnyT1Resistance')!
   const direct = routes(base, goal, goal.min, false, true, false, undefined, true).rows
   const plain = direct[0]
-  const paired = direct.find((r) => r.materials[0].code === 'OmenOnRegalSuffix')!
+  const paired = direct.find((r) => r.materials[0].code === 'OmenOnExaltAddSuffixes')!
   assert(paired.success > plain.success)
   assert(paired.steps[0].method.rolls.every((r) => r.tier.side === 'Suffix'))
   assert.equal(
@@ -1121,19 +1143,19 @@ test('coronation and exaltation constrain the paid roll, excluding other slots a
     weightTotals(plain.steps[0].method).qualifying,
   )
   assert.equal(breakdown(paired, costs).profit, null)
-  const first = targets(base)[0]
-  const chain = routes(base, first, 100, false, true, false, goal.family, true).rows.find((r) =>
-    r.steps.every((s) => s.method.omen),
-  )!
+  const first = targets(magic)[0]
+  const chains = routes(magic, first, 100, false, true, false, goal.family, true).rows
+  assert(chains.every((r) => !r.steps[0].method.omen))
+  const chain = chains.find((r) => r.steps[1].method.omen)!
   const q: PriceMap = { base: '10', [chain.saleKey]: '500' }
   for (const m of chain.materials) q[m.code] = '2'
   assert.deepEqual(
     chain.materials.map((m) => m.code).filter((c) => c.startsWith('Omen')),
-    ['OmenOnRegalPrefix', 'OmenOnExaltAddSuffixes'],
+    ['OmenOnExaltAddSuffixes'],
   )
   const data = breakdown(chain, q)
-  near(data.inputs[3].quantity, chain.steps[0].method.success / chain.success)
-  near(data.inputs[3].quantity, data.inputs[4].quantity)
+  near(data.inputs[2].quantity, chain.steps[0].method.success / chain.success)
+  near(data.inputs[2].quantity, data.inputs[3].quantity)
   near(
     data.spent!,
     data.inputs.reduce((n, r) => n + r.total!, 0),
@@ -1155,13 +1177,16 @@ test('special crafts respect affix slots, bloodline, level, item class and fract
   assert(!boots.flags.length)
   assert(!specialCrafts({ ...boots, level: 64 }).some((a) => a.kind === 'Bloodmark'))
   assert(!specialCrafts({ ...boots, flags: ['Fractured Item'] }).some((a) => a.kind === 'Forgemark'))
-  assert(!specialCrafts({ ...boots, flags: ['Corrupted'] }).length)
+  assert.deepEqual(
+    specialCrafts({ ...boots, flags: ['Corrupted'] }).map((a) => a.kind),
+    ['Double corruption'],
+  )
   const ringActions = specialCrafts(ring)
   assert.equal(ringActions.find((a) => a.kind === 'Bloodmark')!.materials[0].label, 'Bloodvial of Rithva')
   const abyss = ringActions.find((a) => a.kind === 'Desecration')!
   assert.deepEqual(
     abyss.materials.map((m) => m.label),
-    ['Preserved Collarbone', 'Ancient Collarbone'],
+    ['Preserved Collarbone', 'Ancient Collarbone', 'Altered Collarbone'],
   )
   const suffix = specialResults(ring, abyss, abyss.materials[1].code, undefined, 'OmenOnAbyssAddSuffixes')
   assert(suffix.length > 0 && suffix.every((m) => m.side === 'Suffix' && (m.tier?.level ?? 40) >= 40))
@@ -1171,14 +1196,9 @@ test('special crafts respect affix slots, bloodline, level, item class and fract
   const corrupted = previewSpecial(ring, vaal.kind, undefined, enchant)
   assert(corrupted.mods.some((m) => m.origin === 'Corrupted' && m.side === 'Enchant'))
   assert(corrupted.flags.includes('Corrupted'))
-  assert.equal(specialCost([...vaal.materials, ...vaal.omens], { CurrencyCorrupt: '2' }), null)
-  assert.equal(
-    specialCost([...vaal.materials, ...vaal.omens], {
-      CurrencyCorrupt: '2',
-      OmenOnVaalRemoveDoNothingOutcome: '7',
-    }),
-    9,
-  )
+  assert.deepEqual(vaal.omens, [])
+  assert.equal(specialCost(vaal.materials, {}), null)
+  assert.equal(specialCost(vaal.materials, { CurrencyCorrupt: '2' }), 2)
   for (const code of Object.keys(exchangeArt)) assert(existsSync('public/' + currencyArt(code)!))
 })
 
@@ -1191,9 +1211,9 @@ test('repeating Omen comparisons neither mutates the Exalted Orb pool nor duplic
   assert.equal(baseline.length, 12)
   for (let i = 0; i < 3; i++) {
     const rows = compare(true)
-    assert.equal(rows.length, 42)
-    assert.equal(new Set(rows.map((r) => r.id)).size, 42)
-    assert.equal(rows.filter((r) => r.materials.length === 4).length, 9)
+    assert.equal(rows.length, 24)
+    assert.equal(new Set(rows.map((r) => r.id)).size, 24)
+    assert.equal(rows.filter((r) => r.materials.length === 4).length, 0)
     assert.deepEqual(
       compare(false).map((r) => r.id),
       baseline,
@@ -1710,4 +1730,1174 @@ test('small profits and losses use matching units, with zero and unknown rates k
   assert.equal(displayPrice(0.3, 'div', {}).text, '—')
   assert.equal(displayPrice(null, 'ex', rates).text, '—')
   assert.equal(displayPrice(3, 'div', { [DIV]: '20', [CHAOS]: '5' }).text, '0.15 div')
+})
+
+import { maximumLife, plannerTargets } from '../src/groups'
+import type { Group } from '../src/routes'
+
+const eitherResistance: Group = {
+  family: 'count',
+  min: 1,
+  members: [
+    { family: 'ColdResistance', min: 40 },
+    { family: 'LightningResistance', min: 40 },
+  ],
+}
+test('count takes the union of partial tiers and overlaps explicit requirements without using extra slots', () => {
+  const choices = plannerTargets(swift)
+  const { rows } = solve(swift, choices, [eitherResistance])
+  const regal = rows.find((r) => r.materials.length === 1 && r.materials[0].label === 'Regal Orb')!
+  near(regal.success, (2 * (1000 + 1000 / 5)) / 99550)
+  assert(rows.every((r) => r.steps.length === 1))
+  assert.equal(affixSets(swift, choices, resolveGoals(choices, [eitherResistance])).suffixes, 2)
+  for (const row of rows) {
+    for (let i = 0; i < 30; i++) {
+      const hit = successfulItem(swift, row, i).mods.at(-1)!
+      assert(eitherResistance.members.some((m) => m.family === hit.tier?.family && hit.number! >= m.min!))
+    }
+  }
+  const both = { ...eitherResistance, min: 2 }
+  const required = { family: 'ColdResistance', min: 31 }
+  const result = solve(swift, choices, [both, required, life100])
+  assert(result.rows.length)
+  assert.equal(result.depth, 3)
+  for (const row of result.rows.slice(0, 20)) {
+    const mods = successfulItem(swift, row).mods
+    for (const { family } of both.members)
+      assert(mods.some((m) => m.tier?.family === family && m.number! >= 40))
+    assert(mods.some((m) => m.tier?.family === life && m.number! >= 100))
+  }
+  const pinned: Group = {
+    family: 'count',
+    min: 1,
+    members: [{ family: 'FireResistance' }, { family: 'ColdResistance' }],
+  }
+  assert.match(solve(swift, choices, [pinned]).reason!, /already meets/)
+  assert.match(solve(swift, choices, [{ ...both, min: 3 }]).reason!, /Count/)
+  assert.match(solve(swift, choices, [{ ...both, members: [] }]).reason!, /Choose modifiers/)
+})
+
+test('empty groups persist without changing other requirements, prices or routes', () => {
+  const choices = plannerTargets(swift)
+  const empty: Group = { family: 'weight', min: 40, members: [] }
+  const wishes = [empty, eitherResistance]
+  assert.deepEqual(tierWishes(choices, wishes), wishes)
+  assert.deepEqual(resolveGoals(choices, wishes), resolveGoals(choices, [eitherResistance]))
+  const { rows } = solve(swift, choices, wishes)
+  assert(rows.length)
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.success, r.saleKey]),
+    solve(swift, choices, [eitherResistance]).rows.map((r) => [r.id, r.success, r.saleKey]),
+  )
+  assert.deepEqual(rows[0].goals, resolveGoals(choices, [eitherResistance]))
+})
+
+test('weight accepts one, two or three contributors and charges only for steps actually reached', () => {
+  // Small equal-weight pool. One cold tier finishes alone, one works with
+  // lightning, and one needs both lightning and fire.
+  const roll = (element: string, n: number): Tier => ({
+    ...plain.pool.find((t) => t.family === element + 'Resistance')!,
+    level: n,
+    weight: 1000,
+    text: '+' + n + '% to ' + element + ' Resistance',
+  })
+  const item = {
+    ...plain,
+    rarity: 'Rare' as const,
+    pool: [roll('Cold', 16), roll('Cold', 20), roll('Cold', 40), roll('Lightning', 20), roll('Fire', 4)],
+  }
+  const choices = plannerTargets(item)
+  const weight: Group = {
+    family: 'weight',
+    min: 40,
+    members: ['ColdResistance', 'LightningResistance', 'FireResistance'].map((family) => ({
+      family,
+      weight: 1,
+    })),
+  }
+  const { rows } = solve(item, choices, [weight])
+  const plainExalt = (n: number) =>
+    rows.find((r) => r.materials.length === n && r.materials.every((m) => m.code === EX))!
+  near(plainExalt(1).success, 1 / 5)
+  // Cold 40, cold 20 then lightning, lightning then cold 20 or 40, fire then cold 40.
+  near(plainExalt(2).success, 1 / 5 + ((1 / 5) * 1) / 2 + ((1 / 5) * 2) / 4 + ((1 / 5) * 1) / 4)
+  const three = plainExalt(3)
+  near(three.success, 1)
+  near(three.steps[1].reach!, 4 / 5)
+  near(three.steps[2].reach!, 1 - plainExalt(2).success)
+  const amounts = { base: '10', [EX]: '2', [three.saleKey]: '15' }
+  const data = breakdown(three, amounts)
+  near(data.inputs[3].quantity, 0.55)
+  near(data.spent!, 10 + 2 * (1 + 0.8 + 0.55))
+  near(economics(three, amounts).ev!.loss, 0.55)
+  const examples = new Set<string>()
+  for (let i = 0; i < 300; i++) {
+    const result = successfulItem(item, three, 100000 * i)
+    assert(elemental(result) >= 40)
+    examples.add(
+      result.mods
+        .filter((m) => m.added)
+        .map((m) => m.number)
+        .sort((a, b) => a! - b!)
+        .join('/'),
+    )
+  }
+  assert(examples.has('40') && examples.has('20/20') && examples.has('4/16/20'))
+  for (const step of three.steps) {
+    near(
+      step.method.conditional!().reduce((s, r) => s + r.chance * r.hit, 0),
+      step.method.success,
+    )
+  }
+})
+
+test('weighted groups, count and pseudos can share a roll, including explicit stats on the base', () => {
+  const choices = plannerTargets(swift)
+  const sum: Group = {
+    family: 'weight',
+    min: 94,
+    members: [
+      { family: 'ColdResistance', weight: 1.5 },
+      { family: 'FireResistance', weight: 1 },
+    ],
+  }
+  const goals = [sum, eitherResistance, { family: 'PseudoElementalResistance', min: 74 }]
+  const result = solve(swift, choices, goals)
+  const regal = result.rows.find((r) => r.materials.length === 1 && r.materials[0].label === 'Regal Orb')!
+  near(regal.success, (1000 + 1000 / 5) / 99550)
+  assert.equal(successfulItem(swift, regal).mods.at(-1)?.number, 40)
+  assert.equal(
+    finalKey(goals),
+    finalKey([{ ...sum, members: [...sum.members].reverse() }, ...goals.slice(1)].reverse()),
+  )
+  assert.notEqual(finalKey(goals), finalKey([{ ...sum, min: 95 }, ...goals.slice(1)]))
+  assert.notEqual(
+    finalKey([sum]),
+    finalKey([{ ...sum, members: sum.members.map((m) => ({ ...m, weight: 1 })) }]),
+  )
+  assert.deepEqual(tierWishes(choices, goals), goals)
+  const [first, ...extra] = regal.goals!
+  const url = new URL(tradeLink(swift, plannerSettings(), regal.rarity, first.target, first.min, extra))
+  const stats = JSON.parse(url.searchParams.get('q')!).query.stats
+  assert.equal(stats[0].filters.at(-1).id, 'pseudo.pseudo_total_elemental_resistance')
+  assert.equal(stats[1].type, 'weight')
+  assert.equal(stats[1].filters[0].value.weight, 1.5)
+  assert.equal(stats[2].type, 'count')
+  assert.equal(stats[2].filters[0].value.min, 40)
+})
+
+test('pseudo life uses flat life, hybrid life and twice Strength, including all attributes', () => {
+  const base = parseItem(
+    resistanceBoots.raw + '\n+4 to all Attributes (implicit)\n+10 to maximum Life (rune)',
+  )
+  assert.equal(maximumLife(base), 82)
+  const choices = plannerTargets(base)
+  const pseudo = { family: 'PseudoMaximumLife', min: 197 }
+  const rows = solve(base, choices, [pseudo]).rows
+  const essence = rows.find((r) => r.steps[0].method.fixed?.family === life)!
+  near(essence.success, 5 / 20)
+  assert.equal(maximumLife(successfulItem(base, essence)), 197)
+  const option = plannerTargets(gloves).find((t) => t.family === pseudo.family)!
+  const hybrid = solve(gloves, plannerTargets(gloves), [{ ...pseudo, min: option.max }], true)
+  assert(hybrid.rows.length)
+  assert.equal(hybrid.depth, 3)
+  for (const row of hybrid.rows.slice(0, 5)) {
+    const item = successfulItem(gloves, row, 4321)
+    assert(item.mods.some((m) => m.tier?.family === 'BaseLocalDefencesAndLife'))
+    assert.equal(maximumLife(item), option.max)
+  }
+})
+
+import { magicOnly, rankOf, realize, type Mod, type Item } from '../src/item'
+import { removals, outcomeOdds, rollChance, divineRolls, type Special } from '../src/special'
+import { catalog, materials as allMaterials, actionsFor } from '../src/catalog'
+import { craftingOmens, omens } from '../src/omens'
+import { expectedCost, labels } from '../src/currencies'
+import { ingredients, itemRecipes, otherCrafts } from '../src/recipes'
+import { alchemyTier } from '../src/draws'
+import instils from '../src/data/instils.json'
+import specialData from '../src/data/special.json'
+
+function action(item: Item, kind: Special['kind']) {
+  const recipe = specialCrafts(item).find((a) => a.kind === kind)
+  assert(recipe, kind + ' on ' + item.kind)
+  return recipe
+}
+
+test('1.0 crafting catalog excludes retired Omens and resolves exchange IDs for every recipe', () => {
+  const present = new Set([...Object.keys(art.currencies), ...Object.keys(exchangeArt)])
+  const basic = new Set(Object.values(essences).flatMap(Object.keys))
+  const advanced = new Set(
+    Object.values(specialData).flatMap((p) => p.perfect_essence.map((m: { name: string }) => m.name)),
+  )
+  const liquids = new Set(
+    Object.values(specialData).flatMap((p) => p.liquid.map((m: { name: string }) => m.name)),
+  )
+  assert.deepEqual([basic.size, advanced.size, liquids.size], [57, 40, 26])
+  assert.equal(Object.keys(instils).length, 962)
+  const omenCodes = Object.keys(labels).filter(
+    (k) => k.startsWith('Omen') || k.startsWith('Expedition/Expedition2Logbook'),
+  )
+  assert.deepEqual(new Set(omenCodes), new Set(omens.map((o) => o.code)))
+  assert.equal(craftingOmens.length, 23)
+  assert.equal(omens.length, 36)
+  assert.equal(catalog.length, 659)
+  assert.equal(allMaterials.length, 646)
+  assert(
+    !omenCodes.some((k) =>
+      /Coronation|Corruption|Alchemy|Greater Annulment|Homogenising|Chaotic |Recombination|Aldur/.test(
+        labels[k],
+      ),
+    ),
+  )
+  const links = actionsFor(ring, specialCrafts(ring), itemRecipes(ring))
+  assert.equal(links.get('OmenOnPerfectEssencePrefix')?.length, 3)
+  for (const code of [...present, ...basic, ...advanced, ...liquids, ...omenCodes]) {
+    assert(labels[code] && currencyArt(code), code)
+    assert(!labels[code].includes('DNT'))
+  }
+})
+
+test('all 646 materials link to a usable craft or recipe through the material browser', () => {
+  const reachable = new Set<string>()
+  function examine(item: Item) {
+    const list = specialCrafts(item)
+    const recipes = itemRecipes(item)
+    for (const [code, links] of actionsFor(item, list, recipes)) {
+      for (const { pick } of links) {
+        if (pick.recipe) {
+          if (pick.liquid) assert.equal(pick.liquid, code)
+          else {
+            const row = (recipes[pick.recipe] ?? otherCrafts[pick.recipe])[pick.index!]
+            assert(
+              row.materials.some((m) => m.code === code),
+              labels[code],
+            )
+          }
+        } else {
+          const action = list.find((a) => a.kind === pick.craft)!
+          const orb = pick.code!
+          const omen = pick.omen ?? ''
+          assert(accepts(item, action, orb, omen), labels[code])
+          const removed = removals(item, action, orb, omen)[0]
+          if (action.remove.length && omen !== putrefaction) assert(removed, action.kind)
+          if (!action.previewOnly && action.kind !== 'Annulment' && omen !== putrefaction)
+            assert(specialResults(item, action, orb, removed, omen).length, labels[code] + ' on ' + item.base)
+        }
+        reachable.add(code)
+      }
+    }
+  }
+  for (const unique of [
+    'Ab Aeterno\nGrand Cuisses',
+    'Aegis Aurora\nDeified Crest Shield',
+    'Alkem Eira\nBlazon Crest Shield',
+    'Amor Mandragora\nChangeling Talisman',
+  ])
+    examine(parseItem('Rarity: Unique\n' + unique + '\nItem Level: 82'))
+  for (const pool of Object.keys(pools)) {
+    const base = Object.entries(bases).find(([, k]) => k === pool)![0]
+    const item = parseItem('Rarity: Normal\n' + base + '\nItem Level: 82')
+    assert(item.pool.length, base)
+    examine(item)
+    for (const level of [34, 60, 82]) {
+      const mods: Mod[] = []
+      for (const side of ['Prefix', 'Suffix']) {
+        for (const t of item.pool.filter((t) => t.side === side && t.level <= level)) {
+          if (mods.filter((m) => m.side === side).length >= 2) break
+          if (!mods.some((m) => m.tier!.family === t.family))
+            mods.push({ tier: t, side, text: realize(t.text), rank: rankOf(t, item.pool) })
+        }
+      }
+      const rare: Item = { ...item, level, rarity: 'Rare', mods }
+      examine({ ...rare, rarity: 'Magic', mods: mods.slice(-1) })
+      if (magicOnly(item.kind)) continue
+      examine(rare)
+      examine({ ...rare, mods: mods.slice(-1) })
+      if (level === 82) {
+        const corrupt = specialCrafts(rare).find((a) => a.kind === 'Corruption')
+        if (corrupt)
+          for (const enchant of specialResults(rare, corrupt, 'CurrencyCorrupt')) {
+            examine({ ...rare, flags: ['Corrupted'], mods: mods.concat(enchant) })
+          }
+      }
+    }
+  }
+  examine({ ...boots, flags: ['Unidentified'] })
+  examine({ ...boots, rarity: 'Unique' })
+  examine({ ...boots, rarity: 'Rare', raw: boots.raw + '\nGrants Skill: Level 8 Fireball' })
+  examine({
+    ...ring,
+    raw: ring.raw + '\nQuality (Fire Modifiers): +20%',
+    mods: ring.mods.map((m) => ({ ...m, origin: 'Desecrated' })),
+  })
+  examine(ring)
+  assert.deepEqual(reachable, new Set(allMaterials.map((m) => m.code)))
+})
+
+test('Alchemy and Greater Exaltation match an independent ordered-draw calculation and pay once', () => {
+  const normal = parseItem('Rarity: Normal\nVaal Greaves\nItem Level: 82')
+  const pool = [
+    'IncreasedLife',
+    'IncreasedMana',
+    'MovementVelocity',
+    'FireResistance',
+    'LightningResistance',
+    'ColdResistance',
+  ].map((f, i) => ({
+    ...normal.pool.find((t) => t.family === f)!,
+    weight: 50 + 100 * i,
+  }))
+  for (const rarity of ['Normal', 'Rare'] as const) {
+    const item = { ...normal, pool, rarity }
+    const choices = targets(item)
+    const draws = rarity === 'Normal' ? 4 : 2
+    const goal = choices.find((t) => t.family === life)!
+    const row = solve(item, choices, [{ family: life, min: goal.min }]).rows.find(
+      (r) => r.steps[0].method.draws === draws,
+    )!
+    assert(row)
+    const odds = (prior: Tier[]): number => {
+      if (prior.length === draws) return Number(prior.includes(pool[0]))
+      const remaining = pool.filter(
+        (t) => !prior.includes(t) && prior.filter((p) => p.side === t.side).length < 3,
+      )
+      const total = remaining.reduce((s, t) => s + t.weight, 0)
+      return remaining.reduce((s, t) => s + (t.weight / total) * odds(prior.concat(t)), 0)
+    }
+    near(row.success, odds([]))
+    if (draws === 4) near(alchemyTier(item, pool[0])!, row.success)
+    for (let seed = 0; seed < 36; seed++) {
+      const rolled = existing(successfulItem(item, row, seed))
+      assert.equal(rolled.length, draws)
+      assert.equal(new Set(rolled.map((t) => t.family)).size, draws)
+      assert(rolled.includes(pool[0]))
+    }
+    const paid = breakdown(row, {
+      base: '10',
+      CurrencyUpgradeToRare: '2',
+      [EX]: '1',
+      OmenOnExaltAddTwoMods: '4',
+    })
+    near(paid.perAttempt.materials!, draws === 4 ? 2 : 5)
+    near(paid.spent!, (draws === 4 ? 12 : 15) / row.success)
+    if (draws === 2) assert.equal(breakdown(row, { [EX]: '1' }).spent, null)
+  }
+})
+
+test('chaos, erasure, whittling and annulment apply removal odds before the replacement', () => {
+  const start = { ...boots, rarity: 'Rare' as const }
+  const chaos = action(start, 'Chaos Orb')
+  const [prefix, suffix] = start.mods
+  assert.equal(prefix.side, 'Prefix')
+  assert.equal(chaos.materials.length, 3)
+  const code = chaos.materials[1].code
+  const options = specialResults(start, chaos, code, prefix)
+  const target = options.find((m) => m.side === 'Suffix')!
+  assert(target)
+  assert(!options.some((m) => m.tier?.family === suffix.tier?.family))
+  const pool = eligible(start.pool, [suffix.tier!], start.level, false, 35)
+  const p = target.tier!.weight / pool.reduce((a, t) => a + t.weight, 0)
+  near(outcomeOdds(start, chaos, code, prefix, target)!, p / 2)
+  near(outcomeOdds(start, chaos, code, prefix, target, 'OmenOnChaosPrefix')!, p)
+  assert.deepEqual(specialResults(start, chaos, code, suffix, 'OmenOnChaosPrefix'), [])
+  assert.deepEqual(removals(start, chaos, code, 'OmenOnChaosLowestLevelMod'), [suffix])
+  const annul = action(start, 'Annulment')
+  near(outcomeOdds(start, annul, 'CurrencyRemoveMod', suffix)!, 0.5)
+  near(outcomeOdds(start, annul, 'CurrencyRemoveMod', suffix, undefined, 'OmenOnAnnulRemoveSuffixes')!, 1)
+  const locked = {
+    ...start,
+    mods: [
+      { ...prefix, origin: 'Fractured' },
+      { ...suffix, origin: 'Desecrated' },
+    ],
+  }
+  assert.equal(action(locked, 'Annulment').remove.length, 1)
+  assert(action(locked, 'Annulment').omens.some((m) => m.code === 'OmenOnAnnulRemoveAbyssMod'))
+  assert(!specialCrafts(locked).some((a) => a.kind === 'Bloodmark' || a.kind === 'Forgemark'))
+})
+
+test('level boundaries, fracture candidates, Crystallisation, and crafted-slot protection', () => {
+  const start = { ...boots, rarity: 'Rare' as const }
+  const marks = (level: number) => action({ ...start, level }, 'Forgemark').materials.map((m) => m.code)
+  assert.equal(marks(34).length, 1)
+  assert.equal(marks(35).length, 2)
+  assert.equal(marks(64).length, 3)
+  assert(!marks(65).some((k) => k.endsWith('Low')))
+  assert.equal(action({ ...start, level: 49 }, 'Chaos Orb').materials.length, 2)
+  const four = examples(
+    '30% increased Movement Speed\n+110 to maximum Life\n+60 to maximum Mana\n+34% to Fire Resistance',
+  )
+  const fracture = action(four, 'Fracture')
+  near(outcomeOdds(four, fracture, 'CurrencyFractureRare', four.mods[0])!, 0.25)
+  assert(
+    !specialCrafts({ ...four, mods: four.mods.map((m, i) => (i ? m : { ...m, origin: 'Desecrated' })) }).some(
+      (a) => a.kind === 'Fracture',
+    ),
+  )
+  const alloy = action(start, 'Alloy')
+  const first = alloy.materials[0].code
+  const selected = specialResults(start, alloy, first, start.mods[0], 'OmenOnPerfectEssencePrefix')[0]
+  near(outcomeOdds(start, alloy, first, start.mods[0], selected, 'OmenOnPerfectEssencePrefix')!, 1)
+  assert(!specialResults(start, alloy, first, start.mods[1], 'OmenOnPerfectEssencePrefix').length)
+  const row = solve(boots, targets(boots), [{ family: life, min: 100 }]).rows.find(
+    (r) => r.steps[0].method.fixed,
+  )!
+  assert(
+    !specialCrafts(successfulItem(boots, row)).some((a) =>
+      ['Alloy', 'Perfect Essence', 'Corrupted Essence'].includes(a.kind),
+    ),
+  )
+})
+test('repeatable Divine and Chance costs, multi-input recipes and unavailable quotes', () => {
+  const range = divineRolls(boots, '').find((r) => r.low === 31)!
+  assert(range)
+  near(rollChance(range, range.high)!, 1 / (range.high - range.low + 1))
+  near(expectedCost(10, 4, 0.1, true)!, 50)
+  near(expectedCost(10, 4, 0.1)!, 140)
+  assert.equal(expectedCost(null, 4, 0.1), null)
+  assert.equal(expectedCost(0, 4, null), null)
+  const repeated = ingredients(['DistilledEmotion1', 'DistilledEmotion1', 'DistilledEmotion2'])
+  assert.equal(specialCost(repeated, { DistilledEmotion1: '1', DistilledEmotion2: '4' }), 6)
+  assert.equal(specialCost(repeated, { DistilledEmotion1: '1' }), null)
+  const recipe = itemRecipes(parseItem('Rarity: Normal\nRusted Cuirass\nItem Level: 82')).Runeforging[0]
+  assert(!recipe.allInputs && !recipe.independent, 'Runeforging consumes the selected item')
+  assert.equal(specialCost(recipe.materials, { CurrencyVerisiumMetal1: '0.3' }), 6)
+  const amulet = parseItem('Rarity: Normal\nGold Amulet\nItem Level: 82')
+  assert(itemRecipes(amulet).Instilling.every((r) => r.materials.reduce((s, m) => s + m.quantity!, 0) === 3))
+})
+
+test('stacked Greater and Sinistral Exaltation pay one orb and two Omens for two prefixes', () => {
+  const start = { ...boots, rarity: 'Rare' as const }
+  const result = solve(start, targets(start), [{ family: 'IncreasedLife', min: 100 }])
+  const row = result.rows.find((r) => r.steps[0].method.extraOmen && r.steps[0].method.code === EX)!
+  assert(row)
+  assert.deepEqual(
+    row.materials.map((m) => m.code),
+    ['OmenOnExaltAddTwoMods', 'OmenOnExaltAddPrefixes', EX],
+  )
+  const data = breakdown(row, {
+    base: '10',
+    [EX]: '1',
+    OmenOnExaltAddTwoMods: '4',
+    OmenOnExaltAddPrefixes: '7',
+  })
+  near(data.perAttempt.materials!, 12)
+  assert(data.inputs.every((i) => i.quantity === data.attempts))
+  for (let i = 0; i < 30; i++) {
+    const added = successfulItem(start, row, i).mods.filter((m) => m.added)
+    assert.equal(added.length, 2)
+    assert(added.every((m) => m.side === 'Prefix'))
+  }
+})
+test('Void Flux maps the elemental ladder to six Chaos tiers and splits multiple donors', () => {
+  const start = examples('+34% to Fire Resistance\n+12% to Cold Resistance')
+  const a = action(start, 'Resistance Flux')
+  const code = 'CurrencyArcaneFluxChaos'
+  for (const [i, rank] of [2, 5].entries()) {
+    const m = specialResults(start, a, code, start.mods[i])[0]
+    assert.equal(m.rank, rank)
+    near(outcomeOdds(start, a, code, start.mods[i], m)!, 0.5)
+  }
+})
+
+import { revealEstimate } from '../src/currencies'
+import socketables from '../src/data/socketables.json'
+import { retiredCraft } from '../src/market'
+import { sideLimit } from '../src/item'
+
+test('retired runes and Omens cannot surface from old prices or the recipe list', () => {
+  const sockets = new Set(Object.values(socketables).flatMap(Object.keys))
+  assert.equal(sockets.size, 314)
+  for (const code of sockets) assert(!/Vision Rune|Legacy of Kingsguard/.test(labels[code]))
+  assert(sockets.has('SoulCores/AugmentAnoint'))
+  for (const id of [
+    'OmenOnRegalPrefix',
+    'Currency/OmenOnRegalSuffix',
+    'OmenOnVaalRemoveDoNothingOutcome',
+    'SoulCores/RuneAccuracyPerfect',
+  ])
+    assert(retiredCraft(id))
+  assert(!retiredCraft('Currency/OmenOnExaltAddTwoMods'))
+  const jewel = parseItem(
+    'Rarity: Rare\nRed Light\nRuby\nItem Level: 80\n+1 Prefix Modifier allowed (fractured)',
+  )
+  assert.equal(jewel.blocked, '')
+  assert.equal(sideLimit(jewel.pool, 'Prefix'), 3)
+  assert.equal(sideLimit(jewel.pool, 'Suffix'), 2)
+  assert(!specialCrafts(jewel).some((a) => a.kind === 'Forgemark'))
+  const magic = parseItem('Rarity: Magic\nRuby\nItem Level: 80\n4% increased Area of Effect')
+  assert(!specialCrafts(magic).some((a) => a.kind === 'Forgemark'))
+})
+
+test('exclusive affixes count as occupied without entering random pools, and Echoes only costs on a miss', () => {
+  const item = parseItem(
+    'Rarity: Rare\nAsh Veil\nVaal Greaves\nItem Level: 82\n+15% to Fire and Chaos Resistances (desecrated)\n+110 to maximum Life',
+  )
+  assert.equal(item.blocked, '')
+  const mod = item.mods[0]
+  assert.equal(mod.tier?.family, 'FireAndChaosDamageResistance')
+  assert(!item.pool.some((t) => t.family === mod.tier?.family))
+  assert(!specialCrafts(item).some((a) => a.kind === 'Desecration'))
+  const annul = action(item, 'Annulment')
+  assert.deepEqual(removals(item, annul, 'CurrencyRemoveMod', 'OmenOnAnnulRemoveAbyssMod'), [mod])
+  const result = revealEstimate(0.1, 3, 7)
+  near(result.chance, 0.19)
+  near(result.materials!, 9.3)
+  assert.equal(revealEstimate(1, 3, null).materials, 3)
+  assert.equal(revealEstimate(0.5, 3, null).materials, null)
+})
+
+import { currentSnapshot } from '../src/market'
+test('cached exchange hours resolve new material IDs and retire old Omens without a refresh', () => {
+  const snapshot = {
+    hour: 1234,
+    league: 'Standard',
+    prices: { 'Currency/OmenOnExaltAddTwoMods': '6', OmenOnRegalPrefix: '3' },
+    volume: { 'Currency/OmenOnExaltAddTwoMods': 5, OmenOnRegalPrefix: 1 },
+    via: {},
+  }
+  const fresh = currentSnapshot(snapshot)
+  assert.equal(fresh.hour, snapshot.hour)
+  assert.deepEqual(fresh.prices, { OmenOnExaltAddTwoMods: '6' })
+  assert.deepEqual(fresh.volume, { OmenOnExaltAddTwoMods: 5 })
+  assert.deepEqual(currentSnapshot(fresh), fresh)
+})
+
+import { accepts, sanctifiedRolls } from '../src/special'
+import { compareMethods, combinations, pricedMethods } from '../src/comparison'
+import { material } from '../src/currencies'
+import { estimateStep, priorCrafts } from '../src/sequence'
+import {
+  greater,
+  light,
+  whittling,
+  echoes,
+  lordPrefix,
+  catalysing,
+  catalysts,
+  catalystMatches,
+  supplies,
+  putrefaction,
+  blessed,
+  sanctify,
+  protection,
+  ancients,
+} from '../src/omens'
+import socketsData from '../src/data/socketables.json'
+
+const fullRare = examples(
+  '30% increased Movement Speed\n+110 to maximum Life\n+60 to maximum Mana\n+34% to Fire Resistance\n+33% to Cold Resistance\n+31% to Lightning Resistance',
+)
+
+test('each of the 23 gear Omens opens an applicable material, with no retired or utility Omen activations', () => {
+  const marked = parseItem(ring.raw + '\n{prefix}Unrevealed Prefix')
+  const opened = new Set<string>()
+  for (const item of [boots, plain, ring, marked, fullRare]) {
+    const list = specialCrafts(item)
+    const entries = actionsFor(item, list, itemRecipes(item))
+    for (const o of omens) {
+      for (const { pick } of entries.get(o.code) ?? []) {
+        assert(!o.utility)
+        const a = list.find((a) => a.kind === pick.craft)!
+        assert(accepts(item, a, pick.code!, pick.omen ?? ''))
+        const removed = removals(item, a, pick.code!, pick.omen)[0]
+        if (!a.previewOnly && a.kind !== 'Annulment' && o.code !== putrefaction)
+          assert(specialResults(item, a, pick.code!, removed, pick.omen).length, labels[o.code])
+        opened.add(o.code)
+      }
+    }
+  }
+  assert.deepEqual(opened, new Set(craftingOmens.map((o) => o.code)))
+  for (const flag of ['Mirrored', 'Sanctified', 'Corrupted', 'Unidentified']) {
+    assert(!specialCrafts({ ...ring, flags: [flag] }).some((a) => a.omens.length))
+  }
+  const expected = new Set([
+    ...Object.keys(art.currencies),
+    ...Object.keys(exchangeArt),
+    ...Object.values(socketsData).flatMap(Object.keys),
+    ...Object.keys(labels).filter((k) => k.startsWith('Wombgift/')),
+  ])
+  assert.deepEqual(new Set(catalog.map((o) => o.code)), expected)
+})
+
+test('Whittling first filters by side, protects fractures and splits only tied modifier levels', () => {
+  const a = action(fullRare, 'Chaos Orb')
+  const suffix = [whittling, 'OmenOnChaosSuffix']
+  const allowed = removals(fullRare, a, CHAOS, suffix)
+  assert.equal(allowed.length, 3)
+  assert.deepEqual(allowed, fullRare.mods.slice(-3))
+  assert.deepEqual(removals(fullRare, a, CHAOS, whittling), [fullRare.mods[2]])
+  const pool = specialResults(fullRare, a, CHAOS, allowed[0], suffix)
+  assert(pool.every((m) => m.side === 'Suffix'))
+  const hit = pool[0]
+  near(
+    outcomeOdds(fullRare, a, CHAOS, allowed[0], hit, suffix)!,
+    hit.tier!.weight / pool.reduce((n, m) => n + m.tier!.weight, 0) / 3,
+  )
+  assert.equal(outcomeOdds(fullRare, a, CHAOS, fullRare.mods[2], hit, suffix), null)
+  for (const group of [
+    [whittling, whittling],
+    ['OmenOnChaosPrefix', 'OmenOnChaosSuffix'],
+    [light],
+    [greater],
+    ['OmenOnRegalPrefix'],
+  ]) {
+    assert(!accepts(fullRare, a, CHAOS, group))
+    assert.deepEqual(specialResults(fullRare, a, CHAOS, allowed[0], group), [])
+  }
+  const lock = {
+    ...fullRare,
+    mods: fullRare.mods.map((m, i) => (i === 2 ? { ...m, origin: 'Fractured' } : m)),
+  }
+  assert.deepEqual(removals(lock, action(lock, 'Chaos Orb'), CHAOS, whittling), [lock.mods[1]])
+})
+
+test('Catalysing, Greater and directional Exaltation use independent legal draws and one paid orb', () => {
+  const a = action(ring, 'Exalted Orb')
+  const chosen = [greater, 'OmenOnExaltAddPrefixes', catalysing]
+  const code = EX + '3'
+  assert(!accepts(ring, a, code, [greater, 'OmenOnExaltAddSuffixes']))
+  assert(accepts(ring, a, code, chosen))
+  const pool = specialResults(ring, a, code, undefined, chosen).map((m) => m.tier!)
+  assert(pool.every((t) => t.side === 'Prefix'))
+  const added = specialResults(ring, a, code, undefined, chosen).find((m) => m.tier?.family === life)!
+  const matches = catalystMatches(ring, 'life')
+  const weight = (t: Tier) => t.weight * (matches.has(t) ? 4 : 1)
+  const total = pool.reduce((n, t) => n + weight(t), 0)
+  const expected = pool.reduce((p, t) => {
+    if (t === added.tier) return p + weight(t) / total
+    if (t.family === life) return p
+    const next = pool.filter((x) => x.family !== t.family).reduce((s, x) => s + weight(x), 0)
+    return p + ((weight(t) / total) * weight(added.tier!)) / next
+  }, 0)
+  assert.equal(outcomeOdds(ring, a, code, undefined, added, chosen), null)
+  near(outcomeOdds(ring, a, code, undefined, added, chosen, { bias: { matches, multiplier: 4 } })!, expected)
+  const cat = catalysts({ ...ring, raw: ring.raw + '\nQuality (Life Modifiers): +8%' }).find(
+    (c) => c.type === 'life',
+  )!
+  assert.equal(cat.remaining, 12)
+  const uses = supplies(material(code), chosen, { ...material(cat.code), quantity: cat.remaining })
+  const prices = { [greater]: '2', [chosen[1]]: '3', [catalysing]: '4', [code]: '5', [cat.code]: '1.5' }
+  assert.equal(specialCost(uses, prices), 32)
+  assert.equal(specialCost(uses, { ...prices, [greater]: '' }), null)
+  assert.equal(
+    catalysts({
+      ...ring,
+      base: 'Breach Ring',
+      mods: [...ring.mods, { text: '+20% to Maximum Quality', side: 'Prefix' }],
+    })[0].limit,
+    50,
+  )
+})
+
+test('full rares, Mark of the Abyssal Lord, unrevealed affixes and Light follow different removal rules', () => {
+  const bone = action(fullRare, 'Desecration')
+  const suffix = 'OmenOnAbyssAddSuffixes'
+  const code = bone.materials[0].code
+  assert(bone.random)
+  assert.equal(removals(fullRare, bone, code).length, 6)
+  assert.deepEqual(removals(fullRare, bone, code, suffix), fullRare.mods.slice(3))
+  const pool = specialResults(fullRare, bone, code, fullRare.mods[3], suffix)
+  assert(pool.length && pool.every((m) => m.side === 'Suffix'))
+  assert(!accepts(fullRare, bone, code, [putrefaction, suffix]))
+  assert(accepts(fullRare, bone, code, putrefaction))
+  const marked = examples('{ Crafted Prefix Modifier }\nMark of the Abyssal Lord\n+33% to Cold Resistance')
+  const forced = action(marked, 'Desecration')
+  assert.deepEqual(forced.remove, [marked.mods[0]])
+  assert(!forced.omens.find((m) => m.code === suffix))
+  const hidden = examples('Unrevealed Suffix\n+110 to maximum Life')
+  assert.equal(hidden.blocked, '')
+  const reveal = action(hidden, 'Reveal')
+  assert.equal(reveal.materials[0].code, echoes)
+  assert(!specialCrafts(hidden).some((a) => a.kind === 'Desecration'))
+  assert.deepEqual(removals(hidden, action(hidden, 'Chaos Orb'), CHAOS, whittling), [hidden.mods[0]])
+  const annul = action(hidden, 'Annulment')
+  assert.deepEqual(removals(hidden, annul, 'CurrencyRemoveMod', light), [hidden.mods[0]])
+  assert.equal(outcomeOdds(hidden, annul, 'CurrencyRemoveMod', hidden.mods[0], undefined, light), 1)
+})
+
+test('stacked Necromancy, a single lord and Echoes keep valid families and pay conditionally', () => {
+  const a = action(ring, 'Desecration')
+  const orb = a.materials[0]
+  const side = 'OmenOnAbyssAddPrefixes'
+  const lord = lordPrefix + '2'
+  const stack = [lord, echoes, side]
+  const results = specialResults(ring, a, orb.code, undefined, stack)
+  assert(results.length && results.every((m) => m.side === 'Prefix' && /Amanamu/.test(m.affix!)))
+  assert(!accepts(ring, a, orb.code, [lord, lordPrefix + '1']))
+  assert(!accepts(ring, a, orb.code, [...stack, 'OmenOnAbyssAddSuffixes']))
+  const preview = previewSpecial(ring, a.kind, undefined, results[0])
+  assert.equal(preview.mods.filter((m) => m.tier).length, 4)
+  assert(!specialCrafts(preview).some((a) => a.kind === 'Desecration'))
+  const after = previewSpecial(preview, 'Annulment', results[0])
+  assert(action(after, 'Desecration'))
+  const amounts = {
+    [orb.code]: '5',
+    [side]: '2',
+    [lord]: '7',
+    [echoes]: '10',
+    [light]: '11',
+    CurrencyRemoveMod: '4',
+    [CHAOS]: '1',
+  }
+  const materials = supplies(orb, stack)
+  const step = {
+    materials,
+    probability: null,
+    entered: 0.2,
+    removalChance: 1,
+    keep: true,
+    cleanup: [material(light), material('CurrencyRemoveMod')],
+  }
+  const cost = estimateStep(step, amounts)
+  near(cost.chance, 0.36)
+  near(cost.materials!, 14 + 0.8 * 10 + 0.64 * 15)
+  const first = priorCrafts([step], amounts, 25)
+  near(first.cost!, 25 + 31.6 / 0.36)
+  assert.equal(first.attempts, 1)
+  const full = estimateStep({ ...step, cleanup: [], removalChance: 1 / 3, keep: false }, amounts)
+  near(full.chance, 0.12)
+  near(full.materials!, 14 + 8 / 3)
+  const next = priorCrafts(
+    [step, { ...step, cleanup: [], materials: [material(CHAOS)], probability: 0.25, keep: false }],
+    amounts,
+    25,
+  )
+  near(next.cost!, (first.cost! + 1) * 4)
+  assert.equal(next.attempts, 4)
+  assert.equal(estimateStep({ ...step, entered: 1 }, { ...amounts, [echoes]: '', [light]: '' }).materials, 14)
+  assert.equal(estimateStep(step, { ...amounts, [light]: '' }).materials, null)
+  assert.equal(estimateStep({ ...step, materials: [material(echoes)], cleanup: [] }, amounts).materials, 8)
+})
+
+test('the comparison uses the same tier threshold with different grades, omens and deliberate losses', () => {
+  const tier = ring.pool.find((t) => t.family === life && rankOf(t, ring.pool) === 2)!
+  const strict = compareMethods(ring, specialCrafts(ring), tier, true)
+  assert(strict.some((m) => m.missing && m.probability === null))
+  const rows = compareMethods(ring, specialCrafts(ring), tier, true, true)
+  const methods = pricedMethods(
+    rows,
+    { [EX]: '1', [CHAOS]: '1', [whittling]: '2', OmenOnChaosSuffix: '5' },
+    20,
+  )
+  const row = methods.find(
+    (m) =>
+      m.pick.code === CHAOS &&
+      m.pick.stack?.includes(whittling) &&
+      m.pick.stack.includes('OmenOnChaosSuffix'),
+  )!
+  assert.match(row.loss, /Cold Resistance/)
+  assert.equal(row.cost, 8)
+  const legal = eligible(
+    ring.pool,
+    ring.mods.filter((m) => !m.text.includes('Cold')).flatMap((m) => (m.tier ? [m.tier] : [])),
+    82,
+    false,
+    0,
+  )
+  const mass = (tiers: Tier[]) => tiers.reduce((s, t) => s + spawnWeight(t), 0)
+  const p = mass(legal.filter((t) => t.family === life && rankOf(t, ring.pool)! <= 2)) / mass(legal)
+  near(row.probability!, p)
+  near(row.average!, 28 / p)
+  assert(methods.some((row) => row.pick.craft === 'Forgemark'))
+  assert(methods.some((row) => row.pick.craft === 'Desecration' && row.probability === null))
+  assert(methods.some((row) => row.materials.some((m) => m.code === catalysing) && row.average === null))
+  assert.equal(combinations(ring, action(ring, 'Chaos Orb'), CHAOS).length, 6)
+  const double = methods.find(
+    (m) => m.pick.code === EX && m.pick.stack?.includes(greater) && m.pick.stack.length === 1,
+  )!
+  const auto = solve(ring, targets(ring), [{ family: life, min: 100 }], true)
+  near(
+    double.probability!,
+    auto.rows.find(
+      (r) => r.materials.length === 2 && r.materials[0].code === greater && r.materials[1].code === EX,
+    )!.success,
+  )
+})
+
+test('chain upgrades, explicit rolls, chance and divine variants respect item state', () => {
+  const transmute = action(plain, 'Transmutation')
+  const mod = specialResults(plain, transmute, transmute.materials[0].code)[0]
+  const magic = previewSpecial(plain, transmute.kind, undefined, mod)
+  assert.equal(magic.rarity, 'Magic')
+  const regal = action(magic, 'Regal Orb')
+  const added = specialResults(magic, regal, regal.materials[0].code)[0]
+  const rare = previewSpecial(magic, regal.kind, undefined, added)
+  assert.equal(rare.rarity, 'Rare')
+  assert(action(rare, 'Exalted Orb'))
+  assert(!specialCrafts(rare).find((a) => a.kind === 'Chance'))
+  const chance = action(plain, 'Chance')
+  assert(accepts(plain, chance, chance.materials[0].code, protection))
+  assert(accepts(plain, chance, chance.materials[0].code, ancients))
+  assert(!accepts(plain, chance, chance.materials[0].code, [ancients, protection]))
+  assert.equal(divineRolls(ring, sanctify).length, 0)
+  const [scaled] = sanctifiedRolls(ring)
+  assert.deepEqual([scaled.low, scaled.high], [72, 113])
+  near(rollChance(scaled, 113)!, 1 / 45)
+  const fractured = { ...ring, mods: ring.mods.map((m) => (m.tier ? { ...m, origin: 'Fractured' } : m)) }
+  assert.deepEqual(divineRolls(fractured, ''), divineRolls(ring, blessed))
+  assert.equal(sanctifiedRolls(fractured).length, 0)
+  const [range] = divineRolls(ring, blessed)
+  near(rollChance(range, 30)!, 1 / 11)
+  assert(!action(boots, 'Divine Orb').omens.some((m) => m.code === sanctify))
+})
+
+test('verified 1.0 Forgemaster upgrades and random reforge recipes consume real input quantities', () => {
+  const fixed = otherCrafts['Forgemaster’s Bench']
+  assert.equal(fixed.length, 91)
+  assert(!fixed.some((r) => r.name.includes('Vision Rune')))
+  assert(fixed.every((r) => r.certain && r.materials[0].quantity === 3 && r.allInputs))
+  const row = fixed.find((r) => r.name.startsWith('3 × Lesser Essence of the Body'))!
+  assert.equal(row.output, 'CurrencyEssenceLife')
+  near(specialCost(row.materials, { CurrencyLesserEssenceLife: '0.3' })!, 0.9)
+  const uncertain = otherCrafts['Three-to-one rerolls']
+  assert.equal(uncertain.length, 84)
+  assert(uncertain.every((r) => !r.certain && r.materials[0].quantity === 3))
+  assert.equal(otherCrafts['Genesis Tree'].length, 5)
+  assert.equal(otherCrafts['Gemcutting'].length, 42)
+  assert.equal(otherCrafts['Currency shards'].length, 4)
+  assert(otherCrafts['Currency shards'].every((row) => row.materials[0].quantity === 10))
+})
+
+test('targeting both Greater Exaltation rolls partitions the single-target probability and counts both orders', () => {
+  const ex = action(ring, 'Exalted Orb')
+  const combination = [greater, 'OmenOnExaltAddPrefixes']
+  const all = specialResults(ring, ex, EX, undefined, combination)
+  const first = all.find((m) => m.tier?.family === life)!
+  const single = outcomeOdds(ring, ex, EX, undefined, first, combination)!
+  assert(single > 0)
+  assert.equal(outcomeOdds(ring, ex, EX, undefined, first, combination, { second: first }), null)
+  const pairs = all.filter((m) => m.tier?.family !== first.tier?.family)
+  const total = pairs.reduce((n, second) => {
+    const hit = outcomeOdds(ring, ex, EX, undefined, first, combination, { second })!
+    assert(hit > 0)
+    near(hit, outcomeOdds(ring, ex, EX, undefined, second, combination, { second: first })!)
+    return n + hit
+  }, 0)
+  near(total, single)
+  const result = previewSpecial(ring, 'Exalted Orb', undefined, first, pairs[0])
+  assert.equal(existing(result).length, 5)
+  assert.equal(existing(result).filter((m) => m.side === 'Prefix').length, 3)
+  assert(!action(result, 'Exalted Orb').omens.some((m) => m.code === greater))
+  const breach = parseItem(
+    'Rarity: Rare\nRed Light\nBreach Ring\nItem Level: 80\n+20% to Maximum Quality (implicit)',
+  )
+  assert.equal(catalysts(breach)[0].limit, 40)
+})
+
+import { cleanBase, destination, startOptions, canSearch, defaultGoals } from '../src/searchBases'
+import { bit, chaosLoop, defaults as pathDefaults, moves, removalLottery } from '../src/searchMoves'
+import { graph, finish as completeSearch, report, page as routePage } from '../src/pathSearch'
+import { equipmentOnly as keepEquipment } from '../src/market'
+const bootBase = cleanBase(boots)
+const trio = [
+  { family: 'MovementVelocity', min: 30 },
+  { family: 'IncreasedLife', min: 100 },
+  { family: 'IncreasedMana', min: 90 },
+]
+const bootGoal = destination(bootBase, trio)
+const deepSettings = { ...pathDefaults, approximate: true }
+const pricesForSearch = Object.fromEntries(Object.keys(labels).map((id, i) => [id, String(1 + (i % 9))]))
+
+test('white, every legal magic and rare subset, and separately priced fractured purchases reach the same target', () => {
+  const starts = startOptions(boots, bootBase, bootGoal, true, false)
+  assert.equal(starts.length, 12)
+  const generated = starts.filter((s) => s.source === 'generated')
+  const normal = generated.find((s) => s.item.rarity === 'Normal')!
+  assert.equal(existing(normal.item).length, 0)
+  assert(!normal.item.raw.includes('Sockets:'))
+  assert.equal(generated.filter((s) => s.item.rarity === 'Magic').length, 3)
+  assert.equal(generated.filter((s) => s.item.rarity === 'Rare').length, 7)
+  const subsets = new Set(
+    generated.map((s) =>
+      existing(s.item)
+        .map((t) => t.family)
+        .sort()
+        .join(','),
+    ),
+  )
+  for (let mask = 0; mask < 8; mask++)
+    assert(
+      subsets.has(
+        trio
+          .filter((_, i) => mask & (1 << i))
+          .map((w) => w.family)
+          .sort()
+          .join(','),
+      ),
+    )
+  assert(!generated.some((s) => s.item.rarity === 'Magic' && existing(s.item).length > 1))
+  assert.equal(generated.filter((s) => bootGoal.complete(s.item.mods)).length, 1)
+  const all = startOptions(boots, bootBase, bootGoal, true, true)
+  assert.equal(all.length, 24)
+  assert.equal(new Set(all.map((s) => s.key)).size, all.length)
+  const [a, b] = all.filter((s) => s.item.flags.includes('Fractured Item'))
+  assert.deepEqual(keepEquipment({ [a.key]: '12', [b.key]: '23', [EX]: '50' }), {
+    [a.key]: '12',
+    [b.key]: '23',
+  })
+  const seeded = defaultGoals(boots, plannerTargets(bootBase), [trio[1]])
+  assert.deepEqual(
+    seeded.map((s) => s.family),
+    ['MovementVelocity', 'FireResistance', life],
+  )
+  assert.equal(startOptions(boots, bootBase, bootGoal, false, true).length, 1)
+  assert(canSearch(fullRare))
+  assert(!canSearch(parseItem(boots.raw + '\nMirrored')))
+})
+
+test('Whittling charges only for eligible rolled levels and shares ties after side filtering', () => {
+  const victim: Mod = {
+    ...boots.mods.find((m) => m.side === 'Prefix')!,
+    levels: [
+      [1, 0.25],
+      [10, 0.25],
+      [50, 0.5],
+    ],
+  }
+  const other: Mod = {
+    ...boots.mods.find((m) => m.side === 'Suffix')!,
+    levels: [
+      [10, 0.5],
+      [20, 0.5],
+    ],
+  }
+  const r = removalLottery(victim, [other], [whittling])
+  near(
+    r.reduce((n, t) => n + t.spend, 0),
+    0.5,
+  )
+  near(
+    r.reduce((n, t) => n + t.remove, 0),
+    0.4375,
+  )
+  near(removalLottery(victim, [other], [whittling, 'OmenOnChaosPrefix'])[0].remove, 1)
+  assert.deepEqual(removalLottery(victim, [other], ['OmenOnChaosSuffix']), [])
+})
+
+test('Chaos spam accounts for an exposed modifier, side changes, Whittling ties and infinite safe retries', () => {
+  const goal = bootGoal.targets.find((t) => t.family === life)!
+  const yes = { ...goal.tier, weight: 100 }
+  const bad = { ...bootBase.pool.find((t) => t.family === 'FireResistance')!, weight: 300, level: 1 }
+  const pool = [yes, bad]
+  const safe = chaosLoop(pool, goal, [], [], 1)
+  near(safe.chance, 1)
+  near(safe.uses, 4)
+  const keep = [{ tier: bad, side: 'Suffix', text: 'red' }]
+  const risk = chaosLoop(pool, goal, keep, [], 0.5)
+  near(risk.chance, 0.2)
+  near(risk.uses, 1.6)
+  const flip = chaosLoop(pool, goal, keep, ['OmenOnChaosPrefix'], 1)
+  near(flip.chance, 0.25)
+  near(flip.uses, 1)
+  const tie = chaosLoop(pool, goal, keep, [whittling], 0.5)
+  near(tie.chance, 0.2)
+  near(tie.uses, 1.6)
+  const lucky = chaosLoop(pool, goal, [{ ...keep[0], tier: { ...bad, level: 5 } }], [whittling], 1)
+  near(lucky.chance, 1)
+  near(lucky.uses, 4)
+})
+
+test('a full item can fracture a required stat and spam Chaos without risking that fracture', () => {
+  const first = moves(fullRare, bootGoal, deepSettings).filter((e) => e.move.flags & bit('Fracture'))
+  assert.equal(first.length, 2)
+  assert(first.every((e) => e.move.chance === 1 / 6))
+  const next = first[0].item
+  const locked = next.mods.find((m) => m.origin === 'Fractured')!
+  const rerolls = moves(next, bootGoal, deepSettings).filter((e) => e.move.flags & bit('Chaos spam'))
+  assert(rerolls.length > 0)
+  for (const path of rerolls) {
+    assert(path.item.mods.includes(locked))
+    assert(!path.item.mods.includes(fullRare.mods[2]))
+    assert(bootGoal.complete(path.item.mods))
+    assert(path.move.supplies.every((m) => m.uses! > 1))
+  }
+  const low = examples('+60 to maximum Mana (fractured)\n+18% to Fire Resistance')
+  assert.equal(completeSearch(graph(bootGoal, deepSettings).explore(low, 1, {}, 'cost')).count, 0n)
+})
+
+test('searching the boots example can require a fracture, a desecration, an Omen and Chaos spam together', () => {
+  const base = examples(
+    '30% increased Movement Speed\n+110 to maximum Life\n+34% to Fire Resistance\n+33% to Cold Resistance',
+  )
+  const solver = graph(bootGoal, {
+    ...deepSettings,
+    depth: 3,
+    required: ['Fracture', 'Desecration', 'Chaos spam', 'Omens'],
+  })
+  const paths = completeSearch(solver.explore(base, 25, pricesForSearch, 'cost', true))
+  assert(paths.count > 10n)
+  const rows = routePage(paths, 25, 0, 10)
+  for (const row of rows) {
+    assert.equal(row.steps.length, 3)
+    const flags = row.steps.reduce((n, s) => n | s.flags, 0)
+    assert(flags & bit('Fracture'))
+    assert(flags & bit('Desecration'))
+    assert(flags & bit('Chaos spam'))
+    assert(flags & bit('Omens'))
+    assert(bootGoal.complete(row.steps.at(-1)!.mods))
+    let reach = 1,
+      spend = 0
+    for (const step of row.steps) {
+      for (const input of step.supplies) spend += reach * input.uses! * +pricesForSearch[input.code]
+      reach *= step.chance!
+    }
+    near(row.chance!, reach)
+    near(row.cost!, (25 + spend) / reach, 1e-6)
+    near(row.materials!, spend / reach, 1e-6)
+    near(row.bases!, 1 / reach, 1e-6)
+  }
+  const short = graph(bootGoal, {
+    ...deepSettings,
+    depth: 2,
+    required: ['Fracture', 'Desecration', 'Chaos spam'],
+  })
+  assert.equal(completeSearch(short.explore(base, 25, {}, 'cost')).count, 0n)
+})
+
+test('lazy ranked pages match every independently enumerated two-stage sequence and recalculate at new prices', () => {
+  const goal = destination(bootBase, [trio[1], trio[2]])
+  const start = examples('30% increased Movement Speed')
+  const config = { ...deepSettings, depth: 2, extras: 0, reveal: 0.1 }
+  const solver = graph(goal, config)
+  const paths = completeSearch(solver.explore(start, 20, pricesForSearch, 'cost', true))
+  const costs: number[] = []
+  function enumerate(item: Item, depth: number, prior: number) {
+    for (const e of moves(item, goal, config)) {
+      const m = e.move
+      const cost =
+        (prior + m.supplies.reduce((n, v) => n + v.uses! * +pricesForSearch[v.code], 0)) / m.chance!
+      if (e.terminal || goal.complete(e.item.mods)) costs.push(cost)
+      else if (depth < 2) enumerate(e.item, depth + 1, cost)
+    }
+  }
+  enumerate(start, 1, 20)
+  costs.sort((a, b) => a - b)
+  assert(costs.length > 100)
+  assert.equal(paths.count, BigInt(costs.length))
+  const first = routePage(paths, 20, 0, 20)
+  const rest = routePage(paths, 20, 20, costs.length)
+  const all = first.concat(rest)
+  assert.equal(all.length, costs.length)
+  for (const [i, row] of all.entries()) near(row.cost!, costs[i], 1e-5)
+  assert.deepEqual(routePage(paths, 20, 0, 20), first)
+  const more = completeSearch(solver.explore(start, 200, pricesForSearch, 'cost'))
+  assert(report(more, 200)!.cost! > costs[0])
+  const missing = completeSearch(solver.explore(start, null, {}, 'cost'))
+  assert.equal(report(missing, null)!.cost, null)
+  assert.equal(report(missing, null)!.materials, null)
+  assert.equal(missing.count, paths.count)
+})
+
+test('repeat desecration prices the retry only on a miss and never silently guesses a hidden weight', () => {
+  const start = examples('30% increased Movement Speed\n+110 to maximum Life')
+  const choose = (r: number | null) =>
+    moves(start, bootGoal, { ...deepSettings, reveal: r }).find(
+      (e) => e.move.name === 'Repeat desecration' && e.move.supplies.some((m) => m.code === echoes),
+    )!.move
+  assert.equal(choose(null).chance, null)
+  const row = choose(0.2)
+  near(row.chance!, 1)
+  const n = (code: string) => row.supplies.find((m) => m.code === code)!.uses!
+  near(n(echoes), 0.8 / 0.36)
+  near(n(light), 0.64 / 0.36)
+  near(n('CurrencyRemoveMod'), 0.64 / 0.36)
+  const complete = completeSearch(
+    graph(bootGoal, deepSettings).explore(
+      examples('30% increased Movement Speed\n+110 to maximum Life\n+92 to maximum Mana'),
+      9,
+      {},
+      'cost',
+    ),
+  )
+  assert.equal(complete.count, 1n)
+  assert.equal(report(complete, 9)!.cost, 9)
+})
+
+test('combined requirements respect count, weighted contributions, implicit resistance and available slots', () => {
+  const target = destination(bootBase, [{ family: 'count', min: 2, members: trio }])
+  assert(!target.complete(boots.mods))
+  assert(target.complete(fullRare.mods))
+  const weighted = destination(bootBase, [
+    {
+      family: 'weight',
+      min: 250,
+      members: [
+        { family: life, weight: 2 },
+        { family: 'IncreasedMana', weight: 1 },
+      ],
+    },
+  ])
+  assert(weighted.complete(fullRare.mods))
+  const implicit = destination(cleanBase(ring), [{ family: 'PseudoElementalResistance', min: 58 }])
+  assert(implicit.complete(ring.mods))
+  assert(!implicit.complete(cleanBase(ring).mods))
+})
+
+import { prepareJob } from '../src/searchJob'
+test('a purchased unrevealed prefix can finish at the Well without a second bone or an unconditional Omen', () => {
+  const base = examples('30% increased Movement Speed\n+110 to maximum Life\nUnrevealed Prefix')
+  const cfg = { ...deepSettings, depth: 1, reveal: 0.25 }
+  const run = completeSearch(graph(bootGoal, cfg).explore(base, 20, { [echoes]: '3' }, 'chance', true))
+  const rows = routePage(run, 20, 0, Number(run.count)).filter((x) => x.steps[0].name === 'Reveal')
+  assert.equal(rows.length, 2)
+  near(rows[0].chance!, 0.4375)
+  near(rows[0].cost!, (20 + 0.75 * 3) / 0.4375)
+  near(rows[1].chance!, 0.25)
+  near(rows[1].cost!, 80)
+  assert.deepEqual(rows[1].steps[0].supplies, [])
+  assert(bootGoal.complete(rows[1].steps[0].mods))
+  assert(
+    !moves(
+      examples('30% increased Movement Speed\n+110 to maximum Life\nUnrevealed Suffix'),
+      bootGoal,
+      cfg,
+    ).some((e) => e.move.name === 'Reveal'),
+  )
+})
+
+test('optional detours can sacrifice and recover a wanted stat while preserving a fracture', () => {
+  const start = examples('30% increased Movement Speed (fractured)\n+110 to maximum Life')
+  const cfg = { ...deepSettings, depth: 2, extras: 0, detours: true }
+  assert(!moves(start, bootGoal, deepSettings).some((e) => e.move.name === 'Annulment'))
+  const branch = moves(start, bootGoal, cfg).find((e) => e.move.name === 'Chaos spam')!
+  assert(branch)
+  assert.equal(branch.item.mods[0].origin?.toLowerCase(), 'fractured')
+  assert.deepEqual(
+    bootGoal.pending(branch.item.mods).map((t) => t.family),
+    [life],
+  )
+  const into = completeSearch(graph(bootGoal, cfg).explore(branch.item, 1, {}, 'chance'))
+  assert(into.count > 0n)
+  assert(bootGoal.complete(report(into, 1)!.steps.at(-1)!.mods))
+  const g = graph(bootGoal, cfg)
+  const first = completeSearch(g.explore(start, 20, {}, 'chance'))
+  assert(first.count > 0n)
+  assert.equal(completeSearch(g.explore(start, 1, {}, 'steps')).count, first.count)
+})
+
+test('saved starts keep their own implicit rolls in the shared comparison', () => {
+  const job = prepareJob({
+    raw: ring.raw,
+    others: [{ raw: ring.raw.replace('+25%', '+20%'), board: 3 }],
+    wishes: [{ family: 'PseudoElementalResistance', min: 58 }],
+    compare: true,
+    fractured: false,
+    config: deepSettings,
+  })
+  const other = job.starts.find((s) => s.board === 3)!
+  assert(job.goal.complete(ring.mods))
+  assert(!job.variations.get(other.key)!.complete(other.item.mods))
+})
+
+test('a last-step shortcut and a previously explored state give the same one-step finishes', () => {
+  const start = examples('30% increased Movement Speed\n+110 to maximum Life\n+33% to Cold Resistance')
+  const cfg = { ...deepSettings, depth: 1, reveal: 0.3 }
+  const finals = moves(start, bootGoal, cfg).filter((e) => e.terminal || bootGoal.complete(e.item.mods))
+  const search = completeSearch(graph(bootGoal, cfg).explore(start, 1, pricesForSearch, 'cost', true))
+  assert.equal(search.count, BigInt(finals.length))
+  const row = routePage(search, 1, 0, finals.length)
+  assert(row.length > 12)
+  assert(row.every((r) => bootGoal.complete(r.steps[0].mods)))
 })

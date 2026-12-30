@@ -47,7 +47,183 @@ try {
     assert.equal(u.pathname, '/trade2/search/poe2/' + encodeURIComponent(league))
     assert.equal(JSON.parse(u.searchParams.get('q')).query.status.option, status)
   }
-  await check('Set prices')
+  // Use an isolated board for the background search, including file:// workers.
+  const deep = await browser.newPage({ viewport: { width: 1250, height: 840 } })
+  deep.setDefaultTimeout(20000)
+  deep.on('pageerror', (err) => errors.push(err))
+  deep.on('request', (req) => {
+    if (/^https?:/.test(req.url())) errors.push('Search requested ' + req.url())
+  })
+  const deepClick = (name) => deep.getByRole('button', { name, exact: true }).click()
+  await deep.goto(page.url())
+  await deepClick('Deep search')
+  await deepClick('Remove Fire resistance')
+  await deep.locator('button[data-family=IncreasedMana]').click()
+  await deep.locator('#tiers-IncreasedMana button[data-rank="2"]').click()
+  await deepClick('Pause')
+  await deepClick('Resume')
+  await deep.locator('.deepControls summary').click()
+  const settings = deep.locator('.deepControls')
+  for (const name of ['Fracture', 'Desecration', 'Chaos spam'])
+    await settings.getByRole('checkbox', { name, exact: true }).check()
+  await settings.getByLabel('Max steps').selectOption('5')
+  await deep.locator('.deepControls summary').click()
+  await deep.locator('.searchStatus .done').waitFor()
+  await deep.locator('.runCard').first().click()
+  const sequenceText = await deep.locator('dialog').innerText()
+  for (const match of [/Fracturing Orb/, /Desecration/i, /Chaos spam/, /Average spend/])
+    assert.match(sequenceText, match)
+  await deep.keyboard.press('Escape')
+  await deepClick('Next')
+  await deep.locator('.runCard').first().getByText(/#21 /).waitFor()
+  await deepClick('Previous')
+  await settings.locator('summary').click()
+  for (const name of ['Fracture', 'Desecration', 'Chaos spam'])
+    await settings.getByRole('checkbox', { name, exact: true }).uncheck()
+  await settings.getByLabel('Max steps').selectOption('2')
+  await settings.locator('summary').click()
+  await deepClick('Compare bases')
+  await deep.locator('.searchStatus .done').waitFor()
+  assert.equal(await deep.locator('aside').count(), 0)
+  assert.equal(await deep.locator('.startRow').count(), 12)
+  await settings.locator('summary').click()
+  const addFractures = settings.getByRole('checkbox', { name: 'Include pre-fractured starting items' })
+  await addFractures.check()
+  await deep.locator('.searchStatus .done').waitFor()
+  assert.equal(await deep.locator('.startRow').count(), 24)
+  await addFractures.uncheck()
+  await settings.locator('summary').click()
+  await deep.locator('.searchStatus .done').waitFor()
+  const white = deep.locator('.startRow').filter({ hasText: 'White base' })
+  await white.locator('.startHeader input').fill('13')
+  await deep.getByLabel('Sale price', { exact: true }).fill('1200')
+  await deep.locator('.searchStatus .done').waitFor()
+  assert.equal(await white.locator('.startHeader input').inputValue(), '13')
+  assert.equal(
+    await deep.locator('.startHeader input').evaluateAll((nodes) => nodes.filter((n) => n.value).length),
+    1,
+  )
+  await white.locator('.bestRun').click()
+  await white.locator('.runCard').first().click()
+  assert.match(await deep.locator('dialog').innerText(), /13 ex per base/)
+  await deep.keyboard.press('Escape')
+  await deep.getByLabel('Filter starting bases').fill('White base')
+  assert.equal(await deep.locator('.startRow').count(), 1)
+  await deepClick('Quick')
+  assert.equal(await deep.locator('aside .base').count(), 4)
+  assert.equal(await deep.locator('.lockedMod').count(), 2)
+  await deep.close()
+  console.log('Background search, required techniques, pagination, base variants and quotes passed')
+  // Exercise the same controls used to discover, combine and price Omens.
+  const using = (name, kind) => click('Use ' + name + ' with ' + kind)
+  const stack = (name) => page.locator('dialog .stack').getByRole('checkbox', { name })
+  const allOmens = () => click('Omens · 36')
+  await click('Browse all Omens')
+  assert.equal(await page.locator('.libraryRow').count(), 36)
+  assert.equal(await page.locator('.libraryRow.available').count(), 2)
+  assert.doesNotMatch(
+    await page.locator('.libraryList').innerText(),
+    /Coronation|Homogenising|Omen of Corruption|Aldur’s Saga/,
+  )
+  await edit('Find Omen').fill('whittling')
+  assert.equal(await page.locator('.libraryRow').count(), 1)
+  assert.match(await page.locator('.need').innerText(), /rare/)
+  await click('Start an upgrade')
+  assert.equal(await select('Material').locator('option:checked').innerText(), 'Regal Orb')
+  await click('Continue crafting')
+  await check('Omen of Whittling')
+  assert.match(await page.locator('.chain').innerText(), /Rare Vaal Greaves/i)
+  await click('Undo last step')
+  await escape()
+  await bases.nth(1).click()
+  await click('Browse all Omens')
+  await select('Material group').selectOption({ label: 'Crafting Omens' })
+  assert.equal(await page.locator('.libraryRow').count(), 23)
+  await page.getByRole('checkbox', { name: 'Usable only' }).check()
+  assert.equal(await page.locator('.libraryRow').count(), 20)
+  await using('Omen of Whittling', 'Chaos Orb')
+  await stack(/Dextral Erasure/).check()
+  assert.equal(await select('Desired removal').locator('option').count(), 1)
+  assert.match(await select('Desired removal').innerText(), /Cold Resistance/)
+  assert.equal(await stack(/Sinistral Erasure/).count(), 0)
+  assert.equal(await page.locator('.specialSequence .token').count(), 3)
+  await select('Material').selectOption({ label: 'Perfect Chaos Orb' })
+  assert.equal(await stack(/Dextral Erasure/).isChecked(), true)
+  await allOmens()
+  await using('Omen of Greater Exaltation', 'Exalted Orb')
+  await stack(/Sinistral Exaltation/).check()
+  await stack(/Catalysing Exaltation/).check()
+  await select('Catalyst type').selectOption('CurrencyJewelleryQualityLife')
+  await edit('Additional catalysts').fill('12')
+  await edit('Estimated weight multiplier').fill('4')
+  assert.equal(await page.locator('.specialSequence .token').count(), 5)
+  assert.match(await page.locator('.specialGrid').innerText(), /12 × Flesh Catalyst/)
+  assert.match(await page.locator('.craftScenario summary').innerText(), /Estimated success/)
+  await select('Other modifier').selectOption({ index: 1 })
+  assert.equal(await page.locator('.specialGrid .explicitLine.added').count(), 2)
+  await allOmens()
+  await using('Omen of the Liege', 'Desecration')
+  await stack(/Sinistral Necromancy/).check()
+  await stack(/Abyssal Echoes/).check()
+  await page.getByRole('checkbox', { name: /Reuse base after a miss/ }).check()
+  const quotes = {
+    'Base price': 25,
+    'Omen of the Liege price': 7,
+    'Omen of Sinistral Necromancy price': 2,
+    'Preserved Collarbone price': 5,
+    'Omen of Abyssal Echoes price': 10,
+    'Omen of Light price': 11,
+    'Orb of Annulment price': 4,
+  }
+  for (const [label, price] of Object.entries(quotes)) await edit(label + ' in ex').fill(String(price))
+  await page.locator('.craftScenario summary').click()
+  await edit('Your success chance').fill('20')
+  const estimate = page.locator('.craftScenario .summary')
+  assert.match(await estimate.innerText(), /36%/)
+  assert.match(await estimate.innerText(), /112.78 ex/)
+  await click('Continue crafting')
+  await using('Omen of Light', 'Annulment')
+  assert.match(await page.locator('.chain').innerText(), /Estimated 36%/)
+  assert.match(await page.locator('.craftScenario summary').innerText(), /100%/)
+  assert.match(await estimate.innerText(), /127.78 ex/)
+  await escape()
+  await click('Compare methods')
+  await select('Existing modifiers').selectOption('replace')
+  await page.getByRole('checkbox', { name: 'With Omens only' }).check()
+  await page
+    .locator('button.comparisonRow')
+    .filter({ hasText: /Dextral Erasure.*Whittling.*Chaos Orb/ })
+    .first()
+    .click()
+  assert.equal(await stack(/Whittling/).isChecked(), true)
+  assert.equal(await select('Omen').inputValue(), 'OmenOnChaosSuffix')
+  await escape()
+  await click('All materials 646')
+  assert.equal(await page.locator('.libraryRow').count(), 646)
+  await edit('Find material').fill('Lesser Essence of the Body')
+  await using('Lesser Essence of the Body', 'Forgemaster’s Bench')
+  assert.match(await page.locator('.recipeGrid').innerText(), /3 × Lesser Essence of the Body/)
+  assert.equal(await page.locator('.priorPrice').count(), 0)
+  await escape()
+  await bases.nth(3).click()
+  await click('Browse all Omens')
+  await using('Omen of the Ancients', 'Chance')
+  assert.match(await page.locator('.craftScenario summary').innerText(), /100%/)
+  await select('Unique target').selectOption('specific')
+  assert.match(await page.locator('.craftScenario summary').innerText(), /unknown/)
+  await escape()
+  await bases.first().click()
+  await click('All materials 646')
+  await edit('Find material').fill('Verisium')
+  await using('Verisium', 'Runeforging')
+  await edit('Base price in ex').fill('25')
+  await edit('Verisium price in ex').fill('0.1')
+  assert.match(await page.locator('.recipeGrid').innerText(), /365 × Verisium/)
+  assert.match(await page.locator('.craftScenario .summary').innerText(), /61\.5 ex/)
+  await escape()
+  const pending = rows.locator('.pending').first()
+  assert.equal(await pending.innerText(), '—')
+  assert.equal(await pending.locator('img').count(), 0)
   assert.equal(await page.locator('.profit').count(), 0)
   assert.doesNotMatch(await page.locator('body').innerText(), /Sample prices/i)
   await page.evaluate(() => {
@@ -91,7 +267,7 @@ try {
     CurrencyUpgradeMagicToRare: 0.3,
     CurrencyUpgradeMagicToRare2: 1.2,
     CurrencyUpgradeMagicToRare3: 5,
-    OmenOnRegalPrefix: 6,
+    OmenOnExaltAddPrefixes: 6,
     ConquerorsReforgeEzomyte: 9,
     AbyssalBenchTicketArmour: 5,
     CurrencyCorrupt: 3,
@@ -142,15 +318,22 @@ try {
   )
 
   const picker = page.getByRole('region', { name: 'Final item modifiers' })
+  const staticGroup = picker.getByRole('region', { name: 'Static', exact: true })
+  const groupTitles = picker.locator('.modifierFields > .groupEditor > .groupTitle .groupSelect')
   const saleTrade = button('Trade finished item')
   const activeSale = edit('Sale price')
   const option = (family) => picker.locator('button[data-family="' + family + '"]')
   const tier = (rank) => picker.locator('.tierChoice[data-rank="' + rank + '"]')
-  const included = () =>
-    picker.locator('.tierChoice.included').evaluateAll((nodes) => nodes.map((n) => Number(n.dataset.rank)))
+  const tiersFor = (family) => picker.locator('#tiers-' + family)
+  const included = (family) =>
+    (family ? tiersFor(family) : picker)
+      .locator('.tierChoice.included')
+      .evaluateAll((nodes) => nodes.map((n) => Number(n.dataset.rank)))
   const addGoal = async (family, rank = 3) => {
     if ((await option(family).getAttribute('aria-expanded')) !== 'true') await option(family).click()
-    await tier(rank).click()
+    await tiersFor(family)
+      .locator('.tierChoice[data-rank="' + rank + '"]')
+      .click()
   }
   const life = button('Edit Maximum life tiers')
 
@@ -182,6 +365,19 @@ try {
   }
   assert.equal(await button('Find crafts').count(), 0)
   const crafts = page.locator('.craft')
+  const guaranteed = crafts.filter({ has: button(body) })
+  const regal = crafts.filter({ has: button('Regal Orb') })
+  const costCells = (craft) => craft.locator('.averageGlance tbody td').allTextContents()
+  assert.deepEqual(await regal.locator('.averageGlance thead th:not(:first-child)').allTextContents(), [
+    'Materials',
+    'Item base',
+    'Total',
+  ])
+  assert.deepEqual(await regal.locator('.averageGlance tbody th').allTextContents(), [
+    'Per attempt',
+    'Per success',
+  ])
+  assert.deepEqual(await costCells(regal), ['0.3 ex', '—', '—', '9.95 ex', '—', '—'])
   const report = page.getByRole('region', { name: 'Cost breakdown' })
   const toggle = crafts.first().locator('.costToggle')
   const effort = crafts.first().locator('.attemptsGlance b')
@@ -190,6 +386,11 @@ try {
   const chance = report.locator('.trialLine strong')
   assert.equal(await button('Craft options').count(), 0)
   assert.equal(await picker.count(), 1)
+  assert.equal(await button('General').count(), 0)
+  assert.equal(await picker.getByText('Final modifiers', { exact: true }).count(), 0)
+  assert.deepEqual(await groupTitles.allTextContents(), ['Static'])
+  assert.equal(await staticGroup.locator('.lockedMod').count(), 2)
+  assert.equal(await staticGroup.locator('.wanted').count(), 1)
   assert.equal(await page.locator('.finalCard').count(), 0)
   assert.equal(await picker.locator('.lockedMod').count(), 2)
   await lockedOption('MovementVelocity', 'Prefix', 'Movement speed', 'T2', '30%')
@@ -223,6 +424,13 @@ try {
   assert.match(await button('Edit Lightning resistance tiers').innerText(), /31%/)
   assert((await rows.count()) > 0)
   assert.notEqual(await page.locator('.methods .count').innerText(), startingRoutes)
+  await tier(3).click()
+  assert.deepEqual(await included(), [])
+  assert.equal(await button('Edit Lightning resistance tiers').count(), 0)
+  assert.match(await life.innerText(), /100/)
+  assert.equal(await picker.locator('.poolHeading.Suffix span').innerText(), '1 / 3')
+  assert.equal(await page.locator('.methods .count').innerText(), startingRoutes)
+  await tier(3).click()
   const t3Odds = await crafts.locator('.oddsGlance').allTextContents()
   assert.equal(await saleTrade.count(), 1)
   await tier(2).click()
@@ -281,7 +489,15 @@ try {
   assert.equal(await page.locator('.methods .count').innerText(), startingRoutes)
   assert.equal(await activeSale.inputValue(), '')
   await edit('Base cost').fill('20')
+  assert.equal(await guaranteed.locator('.pending').innerText(), '—')
+  assert.equal(await guaranteed.locator('.pending').getAttribute('title'), 'Missing finished item price.')
+  assert.deepEqual(await costCells(guaranteed), ['4 ex', '20 ex', '24 ex', '4 ex', '20 ex', '24 ex'])
+  await activeSale.fill('24e')
+  assert.equal(await guaranteed.locator('.profit').innerText(), '0 ex')
+  await activeSale.fill('')
+  assert.equal(await guaranteed.locator('.pending').innerText(), '—')
   await activeSale.fill('80e')
+  assert.equal(await guaranteed.locator('.profit').innerText(), '+56 ex')
   await activeSale.press('Enter')
   await check('+56 ex')
   await changeMarket(page, 'Hardcore')
@@ -293,6 +509,31 @@ try {
   await page.evaluate(() => {
     window.open = (url) => (window.lastURL = url)
   })
+  const methods = select('More crafting methods')
+  assert.equal(
+    await page
+      .locator('option')
+      .filter({ hasText: /Coronation|Omen of Corruption/ })
+      .count(),
+    0,
+  )
+  await methods.selectOption({ label: 'Orb of Annulment' })
+  assert.match(await page.locator('dialog summary').innerText(), /50%/)
+  await select('Omen').selectOption('OmenOnAnnulRemoveSuffixes')
+  assert.match(await page.locator('dialog summary').innerText(), /100%/)
+  await edit('Orb of Annulment price in ex').fill('2')
+  await edit('Omen of Dextral Annulment price in ex').fill('4')
+  assert.match(await page.locator('dialog .summary').innerText(), /26 ex/)
+  await escape()
+  await methods.selectOption({ label: 'Divine Orb' })
+  assert.match(await page.locator('dialog summary').innerText(), /20%/)
+  assert.match(await page.locator('dialog .summary').innerText(), /520 ex/)
+  await escape()
+  await methods.selectOption('recipes')
+  await select('Recipe type').selectOption('Skill gems')
+  await select('Recipe').selectOption({ label: "Greater Jeweller's Orb" })
+  assert.match(await page.locator('dialog .note').innerText(), /4 support sockets/)
+  await escape()
   await click('Special crafts')
   assert.equal(await select('Material').locator('option:checked').textContent(), 'Bloodvial of Eldra')
   assert.match(await page.locator('.specialGrid').innerText(), /29 ex/)
@@ -419,13 +660,20 @@ try {
   assert.match(await card.locator('.added').first().textContent(), /\+100\(100–119\) to maximum Life/)
 
   await escape()
-  const guaranteed = crafts.filter({ has: button(body) })
   assert.equal(await guaranteed.locator('.attemptsGlance b').textContent(), '1')
   await guaranteed.locator('.costToggle').click()
   assert.equal(await avg.textContent(), '24 ex')
   assert.equal(await chance.textContent(), '100%')
   await guaranteed.locator('.costToggle').click()
-  const regal = crafts.filter({ has: button('Regal Orb') })
+  assert.equal(await regal.locator('.attemptsGlance b').innerText(), '33.18')
+  assert.deepEqual(await costCells(regal), [
+    '0.3 ex',
+    '20 ex',
+    '20.3 ex',
+    '9.95 ex',
+    '663.67 ex',
+    '673.62 ex',
+  ])
   const compactInfo = regal.locator('.averageGlance button')
   await compactInfo.hover()
   await help.waitFor()
@@ -481,6 +729,14 @@ try {
   assert.equal(await regal.locator('.stepCost').innerText(), '0.3 ex')
   await select('Profit currency').selectOption('div')
   await check('+0.56 div')
+  assert.deepEqual(await costCells(regal), [
+    '0.3 ex',
+    '0.2 div',
+    '0.2 div',
+    '1.99 chaos',
+    '6.64 div',
+    '6.74 div',
+  ])
   // With 100 ex/div and 5 ex/chaos, the 4 ex essence uses chaos and
   // the 0.3 ex Regal falls below both thresholds. Totals stay in divines.
   assert.equal(await guaranteed.locator('.stepCost').innerText(), '0.8 chaos')
@@ -534,6 +790,20 @@ try {
     await bases.filter({ hasText: name }).first().click()
     await picker.locator('.baseTitle').filter({ hasText: name }).waitFor()
     assert((await rows.count()) >= 3)
+    if (name === 'Gold Ring' || name === 'Ruby Ring') {
+      const draw =
+        name === 'Gold Ring' ? button('Orb of Alchemy') : button('Omen of Greater Exaltation → Exalted Orb')
+      await draw.click()
+      const count = name === 'Gold Ring' ? 4 : 2
+      assert.equal(
+        await page.locator('dialog .finishedItem .inventoryDetails .explicitLine.added').count(),
+        count,
+      )
+      await click('Why these odds? Step 1')
+      assert.match(await page.locator('dialog').last().innerText(), new RegExp('One use rolls ' + count))
+      await escape()
+      await escape()
+    }
   }
   await click(/Add base/)
   await edit('Item text').fill('bad item')
@@ -569,9 +839,12 @@ try {
   assert(await tier(2).isEnabled())
   await tier(3).click()
   assert.deepEqual(await included(), [2, 3])
-  await click('Remove Cold resistance')
+  await tier(3).click()
+  assert.deepEqual(await included(), [])
+  assert.equal(await picker.locator('.wanted').count(), 0)
+  assert.equal(await rows.count(), 0)
   await addGoal('IncreasedLife')
-  await check('Set prices')
+  assert.equal(await pending.innerText(), '—')
   assert(Number(await effort.textContent()) > 0)
   await toggle.click()
   assert.equal(await report.locator('.costEquation strong').textContent(), '—')
@@ -615,6 +888,10 @@ try {
   await click('Save settings')
   await escape()
   await check('+58.5 ex')
+  assert.deepEqual(await costCells(guaranteed), ['1.5 ex', '20 ex', '21.5 ex', '1.5 ex', '20 ex', '21.5 ex'])
+  assert.deepEqual((await costCells(regal)).slice(0, 3), ['—', '20 ex', '—'])
+  assert.equal(await regal.locator('.pending').innerText(), '—')
+  assert.match(await regal.locator('.pending').getAttribute('title'), /No exchange quote for Regal Orb/)
   assert.equal(
     await page.evaluate(() => JSON.parse(localStorage.bases).bases[0].amounts.CurrencyGreaterEssenceLife),
     undefined,
@@ -686,7 +963,7 @@ try {
   await page.locator('.choices').evaluate((el) => (el.scrollTop = el.scrollHeight))
   await rows.nth(32).waitFor({ state: 'attached' })
   assert.equal((await page.locator('.builder').boundingBox()).y, formTop)
-  await page.getByRole('checkbox', { name: 'Omens', exact: true }).uncheck()
+  await page.getByRole('checkbox', { name: 'Exalt Omens', exact: true }).uncheck()
   assert.equal(await page.locator('.choices [aria-label^="Omen"]').count(), 0)
   await crafts.first().locator('.oddsGlance').click()
   await page.locator('.routeOdds button').last().click()
@@ -710,7 +987,7 @@ try {
   assert(await option('ChaosResistance').isDisabled())
   assert(await option('ColdResistance').isEnabled())
   assert(await option('LightningResistance').isEnabled())
-  assert.deepEqual(await included(), [1])
+  assert.deepEqual(await included('ColdResistance'), [1])
   assert.equal(await activeSale.inputValue(), '')
   await activeSale.fill('7d')
   await activeSale.press('Enter')
@@ -759,7 +1036,7 @@ try {
   const verifyFit = async () => {
     const overflow = await page
       .locator(
-        '.choice,.priceStrip,.shelf,.lanes,.app,.builder,.modifierFields,.modPool,.poolRow,.modifierRow,.tierChoice,.tierColumns,.laneHead,.craftTop,.quotesBar,.costPanel',
+        '.choice,.priceStrip,.shelf,.lanes,.app,.builder,.modifierFields,.groupEditor,.groupTools,.groupTools button,.groupTitle,.groupMember,.modPool,.poolRow,.modifierRow,.tierChoice,.tierColumns,.laneHead,.craftTop,.routeFooter,.averageGlance th,.averageGlance td,.quotesBar,.costPanel',
       )
       .evaluateAll((nodes) => nodes.filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.className))
     assert.deepEqual(overflow, [], String(page.viewportSize().width))
@@ -838,7 +1115,7 @@ try {
   await addGoal('IncreasedMana')
   assert(await option('DefencesPercent').isDisabled())
   await addGoal('ColdResistance', 2)
-  assert.deepEqual(await included(), [1, 2])
+  assert.deepEqual(await included('ColdResistance'), [1, 2])
   assert.deepEqual(await verifyLists(), originalList)
   await click('Clear')
   assert.equal(await picker.locator('.lockedMod').count(), 2)
@@ -852,6 +1129,158 @@ try {
   await option('ColdResistance').waitFor()
   assert.equal(await picker.locator('.lockedMod').count(), 2)
   assert.equal(await rows.count(), 0)
+  // Expanding in the list only moves the rows below the clicked modifier.
+  const y = async (family) => (await option(family).boundingBox()).y
+  const above = await y('IncreasedLife')
+  const clicked = await y('IncreasedMana')
+  const below = await y('BaseLocalDefences')
+  await option('IncreasedMana').click()
+  assert.equal(await y('IncreasedLife'), above)
+  assert.equal(await y('IncreasedMana'), clicked)
+  assert((await y('BaseLocalDefences')) > below)
+  await option('IncreasedMana').click()
+  await page.evaluate(() => (window.open = (url) => (window.lastURL = url)))
+  const views = picker.getByRole('group', { name: 'Modifier view' })
+  const checkDestination = async (name, view) => {
+    assert.deepEqual(await views.getByRole('button').allTextContents(), ['Pseudo', 'Explicit'])
+    assert.deepEqual(await views.locator('[aria-pressed=true]').allTextContents(), [view])
+    assert.deepEqual(await picker.locator('.groupSelect[aria-pressed=true]').allTextContents(), [name])
+    assert.deepEqual(await picker.locator('.activeGroup .groupSelect').allTextContents(), [name])
+    assert.equal(await filter.getAttribute('placeholder'), 'Add to ' + name)
+    assert.equal(await picker.getByRole('button', { name: 'Done' }).count(), 0)
+  }
+  await checkDestination('Static', 'Explicit')
+  await click('Add Count group')
+  await checkDestination('Count 1', 'Explicit')
+  await filter.fill('resistance')
+  await option('ColdResistance').click()
+  await option('LightningResistance').click()
+  await edit('Cold resistance minimum').fill('40')
+  await edit('Lightning resistance minimum').fill('40')
+  assert.equal(await picker.locator('.wanted').count(), 0)
+  assert.equal(await picker.locator('.poolHeading.Suffix span').innerText(), '2 / 3')
+  await saleTrade.click()
+  const countQuery = JSON.parse((await lastURL()).searchParams.get('q')).query.stats
+  assert.equal(countQuery[1].type, 'count')
+  assert.equal(countQuery[1].value.min, 1)
+  assert.deepEqual(
+    countQuery[1].filters.map((f) => f.value.min),
+    [40, 40],
+  )
+  // Adding a group leaves existing selections and their sale price intact.
+  await activeSale.fill('123e')
+  await activeSale.press('Enter')
+  await click('Add Weight group')
+  await checkDestination('Weight 2', 'Explicit')
+  assert.deepEqual(await groupTitles.allTextContents(), ['Static', 'Count 1', 'Weight 2'])
+  assert.equal(await activeSale.inputValue(), '123')
+  assert.equal(await picker.locator('.poolHeading.Suffix span').innerText(), '2 / 3')
+  assert.equal(await picker.locator('.groupMember').count(), 0)
+  await option('ColdResistance').click()
+  await edit('Cold resistance weight').fill('1.5')
+  await click('Pseudo')
+  await checkDestination('Weight 2', 'Pseudo')
+  await option('PseudoElementalResistance').click()
+  await edit('Weight minimum').fill('74')
+  await click('Count 1')
+  await checkDestination('Count 1', 'Pseudo')
+  assert.equal(await edit('Cold resistance minimum').inputValue(), '40')
+  assert.equal(await option('PseudoElementalResistance').getAttribute('aria-pressed'), 'false')
+  await click('Explicit')
+  await checkDestination('Count 1', 'Explicit')
+  await edit('Count minimum').fill('2')
+  assert.equal(await picker.locator('.poolHeading.Suffix span').innerText(), '3 / 3')
+  await edit('Count minimum').fill('1')
+  await click('Weight 2')
+  await option('FireResistance').click()
+  await page.setViewportSize({ width: 800, height: 630 })
+  await verifyFit()
+  await checkDestination('Weight 2', 'Explicit')
+  await click('Static')
+  await checkDestination('Static', 'Explicit')
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await saleTrade.click()
+  const weightQuery = JSON.parse((await lastURL()).searchParams.get('q')).query.stats
+  assert.deepEqual(weightQuery[1], countQuery[1])
+  assert.equal(weightQuery[2].type, 'weight')
+  assert.equal(weightQuery[2].value.min, 74)
+  assert.deepEqual(
+    weightQuery[2].filters.map((f) => f.value.weight),
+    [1.5, 1, 1],
+  )
+  assert.equal(weightQuery[2].filters[1].id, 'pseudo.pseudo_total_elemental_resistance')
+  // Static applies both kinds of modifier directly alongside the groups.
+  await addGoal('IncreasedLife')
+  assert.equal(await staticGroup.locator('.wanted').count(), 1)
+  await click('Pseudo')
+  await click('Weight 2')
+  await checkDestination('Weight 2', 'Pseudo')
+  await click('Static')
+  await checkDestination('Static', 'Pseudo')
+  await option('PseudoElementalResistance').click()
+  assert.equal(await staticGroup.locator('.pseudoGoal').count(), 1)
+  await edit('Total elemental resistance minimum').fill('74')
+  await saleTrade.click()
+  const mixed = JSON.parse((await lastURL()).searchParams.get('q')).query.stats
+  assert.deepEqual(mixed.slice(1), weightQuery.slice(1))
+  assert.deepEqual(
+    mixed[0].filters.map((f) => f.value.min),
+    [35, 31, 100, 74],
+  )
+  await page.reload()
+  await button('Weight 2').waitFor()
+  await checkDestination('Static', 'Explicit')
+  await click('Weight 2')
+  assert.equal(await edit('Weight minimum').inputValue(), '74')
+  assert.equal(await edit('Cold resistance weight').inputValue(), '1.5')
+  assert.equal(await picker.locator('.groupMember').count(), 3)
+  await click('Remove Maximum life')
+  await checkDestination('Weight 2', 'Explicit')
+  await click('Remove Count 1')
+  await checkDestination('Weight 1', 'Explicit')
+  await click('Remove Weight 1')
+  await checkDestination('Static', 'Explicit')
+  await click('Clear')
+  await click('Pseudo')
+  await click('Add Count group')
+  await checkDestination('Count 1', 'Pseudo')
+  await option('PseudoElementalResistance').click()
+  await edit('Total elemental resistance minimum').fill('74')
+  await click('Add Count group')
+  await checkDestination('Count 2', 'Pseudo')
+  await option('PseudoElementalResistance').click()
+  assert.equal(await edit('Total elemental resistance minimum').inputValue(), '')
+  await click('Remove Total elemental resistance from group')
+  await checkDestination('Count 2', 'Pseudo')
+  assert.equal(await picker.locator('.groupMember').count(), 0)
+  await option('PseudoMaximumLife').click()
+  await click('Count 1')
+  assert.equal(await edit('Total elemental resistance minimum').inputValue(), '74')
+  await page.evaluate(() => (window.open = (url) => (window.lastURL = url)))
+  await saleTrade.click()
+  const groupedPseudo = JSON.parse((await lastURL()).searchParams.get('q')).query.stats
+  assert.equal(groupedPseudo[1].type, 'count')
+  assert.equal(groupedPseudo[1].filters[0].id, 'pseudo.pseudo_total_elemental_resistance')
+  assert.equal(groupedPseudo[1].filters[0].value.min, 74)
+  assert.equal(groupedPseudo[2].filters[0].id, 'pseudo.pseudo_total_life')
+  await click('Clear')
+  await checkDestination('Static', 'Explicit')
+  assert.deepEqual(await groupTitles.allTextContents(), ['Static'])
+  await click('Pseudo')
+  assert.equal(await picker.locator('.poolHeading.Prefix').count(), 0)
+  await option('PseudoElementalResistance').click()
+  await edit('Total elemental resistance minimum').fill('100')
+  await saleTrade.click()
+  assert.equal(
+    JSON.parse((await lastURL()).searchParams.get('q')).query.stats[0].filters.at(-1).id,
+    'pseudo.pseudo_total_elemental_resistance',
+  )
+  await option('PseudoElementalResistance').click()
+  await option('PseudoMaximumLife').click()
+  assert((await rows.count()) > 0)
+  await click('Explicit')
+  await verifyFit()
+  await click('Clear')
   await click(/Add base/)
   await click(/T1 Strength boots/)
   await page.evaluate(() => (window.open = (url) => (window.lastURL = url)))
@@ -988,7 +1417,9 @@ try {
   assert.equal(await essencePrice.textContent(), '4 ex')
   await auto.getByLabel('Base cost', { exact: true }).fill('0.5d')
   await auto.getByLabel('Sale price', { exact: true }).fill('17e')
-  assert.equal(await auto.locator('.choice .pending').first().innerText(), 'No rate')
+  const missingRate = auto.locator('.choice .pending').first()
+  assert.equal(await missingRate.innerText(), '—')
+  assert.match(await missingRate.getAttribute('title'), /currency conversion is missing/)
   await auto.getByLabel('Base cost', { exact: true }).fill('3e')
   const manualEssence = auto
     .locator('.craft')

@@ -1,28 +1,16 @@
+import { sideLimit } from './item'
 import { cutoff, existing, targets, targetTier, type Target } from './engine'
 import { parseItem, type Item } from './item'
-import { totalRes, type Goal } from './market'
-import { routes, saleSource, tierPlan, type Plan, type Wish } from './routes'
+import { searchGoal, totalRes, type Goal } from './market'
+import { routes, saleSource, tierPlan, type Member, type Plan, type Wish } from './routes'
 
-export const elements: Record<string, number> = {
-  FireResistance: 1,
-  ColdResistance: 1,
-  LightningResistance: 1,
-  AllResistances: 3,
-}
-
-export function elemental(item: Item) {
-  // Copied implicits and runes also contribute. Never invent a roll for an
-  // implicit whose range is only known from the catalogue.
-  return item.mods.reduce((sum, m) => {
-    const hit = /^([+-]?\d+)% to (Fire|Lightning|Cold|all Elemental) Resistances?$/i.exec(m.text)
-    return sum + (hit ? +hit[1] * (/^all/i.test(hit[2]) ? 3 : 1) : 0)
-  }, 0)
-}
+import { elemental, elements, requirements } from './groups'
+export { elemental } from './groups'
 
 export function resistanceLimits(item: Item, choices: Target[]) {
   const base = elemental(item)
-  const slots = 3 - existing(item).filter((t) => t.side === 'Suffix').length
-  const available = choices.filter((t) => elements[t.family])
+  const slots = sideLimit(item.pool, 'Suffix') - existing(item).filter((t) => t.side === 'Suffix').length
+  const available = choices.filter((t) => t.fixed === undefined && elements[t.family])
   const ceiling = available
     .map((t) => t.max * elements[t.family])
     .sort((a, b) => b - a)
@@ -45,79 +33,128 @@ export function goalChoices(item: Item) {
   return list
 }
 
-// The picker and solver must agree on slot usage. A T1 cold suffix can
-// satisfy a cold minimum, an "any T1" group and the elemental sum together.
-// Only optional group members and elemental families vary between sets.
+// Enumerate only sets that fit the actual free slots. A single affix can
+// satisfy several groups and an explicit minimum at the same time.
 export function affixSets(item: Item, choices: Target[], goals: Goal[], showCeiling = false) {
-  const sum = goals.find((g) => g.target.family === totalRes)
-  const base = elemental(item)
-  const need = sum ? Math.max(0, sum.min - base) : 0
-  const exact = goals.filter((g) => g !== sum && !g.target.alternatives)
-  const groups = goals.flatMap((g) => (g.target.alternatives ? [g.target.alternatives] : []))
-  const required = exact.map((g) => g.target)
-  const prior = existing(item)
-  const fixedAffixes = prior.concat(required.map((t) => t.tier))
-  const prefixes = fixedAffixes.filter((t) => t.side === 'Prefix').length
-  const fixedSuffixes = fixedAffixes.length - prefixes
-  const candidates = choices.filter(
-    (t) =>
-      !t.alternatives &&
-      t.family !== totalRes &&
-      (required.includes(t) ||
-        ((need > 0 || showCeiling) && elements[t.family]) ||
-        groups.some((group) => group.some((tier) => tier.family === t.family))),
+  const rules = requirements(item, choices, goals)
+  const { exact, initial, possible, contributes, advance } = rules
+  const required = new Map(exact.map((g) => [g.target.family, g.min]))
+  const candidates = possible.filter(
+    (t) => required.has(t.family) || contributes(t) || (showCeiling && elements[t.family]),
   )
+  const prior = existing(item)
+  const fixed = prior.concat(exact.map((g) => g.target.tier))
+  const p = fixed.filter((t) => t.side === 'Prefix').length
+  const s = fixed.length - p
+  let prefixes = Infinity,
+    suffixes = Infinity,
+    depth = Infinity
+  let max = elemental(item)
+  let mandatory = 0,
+    best = initial,
+    least = initial,
+    res = max
+  for (const [i, t] of candidates.entries()) {
+    if (!required.has(t.family)) continue
+    mandatory |= 1 << i
+    best = advance(best, t.family, t.max)
+    least = advance(least, t.family, required.get(t.family)!)
+    res += t.max * (elements[t.family] ?? 0)
+  }
   const sets: number[] = []
-  let depth = Infinity
-  let max = base
-  // All supported groups and total resistance are suffix requirements.
-  let usedSuffixes = fixedSuffixes
-  if (prefixes <= 3 && fixedSuffixes <= 3) {
-    const fixed = candidates.reduce((mask, t, i) => (required.includes(t) ? mask | (1 << i) : mask), 0)
-    const optional = ((1 << candidates.length) - 1) ^ fixed
-    const hits = candidates.map((t) =>
-      groups.reduce(
-        (mask, group, i) => (group.some((r) => r.family === t.family) ? mask | (1 << i) : mask),
-        0,
-      ),
-    )
-    for (let extra = optional; ; extra = (extra - 1) & optional) {
-      const mask = fixed | extra
-      let n = 0,
-        best = base,
-        covered = 0
-      for (const [i, t] of candidates.entries()) {
-        if (!(mask & (1 << i))) continue
-        n++
-        best += (elements[t.family] || 0) * t.max
-        covered |= hits[i]
-      }
-      const occupied = fixedSuffixes + n - required.length
-      if (occupied <= 3 && covered === (1 << groups.length) - 1) {
-        max = Math.max(max, best)
-        if (best >= base + need && n <= depth) {
-          if (n < depth) sets.length = 0
-          depth = n
-          usedSuffixes = occupied
-          sets.push(mask)
-        }
-      }
-      if (!extra) break
+  function visit(
+    start: number,
+    mask: number,
+    pre: number,
+    suf: number,
+    high: number[],
+    low: number[],
+    total: number,
+  ) {
+    if (pre > sideLimit(item.pool, 'Prefix') || suf > sideLimit(item.pool, 'Suffix')) return
+    max = Math.max(max, total)
+    if (!high.some(Boolean)) {
+      sets.push(mask)
+      depth = Math.min(depth, pre + suf - prior.length)
+      prefixes = Math.min(prefixes, pre)
+      suffixes = Math.min(suffixes, suf)
+      if (!showCeiling && !low.some(Boolean)) return
+    }
+    if (!showCeiling && pre + suf - prior.length >= rules.limit) return
+    for (let i = start; i < candidates.length; i++) {
+      if (mandatory & (1 << i)) continue
+      const t = candidates[i]
+      const prefix = t.tier.side === 'Prefix'
+      if ((prefix ? pre : suf) >= sideLimit(item.pool, t.tier.side)) continue
+      const upper = advance(high, t.family, t.max)
+      if (
+        !showCeiling &&
+        upper === high &&
+        !rules.aggregate(t.family) &&
+        advance(low, t.family, t.max) === low
+      )
+        continue
+      visit(
+        i + 1,
+        mask | (1 << i),
+        pre + Number(prefix),
+        suf + Number(!prefix),
+        upper,
+        advance(low, t.family, t.min),
+        total + t.max * (elements[t.family] ?? 0),
+      )
     }
   }
-  return { base, sum, need, exact, groups, candidates, sets, depth, max, prefixes, suffixes: usedSuffixes }
+  visit(0, mandatory, p, s, best, least, res)
+  return {
+    ...rules,
+    candidates,
+    sets,
+    mandatory,
+    depth,
+    max,
+    prefixes: sets.length ? prefixes : p,
+    suffixes: sets.length ? suffixes : s,
+  }
 }
 
-export const finalKey = (wishes: Wish[]) =>
-  'sale_final_' +
-  wishes
-    .map((w) => w.family + '-' + w.min)
-    .sort()
-    .join('_')
+function wishKey(w: Wish) {
+  if (!w.members) return w.family + '-' + w.min
+  const members = w.members.map(
+    (m) => m.family + '=' + (w.family === 'count' ? (m.min ?? '*') : (m.weight ?? 1)),
+  )
+  return w.family + '-' + w.min + '(' + members.sort().join(',') + ')'
+}
+
+export const finalKey = (wishes: Wish[]) => 'sale_final_' + wishes.map(wishKey).sort().join('_')
+
+// Empty groups are saved destinations. They don't affect the target until a modifier is added.
+export const hasModifiers = (wish: Wish) => wish.members?.length !== 0
+
+export function resolveMembers(choices: Target[], members: Member[]) {
+  return members.flatMap(({ family, ...values }) => {
+    const target = choices.find((t) => t.family === family)
+    return target ? [{ target, ...values }] : []
+  })
+}
 
 export function resolveGoals(choices: Target[], wishes: Wish[]): Goal[] {
-  return wishes.flatMap(({ family, min }) => {
-    const target = choices.find((t) => t.family === family)
+  return wishes.flatMap(({ family, min, members }) => {
+    if (members) {
+      const resolved = resolveMembers(choices, members)
+      if (!resolved.length || resolved.length !== members.length) return []
+      const target: Target = {
+        family,
+        label: family === 'count' ? 'Count' : 'Weight',
+        min: 0,
+        max: Infinity,
+        tiers: [],
+        tier: resolved[0].target.tier,
+        group: { type: family, members: resolved },
+      }
+      return [{ target, min, exact: true }]
+    }
+    const target = choices.find((t) => t.family === family && t.fixed === undefined)
     return target ? [{ target, min, exact: true }] : []
   })
 }
@@ -125,13 +162,19 @@ export function resolveGoals(choices: Target[], wishes: Wish[]): Goal[] {
 // Keep the original plan intact until the user applies the reviewed tiers.
 // A retired filter or a minimum inside a tier must not silently change a quote.
 export function tierWishes(choices: Target[], wishes: Wish[]): Wish[] {
-  return resolveGoals(choices, wishes).flatMap(({ target, min }) => {
+  return wishes.flatMap<Wish>((wish) => {
+    if (!hasModifiers(wish)) return [wish]
+    const [goal] = resolveGoals(choices, [wish])
+    if (!goal) return []
+    const { target, min } = goal
+    if (target.group || target.pseudo) return [wish]
     const tier = targetTier(target, min)
     return tier ? [{ family: target.family, min: tier.low }] : []
   })
 }
 
 export function goalLabel({ target, min }: Goal) {
+  if (target.group || target.pseudo) return searchGoal({ target, min })
   if (target.alternatives) return target.label
   if (target.family === totalRes) return min + '% elemental res.'
   if (target.family === 'IncreasedLife') return min + ' life'

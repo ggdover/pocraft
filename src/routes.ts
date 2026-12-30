@@ -18,9 +18,12 @@ import { bounds, parseItem, type Item, type Tier } from './item'
 import { EX, equipmentOnly, inEx, type Goal } from './market'
 import { resistanceBoots } from './samples'
 
-export type Wish = { family: string; min: number }
+export type Member = { family: string; min?: number; weight?: number }
+export type Group = { family: 'count' | 'weight'; min: number; members: Member[] }
+export type Wish = { family: string; min: number; members?: never } | Group
 export type Plan = {
   target?: Wish[]
+  searchTarget?: Wish[]
   // Read older boards without losing their previously saved configurations.
   finals?: Wish[][]
   activeFinal?: number
@@ -40,14 +43,21 @@ export type Plan = {
   previewSeeds?: Record<string, number>
 }
 export type Saved = { plan: Plan; time: number }
-export type Step = Goal & { method: Strategy; instruction?: () => string }
+export type Step = Goal & {
+  method: Strategy
+  instruction?: () => string
+  // Absolute probabilities on routes that can finish before the last step.
+  reach?: number
+  finish?: number
+}
 export type Route = {
   id: string
   goals?: Goal[]
-  preview?: (random: () => number, initial: boolean) => { tier: Tier; value: number }[]
+  preview?: (random: () => number, initial: boolean) => { tier: Tier; value?: number }[]
   steps: Step[]
   materials: Method[]
   rarity: 'Magic' | 'Rare'
+  mixedRarity?: boolean
   success: number
   saleKey: string
   missKey: string
@@ -326,17 +336,18 @@ export function economics(r: Route, amounts: PriceMap) {
     cost = 0,
     spent = 0,
     loss = 0
-  for (const { method } of r.steps) {
+  for (const { method, finish } of r.steps) {
     const c = materialPrice(method, amounts)
     if (c === null) return { cost: null, ev: null }
     cost += reach * c
     spent += c
     if (b !== null && m !== null && m < b + spent) loss += reach * (1 - method.success)
-    reach *= method.success
+    if (finish && b !== null && w !== null && w < b + spent) loss += finish
+    reach = Math.max(0, reach * method.success - (finish ?? 0))
   }
   if (b === null || w === null || m === null) return { cost, ev: null }
   if (w < b + spent) loss += reach
-  return { cost, ev: { ...value(reach, b, cost, w, m), loss: Math.min(loss, 1) } }
+  return { cost, ev: { ...value(r.success, b, cost, w, m), loss: Math.min(loss, 1) } }
 }
 
 // Rank the complete spend per success even before a sale quote exists.

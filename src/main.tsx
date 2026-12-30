@@ -12,7 +12,8 @@ import {
   Trash2,
 } from 'lucide-react'
 import { parseItem } from './item'
-import { explicitTargets, quote } from './engine'
+import { quote } from './engine'
+import { plannerTargets } from './groups'
 import {
   EX,
   compareLinks,
@@ -20,6 +21,7 @@ import {
   tradeTypes,
   weightsLink,
   tradeLink,
+  missingTradeId,
   inEx,
   equipmentOnly,
   rate,
@@ -33,15 +35,20 @@ import { Help, Odds } from './details'
 import { Choice, Info } from './Craft'
 import { ModifierPicker } from './ModifierPicker'
 import { Workspace } from './Workspace'
+import { DeepPlanner, Modes, type Mode } from './DeepPlanner'
+import { canSearch } from './searchBases'
 import { solve } from './solver'
-import { finalKey, goalLabel, resolveGoals, tierWishes, withTarget } from './finals'
+import { finalKey, goalLabel, hasModifiers, resolveGoals, tierWishes, withTarget } from './finals'
 import { MetricHelp } from './MetricInfo'
 import { rankedRoutes, changeLeague, fresh, type Plan, type Saved, type Route, type Step } from './routes'
 import { successfulItem } from './outcome'
 import { samples, swiftBoots } from './samples'
 import { desktop } from './bridge'
 import './fontin.css'
+import { specialCrafts } from './special'
 import { SpecialDialog } from './Special'
+import { LibraryLinks } from './Library'
+import { itemActions } from './catalog'
 import { breakdown } from './breakdown'
 import './style.css'
 import { Options, Exchange, RefreshPrices, useExchange } from './Exchange'
@@ -94,7 +101,9 @@ function Planner() {
   const links = compareLinks(settings.league)
   const [library, setLibrary] = useState<Saved[]>([])
   const [sort, setSort] = useState('Average cost')
+  const [mode, switchMode] = useState<Mode>('quick')
   const [limit, setLimit] = useState(32)
+  const [craftMethod, setCraftMethod] = useState('')
   const [includeOmens, toggleOmens] = useState(true)
   const [panel, show] = useState<Panel>('')
   const [pasted, setPasted] = useState('')
@@ -116,13 +125,16 @@ function Planner() {
   const active = bases[index]
   const plan = active ?? initial.bases[0]
   const item = useMemo(() => parseItem(plan.raw), [plan.raw])
-  const options = useMemo(() => explicitTargets(item), [item])
+  const deep = !!active && mode !== 'quick' && canSearch(item)
+  const specialOptions = useMemo(() => specialCrafts(item), [item])
+  const omenOptions = useMemo(() => itemActions(item, specialOptions), [item, specialOptions])
+  const options = useMemo(() => plannerTargets(item), [item])
   const selected = plan.target
   const target = useMemo(() => tierWishes(options, selected ?? []), [options, selected])
   const needsReview = finalKey(target) !== finalKey(selected ?? [])
-  const { rows, missing, reason, depth } = useMemo(
-    () => solve(item, options, needsReview ? [] : target, plan.approx),
-    [item, options, target, needsReview, plan.approx],
+  const { rows, missing, reason, depth, limited } = useMemo(
+    () => solve(item, options, needsReview || deep ? [] : target, plan.approx),
+    [item, options, target, needsReview, plan.approx, deep],
   )
   const amounts = useMemo(
     () => ({ ...plan.amounts, [EX]: '1', ...feed.snapshot?.prices }),
@@ -160,7 +172,16 @@ function Planner() {
     show('')
     list.current?.scrollTo(0, 0)
   }
-  function dialog(name: Panel = '') {
+  function priceBase(which: number, key: string, value: string, u: Unit) {
+    setBoard({
+      index,
+      bases: bases.map((b, i) =>
+        i === which ? { ...b, amounts: equipmentOnly({ ...b.amounts, [key]: value, [key + 'Unit']: u }) } : b,
+      ),
+    })
+  }
+  function dialog(name: Panel = '', method = '') {
+    setCraftMethod(method)
     setPasted('')
     show(name)
   }
@@ -181,7 +202,7 @@ function Planner() {
     if (!sample || raw === swiftBoots.raw) next.target = []
     if (panel === 'edit' && !sample) {
       if (raw !== item.raw) {
-        update({ ...next, leagueQuotes: undefined })
+        update({ ...next, searchTarget: undefined, leagueQuotes: undefined })
       }
       dialog()
     } else add(next)
@@ -196,15 +217,13 @@ function Planner() {
     const [goal, ...extra] = row?.goals ?? row?.steps ?? []
     const omitted =
       subject.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
-      (row?.goals ?? row?.steps)?.some(({ target: t }) =>
-        (t.alternatives ?? [t.tier]).some((tier) => !tier.stat),
-      )
+      (row?.goals ?? row?.steps)?.some(({ target }) => missingTradeId(target))
     if (omitted) setMessage('Some modifiers lack trade IDs. Check the filters on the trade site.')
     launch(
       tradeLink(
         subject,
         settings,
-        row?.rarity ?? subject.rarity,
+        row?.mixedRarity ? '' : (row?.rarity ?? subject.rarity),
         goal?.target,
         goal?.min,
         extra,
@@ -297,7 +316,12 @@ function Planner() {
     showSearch({
       item,
       settings,
-      rarity: mode === 'base' ? item.rarity : chosen?.rarity || item.rarity,
+      rarity:
+        mode === 'base'
+          ? item.rarity
+          : mode === 'win' && chosen?.mixedRarity
+            ? ''
+            : chosen?.rarity || item.rarity,
       target: goals?.[0].target,
       min: goals?.[0].min,
       extra: goals?.slice(1),
@@ -352,7 +376,7 @@ function Planner() {
       </div>
     )
   return (
-    <Workspace hasPicker={!!active && !item.blocked}>
+    <Workspace hasPicker={!!active && (!item.blocked || deep)} merged={deep && mode === 'compare'}>
       <nav>
         <div className="brand">
           <img width={34} height={34} src="./brand.svg" alt="" />
@@ -374,69 +398,93 @@ function Planner() {
           <Settings2 /> Options
         </button>
       </nav>
-      <aside id="item-bases" aria-label="Item bases">
-        <div className="shelfTitle row">
-          <h2>Item bases</h2>
-          <span className="count">{bases.length}</span>
-          <span className="priceHint push" title="d = Divine, e = Exalted, c = Chaos">
-            0.5d · 17e · 51.5c
-          </span>
-        </div>
-        <div className="shelf">
-          {bases.map((b, i) => (
-            <div className="baseCard" key={i + ':' + b.raw}>
-              <button
-                className={'base ' + (i === index ? 'selected' : '')}
-                aria-pressed={i === index}
-                onClick={() => select(i)}
-              >
-                <SidebarItem raw={b.raw} />
-              </button>
-              <div className="priceStrip">
+      {!(deep && mode === 'compare') && (
+        <aside id="item-bases" aria-label="Item bases">
+          <div className="shelfTitle row">
+            <h2>Item bases</h2>
+            <span className="count">{bases.length}</span>
+            <span className="priceHint push" title="d = Divine, e = Exalted, c = Chaos">
+              0.5d · 17e · 51.5c
+            </span>
+          </div>
+          <div className="shelf">
+            {bases.map((b, i) => (
+              <div className="baseCard" key={i + ':' + b.raw}>
                 <button
-                  className="text jump"
-                  title={'Open this base on PoE 2 trade · ' + b.league}
-                  aria-label={i === index ? 'Trade base' : 'Trade base ' + (i + 1)}
-                  onClick={() => openTrade(undefined, b)}
+                  className={'base ' + (i === index ? 'selected' : '')}
+                  aria-pressed={i === index}
+                  onClick={() => select(i)}
                 >
-                  Trade <ArrowUpRight />
+                  <SidebarItem raw={b.raw} />
                 </button>
-                <span className="push" title={b.league}>
-                  Buy
-                </span>
-                <PriceInput
-                  key={b.league}
-                  label={i === index ? 'Base cost' : 'Base cost ' + (i + 1)}
-                  hint={'Cost per fresh base in ' + b.league + '.'}
-                  value={b.amounts.base}
-                  unit={b.amounts.baseUnit}
-                  onQuote={(base, baseUnit) =>
-                    setBoard({
-                      index,
-                      bases: bases.map((p, n) =>
-                        n === i ? { ...p, amounts: { ...p.amounts, base, baseUnit } } : p,
-                      ),
-                    })
-                  }
-                />
+                <div className="priceStrip">
+                  <button
+                    className="text jump"
+                    title={'Open this base on PoE 2 trade · ' + b.league}
+                    aria-label={i === index ? 'Trade base' : 'Trade base ' + (i + 1)}
+                    onClick={() => openTrade(undefined, b)}
+                  >
+                    Trade <ArrowUpRight />
+                  </button>
+                  <span className="push" title={b.league}>
+                    Buy
+                  </span>
+                  <PriceInput
+                    key={b.league}
+                    label={i === index ? 'Base cost' : 'Base cost ' + (i + 1)}
+                    hint={'Cost per fresh base in ' + b.league + '.'}
+                    value={b.amounts.base}
+                    unit={b.amounts.baseUnit}
+                    onQuote={(base, baseUnit) =>
+                      setBoard({
+                        index,
+                        bases: bases.map((p, n) =>
+                          n === i ? { ...p, amounts: { ...p.amounts, base, baseUnit } } : p,
+                        ),
+                      })
+                    }
+                  />
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-        <button className="gold add" onClick={() => dialog('add')}>
-          <Plus />
-          Add base<kbd>Ctrl V</kbd>
-        </button>
-      </aside>
+            ))}
+          </div>
+          <button className="gold add" onClick={() => dialog('add')}>
+            <Plus />
+            Add base<kbd>Ctrl V</kbd>
+          </button>
+        </aside>
+      )}
       <main>
         {active ? (
-          item.blocked ? (
+          deep ? (
+            <DeepPlanner
+              key={index + ':' + plan.raw + ':' + plan.league}
+              mode={mode}
+              change={switchMode}
+              plan={plan}
+              item={item}
+              index={index}
+              bases={bases}
+              amounts={amounts}
+              unit={unit}
+              settings={settings}
+              header={baseHeader}
+              update={update}
+              launch={(url) => launch(url, true)}
+              priceBase={priceBase}
+            />
+          ) : item.blocked ? (
             <>
               {baseHeader}
               <div className="empty">
                 <LockKeyhole />
-                <h2>Inspection only</h2>
+                <h2>{specialOptions.length ? 'Available crafts' : 'Inspection only'}</h2>
+                {canSearch(item) && <Modes mode="quick" change={switchMode} />}
+                <LibraryLinks open={(method) => dialog('special', method)} />
                 <p>{item.blocked}</p>
+                {specialOptions.length > 0 && (
+                  <button onClick={() => dialog('special', 'compare')}>Compare methods</button>
+                )}
                 <button onClick={() => dialog('edit')}>Review item text</button>
               </div>
             </>
@@ -452,7 +500,7 @@ function Planner() {
                       checked={includeOmens}
                       onChange={(e) => toggleOmens(e.target.checked)}
                     />
-                    Omens
+                    Exalt Omens
                   </label>
                   <select
                     className="quickSort"
@@ -478,6 +526,7 @@ function Planner() {
                       setLimit((n) => n + 32)
                   }}
                 >
+                  <Modes mode="quick" change={switchMode} />
                   {(missing || rows.some((r) => r.steps.some((s) => s.method.placeholder))) && (
                     <label className="check estimation">
                       <input
@@ -488,9 +537,48 @@ function Planner() {
                       Estimate missing weights at 1,000
                     </label>
                   )}
+                  {limited && rows.length > 0 && (
+                    <small className="goldText">
+                      Partial route list. Narrow the groups to compare more sequences.
+                    </small>
+                  )}
                   {depth && depth > 3 ? (
                     <small>Long crafts use one Exalted Orb variant throughout.</small>
                   ) : null}
+                  <LibraryLinks open={(method) => dialog('special', method)} />
+                  <div className="moreMethods row">
+                    <Hammer />
+                    <select
+                      aria-label="More crafting methods"
+                      value=""
+                      onChange={(e) => dialog('special', e.target.value)}
+                    >
+                      <option value="" disabled>
+                        More crafting methods
+                      </option>
+                      <optgroup label="Omens">
+                        <option value="omens">Browse all Omens</option>
+                        {omenOptions.map(({ omen, label, craft, code }) => (
+                          <option key={craft + omen} value={[craft, code, omen].join('/')}>
+                            {label} · {craft}
+                          </option>
+                        ))}
+                      </optgroup>
+                      {specialOptions.map((a) => (
+                        <optgroup key={a.kind} label={a.kind}>
+                          {a.materials.map((m) => (
+                            <option key={m.code} value={a.kind + '/' + m.code}>
+                              {m.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                      <option value="recipes">Recipes &amp; other items</option>
+                    </select>
+                    <button className="text" onClick={() => dialog('special', 'compare')}>
+                      Compare methods
+                    </button>
+                  </div>
                   <MetricHelp>
                     {ranked.slice(0, limit).map((row) => (
                       <Choice
@@ -517,7 +605,7 @@ function Planner() {
                       <h2>
                         {needsReview
                           ? 'Review saved modifiers'
-                          : target.length
+                          : target.some(hasModifiers)
                             ? 'No matching crafts'
                             : 'Choose modifiers'}
                       </h2>
@@ -540,7 +628,7 @@ function Planner() {
                   item={item}
                   choices={options}
                   wishes={target}
-                  edit={(target) => update({ target })}
+                  edit={(target) => update({ target, searchTarget: undefined })}
                   plan={plan}
                   result={rows[0]}
                   trade={openTrade}
@@ -670,7 +758,7 @@ function Planner() {
           {library.map(({ time, plan: p }) => {
             const i = parseItem(p.raw)
             const copy = withTarget(p)
-            const choices = explicitTargets(i)
+            const choices = plannerTargets(i)
             const wishes = tierWishes(choices, copy.target)
             const goals = resolveGoals(choices, wishes).map(goalLabel)
             if (finalKey(wishes) !== finalKey(copy.target)) goals.push('Review tiers')
@@ -742,6 +830,13 @@ function Planner() {
       )}
       {panel === 'special' && (
         <SpecialDialog
+          initial={craftMethod}
+          approximate={plan.approx}
+          goal={
+            !chosen
+              ? target.find((w) => options.some((t) => t.family === w.family && t.tiers.length))
+              : undefined
+          }
           trade={(result) =>
             launch(tradeLink(result, settings, result.rarity, undefined, undefined, [], true), true)
           }

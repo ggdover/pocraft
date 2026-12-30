@@ -36,7 +36,15 @@ function readWidths(): Widths | undefined {
 }
 
 // Keep resize state here so pointer movement never rerenders the craft list.
-export function Workspace({ children, hasPicker }: { children: ReactNode; hasPicker: boolean }) {
+export function Workspace({
+  children,
+  hasPicker,
+  merged = false,
+}: {
+  children: ReactNode
+  hasPicker: boolean
+  merged?: boolean
+}) {
   const [width, setWidth] = useState(() => document.body.clientWidth)
   const [preferred, setPreferred] = useState(readWidths)
   const [drag, setDrag] = useState<Drag>()
@@ -65,7 +73,7 @@ export function Workspace({ children, hasPicker }: { children: ReactNode; hasPic
 
   function divider(edge: Edge) {
     const left = edge === 'left'
-    const min = left ? minLeft : sizes.left + minCenter
+    const min = left ? minLeft : merged ? minLeft + minCenter : sizes.left + minCenter
     const max = left ? width - sizes.right - minCenter : width - minRight
     const position = left ? sizes.left : width - sizes.right
     const label = left ? 'Item bases' : 'Final modifiers'
@@ -127,11 +135,13 @@ export function Workspace({ children, hasPicker }: { children: ReactNode; hasPic
 
   return (
     <div
-      className={'app' + (drag ? ' resizing' : '') + (center < 420 ? ' narrowRoutes' : '')}
+      className={
+        'app' + (merged ? ' merged' : '') + (drag ? ' resizing' : '') + (center < 420 ? ' narrowRoutes' : '')
+      }
       style={{ '--rail': sizes.left + 'px', '--picker': sizes.right + 'px' } as CSSProperties}
     >
       {children}
-      {divider('left')}
+      {!merged && divider('left')}
       {hasPicker && divider('right')}
     </div>
   )

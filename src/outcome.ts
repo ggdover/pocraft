@@ -25,8 +25,12 @@ function pick(rolls: Roll[], weight: (r: Roll) => number, fraction: number) {
 }
 
 function rolledMod(item: Item, tier: Tier, random: () => number, value?: number): Mod {
-  const text = tier.text.replace(/\([\d.]+-[\d.]+\)/g, (slot) => {
-    if (value !== undefined) return String(value)
+  const text = tier.text.replace(/\([\d.]+-[\d.]+\)/g, (slot, offset) => {
+    if (
+      value !== undefined &&
+      (tier.family !== 'BaseLocalDefencesAndLife' || offset > tier.text.lastIndexOf('+'))
+    )
+      return String(value)
     const { low, high, step } = bounds(slot)!
     const count = Math.round((high - low) / step) + 1
     return String(+(low + Math.floor(random() * count) * step).toFixed(2))
@@ -109,11 +113,17 @@ export function successfulItem(item: Item, row: Route, seed = 0): Item {
   const added = row.preview
     ? row.preview(random, !seed).map(({ tier, value }) => rolledMod(item, tier, random, value))
     : row.steps.flatMap((step) => rollStep(item, step, random, !seed))
+  // The crafted slot belongs to the item, including when a later step
+  // opens the item in the special-craft planner.
+  row.steps.forEach(({ method }, i) => {
+    if ((method.fixed || method.choices) && added[i]) added[i].origin = 'Crafted'
+  })
+  const rarity = row.mixedRarity ? row.steps[added.length - 1].method.result : row.rarity
   return {
     ...item,
     ...finalProperties(item, added),
-    name: finalName(item, row, added),
-    rarity: row.rarity,
+    name: finalName(item, { ...row, rarity }, added),
+    rarity,
     mods: [...item.mods, ...added],
   }
 }

@@ -11,6 +11,7 @@ import { amount, AverageCost, CostPanel } from './CostPanel'
 import { breakdown } from './breakdown'
 
 type Update = (delta: Partial<Plan>) => void
+const priceList = new Intl.ListFormat('en')
 type Prices = {
   exchangeLabel: string
   plan: Plan
@@ -31,22 +32,23 @@ export function Profit({
 }) {
   const exchange = rate(amounts, unit)
   if (net === undefined || !exchange) {
-    const sale = saleSource(row, amounts)
-    const keys = ['base', sale]
-    if (row.success < 1 && amounts.recover === 'yes') keys.push(row.missKey)
+    const prices = [
+      ['base', 'item base'],
+      [saleSource(row, amounts), 'finished item'],
+    ]
+    if (row.success < 1 && amounts.recover === 'yes') prices.push([row.missKey, 'failed item'])
     const noRate =
-      !exchange || keys.some((k) => amounts[k] && !rate(amounts, (amounts[k + 'Unit'] || 'ex') as Unit))
+      !exchange || prices.some(([k]) => amounts[k] && !rate(amounts, (amounts[k + 'Unit'] || 'ex') as Unit))
     const material = row.materials.find((m) => !amounts[m.code])
-    const missing = keys.some((k) => !amounts[k])
+    const missing = prices.filter(([key]) => !amounts[key]).map(([, label]) => label)
     const reason = noRate
       ? 'A currency conversion is missing for this league and hour.'
-      : missing
-        ? 'Enter the base and sale prices. If recovery is enabled, include a price for misses.'
+      : missing.length
+        ? 'Missing ' + priceList.format(missing) + (missing.length === 1 ? ' price.' : ' prices.')
         : 'No exchange quote for ' + (material?.label ?? 'a required material') + '.'
     return (
-      <span className="pending" title={reason}>
-        <img alt="" width="20" height="20" src="./headers/gold.webp" />
-        {noRate ? 'No rate' : missing ? 'Set prices' : 'No quote'}
+      <span className="pending" title={reason} role="img" aria-label={'Unavailable. ' + reason}>
+        —
       </span>
     )
   }
@@ -100,6 +102,7 @@ export function Choice({
           className="choice"
           onClick={() => open()}
           aria-label={title}
+          aria-describedby={id + '-attempts ' + id + '-profit'}
           title={title + ' · Craft details'}
         >
           <span className={row.materials.length > 3 ? 'steps longSteps' : 'steps'}>
@@ -114,39 +117,45 @@ export function Choice({
             ))}
           </span>
           {retry && <span className="retryMark">Retry on eligible misses</span>}
-          <span className="attemptsGlance" title="Fresh bases used per finished item, on average">
+          <span
+            className="attemptsGlance"
+            id={id + '-attempts'}
+            title="Fresh bases used per finished item, on average"
+          >
             <span>Avg. attempts</span>
             <b>{amount(data.attempts)}</b>
           </span>
-          <span className="profitGlance">
+          <span className="profitGlance" id={id + '-profit'}>
             <span>Total profit</span>
             <Profit row={row} net={data.profit ?? undefined} amounts={amounts} unit={unit} />
           </span>
         </button>
         <div className="routeFooter">
-          <button
-            className="text oddsGlance"
-            onClick={() => openOdds(inspect, row)}
-            title={row.steps.map((s) => s.method.label + ' · ' + pct(s.method.success)).join(' → ')}
-            aria-label={'Inspect roll chance · ' + title}
-          >
-            <ChartNoAxesColumn />
-            <b>
-              {unknown ? '≈ ' : ''}
-              {pct(row.success)}
-            </b>{' '}
-            per base
-          </button>
           <AverageCost compact row={row} data={data} amounts={amounts} unit={unit} />
-          <button
-            className="costToggle"
-            aria-expanded={expanded}
-            aria-controls={expanded ? id : undefined}
-            onClick={() => expand(!expanded)}
-          >
-            <ChevronDown />
-            {expanded ? 'Hide costs' : 'Expand costs'}
-          </button>
+          <div className="routeControls">
+            <button
+              className="text oddsGlance"
+              onClick={() => openOdds(inspect, row)}
+              title={row.steps.map((s) => s.method.label + ' · ' + pct(s.method.success)).join(' → ')}
+              aria-label={'Inspect roll chance · ' + title}
+            >
+              <ChartNoAxesColumn />
+              <b>
+                {unknown ? '≈ ' : ''}
+                {pct(row.success)}
+              </b>{' '}
+              per base
+            </button>
+            <button
+              className="costToggle"
+              aria-expanded={expanded}
+              aria-controls={expanded ? id : undefined}
+              onClick={() => expand(!expanded)}
+            >
+              <ChevronDown />
+              {expanded ? 'Hide costs' : 'Expand costs'}
+            </button>
+          </div>
         </div>
       </div>
       {expanded && (
@@ -267,8 +276,8 @@ export function Info({
           {row.goals && <p>{row.goals.map(searchGoal).join(' · ')}</p>}
           {row.steps.length > 1 && (
             <p className="note">
-              Keep any roll that can still finish the target with the remaining materials. Stop as soon as it
-              cannot.
+              Stop when all requirements are met. Continue only if the roll contributes and the remaining
+              materials can still finish the craft.
             </p>
           )}
           {row.steps[0].method.follow && (
@@ -276,11 +285,18 @@ export function Info({
           )}
           {row.steps.map((s, i) => (
             <div key={i} className="row stage">
+              {s.method.extraOmen && <Material method={s.method.extraOmen} size={32} />}
               {s.method.omen && <Material method={s.method.omen} size={32} />}
               <Material method={s.method} size={36} />
               <div>
+                {s.method.extraOmen && <small>{s.method.extraOmen.label}</small>}
                 {s.method.omen && <small>{s.method.omen.label}</small>}
                 {s.method.label}
+                {s.finish !== undefined && (
+                  <small>
+                    {pct(s.reach!)} reach this step · {pct(s.finish)} finish here per base
+                  </small>
+                )}
                 <small>{resultLine(s, 'first')}</small>
                 {s.method.follow && <small>Retry · {resultLine(s, 'retry')}</small>}
               </div>

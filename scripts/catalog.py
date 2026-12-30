@@ -8,10 +8,8 @@ from pathlib import Path
 cache = Path(sys.argv[1])
 output = Path(__file__).resolve().parents[1] / "src/data"
 base_types = {}
-by_id = {}
 trade = {}
 by_text = {}
-essences = []
 tiers = []
 pools = {}
 
@@ -43,24 +41,12 @@ for line in (cache / "ModItem.lua").read_text().splitlines():
     match = re.match(r'\s*\["(.+?)"\] = \{ type = "(Prefix|Suffix)", affix = "(.*?)", (.+?)statOrder = .*?level = (\d+), group = "(.+?)",', line)
     if not match:
         continue
-    key, side, name, desc, level, family = match.groups()
+    _, _, name, desc, _, family = match.groups()
     text = normalize(" ".join(re.findall(r'"([^"]+)"',desc)))
     hashes = re.findall(r'\[(\d+)\] = \{', line.split("tradeHashes = ")[-1])
     if len(hashes) == 1:
         trade[(name, family, text)] = hashes[0]
         by_text.setdefault((name,text),set()).add(hashes[0])
-    by_id[key] = (name, family, int(level), text)
-
-for line in (cache / "Essence.lua").read_text().splitlines():
-    match = re.search(r'Currency/(Currency(?:Lesser|Greater)?Essence\w+)"] = \{ name = "(.*?)".*?mods = (.+)',line)
-    if not match:
-        continue
-    code, label, pairs = match.groups()
-    for kind, mod in re.findall(r'\["(.+?)"\] = "(.+?)"', pairs):
-        if mod in by_id:
-            name, family, level, text = by_id[mod]
-            kind = {"TowerShield": "Tower Shield", "CrestShield": "Crest Shield"}.get(kind, kind)
-            essences.append(dict(code=code, label=label, kind=plural(kind), name=name, family=family, level=level, text=text))
 
 for pool in sorted(set(base_types.values())):
     file = cache / (pool + ".html")
@@ -89,8 +75,7 @@ for pool in sorted(set(base_types.values())):
         rows.append(tiers.index(record))
     pools[pool] = rows
 
-essences = [e for e in essences if any(t["family"] == e["family"] and t["text"] == e["text"] and t["name"] == e["name"] for t in tiers)]
-for name, data in [("bases", base_types), ("tiers", tiers), ("pools", pools), ("essences", essences)]:
+for name, data in [("bases", base_types), ("tiers", tiers), ("pools", pools)]:
     path = output / (name + ".json")
     # Keep one record per line to make snapshot changes reviewable.
     dump = lambda x: json.dumps(x, ensure_ascii=False, separators=(",",":"))

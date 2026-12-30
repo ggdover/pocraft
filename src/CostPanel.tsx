@@ -13,6 +13,7 @@ const preciseOdds = (p: number) => +(100 * p).toPrecision(6) + '%'
 export const amount = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 
 function oddsLine(row: Route) {
+  if (row.steps[0].finish !== undefined) return row.steps.map((s) => pct(s.finish!)).join(' + ')
   const { method } = row.steps[0]
   if (method.follow) {
     const direct = method.rolls.reduce((sum, r) => sum + r.chance * r.hit, 0)
@@ -22,6 +23,8 @@ function oddsLine(row: Route) {
 }
 
 function oddsNote(step: Step) {
+  if (step.method.draws) return step.method.draws + ' weighted rolls'
+  if (step.method.choices) return 'Essence outcomes'
   if (step.method.conditional) return step.method.fixed ? 'Fixed tier' : 'Weighted rolls'
   if (step.method.fixed) return 'Guaranteed'
   const { qualifying, total } = weightTotals(step.method)
@@ -61,10 +64,11 @@ export function AverageCost({ row, data, amounts, unit, compact }: Metrics & { c
             </div>
           )}
           <div>
-            {money(data.inputs[0].total)} in bases + {money(data.materials)} in materials
+            {money(data.perAttempt.materials)} in materials + {money(data.perAttempt.base)} for the base
           </div>
           <b>
-            <span className="approx">≈</span> {cost} per success
+            {money(data.perAttempt.total)} × {amount(data.attempts)} <span className="approx">≈</span> {cost}{' '}
+            per success
           </b>
         </div>
       ) : (
@@ -89,18 +93,30 @@ export function AverageCost({ row, data, amounts, unit, compact }: Metrics & { c
   )
   if (compact)
     return (
-      <div className="averageGlance">
-        {data.spent === null && data.materials !== null && exchange ? (
-          <>
-            <span>Materials</span> <b>{money(data.materials)}</b>
-          </>
-        ) : (
-          <>
-            <span>Avg. cost</span> <b>{cost}</b>
-          </>
-        )}
-        {info}
-      </div>
+      <table className="averageGlance" aria-label="Average crafting cost">
+        <thead>
+          <tr>
+            <th scope="col">Avg. cost {info}</th>
+            <th scope="col">Materials</th>
+            <th scope="col">Item base</th>
+            <th scope="col">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Per attempt</th>
+            <td>{money(data.perAttempt.materials)}</td>
+            <td>{money(data.perAttempt.base)}</td>
+            <td>{money(data.perAttempt.total)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Per success</th>
+            <td>{money(data.materials)}</td>
+            <td>{money(data.inputs[0].total)}</td>
+            <td>{cost}</td>
+          </tr>
+        </tbody>
+      </table>
     )
   return (
     <div className="averageMetric">
@@ -372,13 +388,20 @@ export function CostPanel({
         <strong className={tone}>{money(data.profit, true)}</strong>
       </div>
       <small className="costSource">
-        {row.steps.every((s) => s.method.fixed) ? 'Essence rolls' : 'PoE2DB weights'} · 25 Dec 2026
+        {row.steps.every((s) => s.method.fixed) ? 'Essence rolls' : 'PoE2DB weights'} · 30 Dec 2026
         {retry
           ? ' · Retry only after an eligible miss.'
-          : row.steps.length > 1
-            ? ' · Stop on the first miss.'
-            : ''}
-        {assumed && <span className="goldText"> Missing weights use 1,000.</span>}
+          : row.steps[0].finish !== undefined
+            ? ' · Stop as soon as the target is met or out of reach.'
+            : row.steps.length > 1
+              ? ' · Stop on the first miss.'
+              : ''}
+        {assumed && (
+          <span className="goldText">
+            {' '}
+            Missing weights use 1,000. Multiple Essence outcomes use equal odds.
+          </span>
+        )}
         {!exchange ? (
           <span className="goldText"> Check Currency Exchange for this rate.</span>
         ) : (

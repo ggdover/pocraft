@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Gem } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { currencyArt, itemArt } from './art'
 import { units, type Unit } from './market'
@@ -286,7 +287,17 @@ function ItemSlot({ item }: { item: Item }) {
 
 export function Material({ method, size = 48 }: { method: Method; size?: number }) {
   const [anchor, hover] = useState<HTMLSpanElement>()
-  const tier = method.code.endsWith('3') ? 'III' : method.code.endsWith('2') ? 'II' : ''
+  const src = currencyArt(method.code)
+  const tier =
+    !/^(?:Greater|Perfect) (?:Exalted Orb|Chaos Orb|Regal Orb|Orb of (?:Augmentation|Transmutation))$/.test(
+      method.label,
+    )
+      ? ''
+      : method.code.endsWith('3')
+        ? 'III'
+        : method.code.endsWith('2')
+          ? 'II'
+          : ''
   const rect = anchor?.getBoundingClientRect()
   return (
     <span
@@ -296,14 +307,11 @@ export function Material({ method, size = 48 }: { method: Method; size?: number 
       onMouseEnter={(event) => hover(event.currentTarget)}
       onMouseLeave={() => hover(undefined)}
     >
-      <img
-        alt=""
-        className="material"
-        src={currencyArt(method.code)}
-        width={size}
-        height={size}
-        draggable={false}
-      />
+      {src ? (
+        <img alt="" className="material" src={src} width={size} height={size} draggable={false} />
+      ) : (
+        <Gem size={size} className="material goldText" />
+      )}
       {tier && (
         <span className="tier" aria-hidden>
           {tier}

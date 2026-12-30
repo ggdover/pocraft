@@ -27,13 +27,27 @@ def check():
             app.Gtk.main_quit()
     app.view.evaluate_javascript("""
       (() => {
+        if (!window.sequenceChecked) {
+            const modes = document.querySelectorAll('.searchModes button')
+            if (!modes.length) return false
+            if (!document.querySelector('.deep')) {
+                modes[1].click()
+                return false
+            }
+            if (!document.querySelector('.runCard')) return false
+            window.sequenceChecked = true
+            modes[0].click()
+            return false
+        }
         if (window.attemptedSave) {
           if (!window.editedTiers) {
             if (!document.body.innerText.includes('Plan saved locally')) return false
             window.editedTiers = 0
           }
-          const steps = ['[data-family="ColdResistance"]','.tierChoice[data-rank="3"]',
-                         '[data-family="LightningResistance"]','.tierChoice[data-rank="3"]']
+          const families = ['ColdResistance', 'LightningResistance']
+          const steps = families.flatMap(family => [
+            '[data-family="' + family + '"]', '#tiers-' + family + ' .tierChoice[data-rank="3"]'
+          ])
           if (window.editedTiers < steps.length) {
             const button = document.querySelector(steps[window.editedTiers])
             if (!button || button.disabled) return false
@@ -47,15 +61,18 @@ def check():
           return left.top === center.top && left.bottom === center.bottom &&
             left.right <= center.left && center.right <= editor.left &&
             document.querySelectorAll('.finalCard').length === 0 &&
-            Array.from(document.querySelectorAll('.tierChoice.included'),n=>n.dataset.rank).join() === '1,2,3' &&
-            document.querySelector('.tierChoice[aria-pressed=true]')?.dataset.rank === '3' &&
+            families.every(family => {
+              const tiers = document.getElementById('tiers-' + family)
+              return tiers && Array.from(tiers.querySelectorAll('.tierChoice.included'),n=>n.dataset.rank).join() === '1,2,3' &&
+                tiers.querySelector('.tierChoice[aria-pressed=true]')?.dataset.rank === '3'
+            }) &&
             document.querySelector('.poolHeading.Suffix span').textContent === '3 / 3' &&
             document.querySelector('[data-family="ChaosResistance"]').disabled &&
             Number(document.querySelector('.methods .count')?.textContent) > 100 &&
             Number(document.querySelector('.attemptsGlance b')?.textContent.replaceAll(',','')) > 1
         }
         const option = document.querySelector('.choice[aria-label="Greater Essence of the Body"]')
-        if (!option || !option.innerText.includes('Set prices')) return false
+        if (option?.querySelector('.pending')?.textContent !== '—') return false
         const [leftEdge, rightEdge] = document.querySelectorAll('[role="separator"]')
         const bases = document.querySelector('aside').getBoundingClientRect()
         const picker = document.querySelector('.finals').getBoundingClientRect()
@@ -87,9 +104,11 @@ def check():
         if (document.querySelector('.modPool select, .modifierFields select, [data-family="AnyT1Resistance"], [data-family="AnyT1Attribute"]')) return false
         if (option.querySelector('.attemptsGlance b')?.textContent !== '1') return false
         const craft = option.closest('.craft')
+        const costs = craft.querySelectorAll('.averageGlance td')
+        if (costs.length !== 6 || !Array.from(costs).every(cell => cell.textContent === '—')) return false
         if (!craft.querySelector('.costPanel')) { craft.querySelector('.costToggle').click(); return false }
         if (craft.querySelector('.costEquation strong')?.textContent !== '—') return false
-        if (craft.querySelector('tbody td:nth-child(3)')?.textContent !== '1') return false
+        if (craft.querySelector('.costPanel tbody td:nth-child(3)')?.textContent !== '1') return false
         if (craft.querySelector('.averageMetric strong')?.textContent !== '—') return false
         if (craft.querySelector('.trialLine strong')?.textContent !== '100%') return false
         if (!window.checkedTrade) {
@@ -129,7 +148,7 @@ def check():
     return True
 
 app.GLib.timeout_add(350, check)
-app.GLib.timeout_add_seconds(18, app.Gtk.main_quit)
+app.GLib.timeout_add_seconds(28, app.Gtk.main_quit)
 app.run()
 from urllib.parse import urlparse, parse_qs, unquote
 assert len(trade_links)==2, trade_links
@@ -144,7 +163,7 @@ with sqlite3.connect(app.storage / 'pocraft.sqlite') as db:
     assert 'Ruby Ring' in db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0]
     current = json.loads(db.execute("SELECT value FROM state WHERE key='bases'").fetchone()[0])
     assert {w['family']:w['min'] for w in current['bases'][0]['target']} == {'IncreasedLife':100, 'ColdResistance':31, 'LightningResistance':31}
-print("Native GTK/WebKit launch, resizable columns, locked affixes, live crafting, pinned help and SQLite save passed")
+print("Native GTK/WebKit launch, background search, resizable columns, locked affixes, live crafting, pinned help and SQLite save passed")
 
 # The native exchange gate survives a restart and obeys longer server cooldowns.
 from desktop import exchange

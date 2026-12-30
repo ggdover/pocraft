@@ -8,6 +8,7 @@ import {
   type Unit,
   retainedMinimum,
   searchGoal,
+  missingTradeId,
   tradeLink,
   tradeTypes,
   type Settings,
@@ -236,7 +237,7 @@ export function PriceInput({
 export type SearchProps = {
   item: Item
   settings: Settings
-  rarity: Item['rarity']
+  rarity: Item['rarity'] | ''
   target?: Target
   extra?: Goal[]
   min?: number
@@ -249,8 +250,8 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
   const url = tradeLink(item, settings, rarity, target, min, data.extra, !!target, data.exact)
   const omitted =
     item.mods.some((m) => m.side === 'Unknown' || (m.tier && !m.tier.stat)) ||
-    (target && (!target.tier.stat || target.alternatives?.some((t) => !t.stat))) ||
-    data.extra?.some((g) => !g.target.tier.stat || g.target.alternatives?.some((t) => !t.stat))
+    (target && missingTradeId(target)) ||
+    data.extra?.some((g) => missingTradeId(g.target))
   return (
     <Dialog
       title={
@@ -262,7 +263,10 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
         {settings.league} · {tradeTypes[settings.tradeStatus]}
       </p>
       <section className="outcome">
-        <ItemTitle rarity={rarity}>{item.base}</ItemTitle>
+        <ItemTitle rarity={rarity || item.rarity}>
+          {item.base}
+          {!rarity && ' · Magic or Rare'}
+        </ItemTitle>
         {item.mods
           .filter((m) => m.tier)
           .map((m, i) => (
@@ -275,8 +279,8 @@ export function SearchDialog({ data, close }: { data: SearchProps; close: () => 
         {target && min !== undefined && (
           <div className="positive">{searchGoal({ target, min, exact: data.exact })}</div>
         )}
-        {data.extra?.map((g) => (
-          <div key={g.target.family} className="positive">
+        {data.extra?.map((g, i) => (
+          <div key={i} className="positive">
             {searchGoal(g)}
           </div>
         ))}

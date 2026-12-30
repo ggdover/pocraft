@@ -10,6 +10,7 @@ import {
   HOUR,
   compareLinks,
   currencyNumber,
+  currentSnapshot,
   scoutDigest,
   scoutLeagues,
   tradeTypes,
@@ -43,7 +44,7 @@ function cached(storageKey: string): Digest | undefined {
       Array.isArray(data?.snapshots) &&
       data.snapshots.every((s) => s.prices && s.volume && s.via && s.hour === data.hour)
     )
-      return data
+      return { ...data, snapshots: data.snapshots.map(currentSnapshot) }
   } catch {
     /* Ignore incomplete local storage. */
   }

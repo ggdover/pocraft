@@ -88,5 +88,5 @@ async function market(db, { client = '', contact = '', source = 'api', league = 
   )
 }
 const permitted =
-  /^https:\/\/(?:poe2db\.tw\/us\/[A-Za-z0-9_]{1,90}(?:#ModifiersCalc)?|poe\.ninja\/poe2\/economy(?:\/[a-z0-9]{1,70}\/currency)?|poe2scout\.com\/(?:poe2\/(?:standard|hardcore|conquerors|conquerorshc)\/economy\/currencies\/currency)?|web\.poecdn\.com\/api\/currency-exchange\/poe2\/\d{10})$/
+  /^https:\/\/(?:poe2db\.tw\/us\/(?:Time-Lost_)?[A-Za-z0-9_]{1,90}(?:#ModifiersCalc)?|poe\.ninja\/poe2\/economy(?:\/[a-z0-9]{1,70}\/currency)?|poe2scout\.com\/(?:poe2\/(?:standard|hardcore|conquerors|conquerorshc)\/economy\/currencies\/currency)?|web\.poecdn\.com\/api\/currency-exchange\/poe2\/\d{10})$/
 module.exports = { market, permitted, delay, reserve }

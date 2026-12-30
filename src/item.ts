@@ -1,9 +1,15 @@
+import { exclusiveTiers } from './exclusive'
 import basesJson from './data/bases.json'
 import poolsJson from './data/pools.json'
 import tiersJson from './data/tiers.json'
 import equipmentJson from './data/equipment.json'
 
-export type Tier = (typeof tiersJson)[number]
+export type Tier = (typeof tiersJson)[number] & { limit?: number; extraSide?: string; blocks?: string[] }
+export const sideLimit = (pool: Tier[], side: string) =>
+  (pool[0]?.limit ?? 3) + Number(pool[0]?.extraSide === side)
+export const baseKey = (item: Pick<Item, 'base'>) => bases[item.base]
+export const isJewel = (kind: string) => /^(Time-Lost )?(Ruby|Emerald|Sapphire|Diamond)$/.test(kind)
+export const magicOnly = (kind: string) => /^(Life Flasks|Mana Flasks|Charms)$/.test(kind)
 export type Rarity = 'Normal' | 'Magic' | 'Rare' | 'Unique'
 export type Mod = {
   text: string
@@ -16,6 +22,9 @@ export type Mod = {
   affix?: string
   origin?: string
   added?: boolean
+  // Conditional level distribution of a search roll accepting several tiers.
+  levels?: [number, number][]
+  revealFloor?: number
 }
 type Equipment = {
   stats?: Record<string, string>
@@ -58,6 +67,7 @@ const orderedBases = Object.keys(bases).sort((a, b) => b.length - a.length)
 const kinds = [...new Set(Object.keys(pools).map(classOf))]
 // Pool names are plural. Trade prints the class of an individual item.
 export function tradeClass(kind: string) {
+  if (isJewel(kind)) return 'Jewel'
   if (kind === 'Boots' || kind === 'Gloves') return kind
   if (kind === 'Foci') return 'Focus'
   if (kind === 'Staves') return 'Staff'
@@ -128,6 +138,7 @@ function identify(
   implicitCount: number,
   implicitLines: string[],
   unique: boolean,
+  key: string,
 ) {
   const mods: Mod[] = []
   let side = '',
@@ -153,13 +164,14 @@ function identify(
     const first = clean(line)
     if (!first) continue
     implicitCount--
+    const origin = (header + ' ' + line).match(/(?:\{\s*|\()(fractured|desecrated|crafted|veiled)\b/i)?.[1]
     const choices =
       implicit || unique
         ? []
-        : pool.filter(
+        : [...pool, ...(origin ? exclusiveTiers(key, origin) : [])].filter(
             (t) =>
               (!forced || t.side.toLowerCase() === forced.toLowerCase()) &&
-              (!affix || t.name.toLowerCase() === affix.toLowerCase()),
+              (!affix || t.name.toLowerCase() === affix.toLowerCase() || !!t.blocks),
           )
     // A two-line hybrid uses one affix slot and shares one tier.
     const next = lines[i + 1]
@@ -170,18 +182,33 @@ function identify(
     const matches = choices.filter((t) => shape(t.text) === shape(text))
     const ranged = matches.filter((t) => fits(t.text, text))
     const candidates = ranged.length ? ranged : matches
-    const tier =
-      new Set(candidates.map((t) => t.side + ':' + t.family)).size === 1 ? candidates[0] : undefined
+    const hidden = text.match(
+      /^(?:Unrevealed|Desecrated|Veiled)(?: Desecrated)?(?: (Prefix|Suffix))?(?: Modifier)?$/i,
+    )
+    const hiddenSide = hidden?.[1] || forced
+    const tier: Tier | undefined =
+      hidden && /^(Prefix|Suffix)$/i.test(hiddenSide)
+        ? {
+            side: /^prefix$/i.test(hiddenSide) ? 'Prefix' : 'Suffix',
+            family: 'Unrevealed',
+            text,
+            name: 'Unrevealed',
+            level: 1,
+            weight: 0,
+            stat: null,
+          }
+        : new Set(candidates.map((t) => t.side + ':' + t.family)).size === 1
+          ? candidates[0]
+          : undefined
     const exact = ranged.length === 1 ? ranged[0] : undefined
     const intrinsic = implicit.toLowerCase() === 'implicit' ? implicitLines.filter((s) => fits(s, text)) : []
     const copied = (header + ' ' + line).match(/\bTier\s*:?\s*(\d+)\b/i)
-    const inferred = exact && rankOf(exact, pool)
+    const inferred = exact && !exact.blocks ? rankOf(exact, pool) : undefined
     const rank = copied ? Number(copied[1]) : inferred
     const template =
       copied && rank !== inferred
         ? undefined
         : (exact?.text ?? (intrinsic.length === 1 ? intrinsic[0] : undefined))
-    const origin = (header + ' ' + line).match(/(?:\{\s*|\()(fractured|desecrated|crafted|veiled)\b/i)?.[1]
     const supplied = /\([\d.]+-[\d.]+\)/.test(original)
     const display = supplied
       ? original === text || /\d\([\d.]+-[\d.]+\)/.test(original)
@@ -189,14 +216,14 @@ function identify(
         : annotate(text, original)
       : annotate(text, template)
     const value = Number(text.match(numeric)?.[0])
-    const label = implicit || tier?.side || forced || 'Unknown'
+    const label = /^scourge$/i.test(implicit) ? 'Enchant' : implicit || tier?.side || forced || 'Unknown'
     mods.push({
       text,
       display,
       tier,
       rank,
       rankSource: copied ? 'copied' : rank ? 'catalog' : undefined,
-      origin,
+      origin: hidden || origin?.toLowerCase() === 'veiled' ? 'Desecrated' : origin,
       affix: affix || exact?.name,
       number: Number.isFinite(value) ? value : undefined,
       side: label[0].toUpperCase() + label.slice(1).toLowerCase(),
@@ -267,7 +294,12 @@ export function parseItem(raw: string): Item {
     classHeader ||
     kinds.find((k) => k === bareClass || tradeClass(k) === bareClass) ||
     'Equipment'
-  const pool = (pools[key] || []).map((i) => tiersJson[i])
+  const limit = isJewel(kind) ? 2 : magicOnly(kind) ? 1 : 3
+  const extraSide =
+    limit === 2 ? raw.match(/^\+1 (Prefix|Suffix) Modifier allowed(?: \(fractured\))?\s*$/m)?.[1] : undefined
+  const pool = (pools[key] || []).map((i) =>
+    limit === 3 ? tiersJson[i] : { ...tiersJson[i], limit, extraSide },
+  )
   const level = Number(list.find((x) => /^Item Level:/i.test(x))?.match(/\d+/)?.[0] || 0)
   const listing = list
     .find((x) => /^Note: ~(?:price|b\/o) \d+(?:\.\d+)? (ex|exalted|div|divine|chaos)$/i.test(x))
@@ -302,7 +334,7 @@ export function parseItem(raw: string): Item {
     if (/^[^{}:]+:|^Requires\b|^<|^\(.*\)$|^Right click /i.test(s)) continue
     lines.push(s)
   }
-  const mods = identify(lines, pool, count, reference.implicit || [], rarity === 'Unique')
+  const mods = identify(lines, pool, count, reference.implicit || [], rarity === 'Unique', key)
   const baseStats = Object.entries(reference.stats || {})
     .filter(([k]) => {
       return !stats.some(
@@ -323,7 +355,7 @@ export function parseItem(raw: string): Item {
         )
       : []
   const explicit = mods.filter((m) => m.tier)
-  const cap = rarity === 'Rare' ? 3 : rarity === 'Magic' ? 1 : 0
+  const cap = (side: string) => (rarity === 'Rare' ? sideLimit(pool, side) : rarity === 'Magic' ? 1 : 0)
   const blocked = flags.find((x) => !/^(Split|Fractured Item)$/i.test(x))
   const problem =
     rarity === 'Unique'
@@ -336,11 +368,14 @@ export function parseItem(raw: string): Item {
             ? 'This base has no compatible modifier pool in the snapshot.'
             : mods.some((m) => !m.tier && ['Unknown', 'Prefix', 'Suffix'].includes(m.side))
               ? 'Some explicit modifiers could not be identified unambiguously. Check the original text before planning.'
-              : ['Prefix', 'Suffix'].some((side) => explicit.filter((m) => m.side === side).length > cap) ||
-                  new Set(explicit.map((m) => m.tier!.family)).size !== explicit.length
+              : ['Prefix', 'Suffix'].some(
+                    (side) => explicit.filter((m) => m.side === side).length > cap(side),
+                  ) || new Set(explicit.map((m) => m.tier!.family)).size !== explicit.length
                 ? 'The detected modifiers conflict with the slots on this item. Check the original text.'
-                : rarity === 'Rare' && explicit.length === 6
-                  ? 'All six modifier slots are filled.'
+                : (rarity === 'Rare' || limit === 1) && explicit.length === cap('Prefix') + cap('Suffix')
+                  ? limit === 3
+                    ? 'All six modifier slots are filled.'
+                    : 'All modifier slots are filled.'
                   : ''
   return {
     name,

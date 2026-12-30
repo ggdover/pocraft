@@ -57,9 +57,12 @@ def catalog(cache):
             )
             if found:
                 items[name] = found[1]
-    needed = {
-        entry["code"]: entry["label"] for entry in json.loads((data / "essences.json").read_text())
-    }
+    # The per-pool index now stores tier IDs. Newer currencies have their
+    # own exchange artwork and do not need a second copy in this manifest.
+    names = json.loads((data / "exchangeNames.json").read_text())
+    exchange = json.loads((data / "exchangeArt.json").read_text())
+    recipes = json.loads((data / "essences.json").read_text())
+    needed = {code: names[code] for group in recipes.values() for code in group if code not in exchange}
     for code, label in re.findall(
         r'Currency/(Currency\w+)"\] = "([^"]+)"', (cache / "curnames.lua").read_text()
     ):
@@ -77,7 +80,7 @@ def catalog(cache):
                 by_name[html.unescape(match[2])] = pic[1]
     for code, name in needed.items():
         currencies[code] = by_name[name]
-    if items.keys() != bases.keys() or len(currencies) != 39:
+    if items.keys() != bases.keys() or currencies.keys() != needed.keys():
         raise ValueError(
             f"Check reference pages. Missing {set(bases) - items.keys()}, found {len(currencies)} currencies."
         )

@@ -29,6 +29,39 @@ export function Odds({
 }) {
   const [sim, set] = useState<ReturnType<typeof simulate>>()
   const [all, setAll] = useState(false)
+  if (plan.draws)
+    return (
+      <Dialog title="Why these odds?" close={close}>
+        <div className="row method">
+          <Material method={plan} />
+          <b>{plan.label}</b>
+          <b className="push goldText">{pct(plan.success)}</b>
+        </div>
+        <p>{sequence?.goals?.map(searchGoal).join(' · ') ?? searchGoal({ target, min })}</p>
+        <p>
+          One use rolls {plan.draws} modifiers. Each roll excludes occupied families and filled sides. The
+          calculation sums the probabilities of all orders that meet every minimum, including rolls unrelated
+          to your targets.
+        </p>
+        {plan.omen && (
+          <p>
+            Pay for {plan.extraOmen ? plan.extraOmen.label + ', ' : ''}
+            {plan.omen.label} and one orb each time you reach this step.{' '}
+            {plan.restrict && 'Both rolls are restricted to ' + plan.restrict.toLowerCase() + 'es.'}
+          </p>
+        )}
+        {plan.floor > 0 && (
+          <p>
+            Minimum modifier level {plan.floor}. Families entirely below this level keep their highest
+            eligible tier.
+          </p>
+        )}
+        {plan.placeholder && <p>Exploratory calculation using 1,000 for missing weights.</p>}
+        <button className="text" onClick={openWeights}>
+          PoE2DB weights <ArrowUpRight />
+        </button>
+      </Dialog>
+    )
   const pool = plan.conditional?.() ?? plan.rolls
   const relevant = all
     ? pool
@@ -42,7 +75,10 @@ export function Odds({
       {sequence && sequence.steps.length > 1 && (
         <div className="routeOdds">
           <b>
-            {sequence.steps.map((s) => pct(s.method.success)).join(' × ')} ≈ {pct(sequence.success)} per base
+            {sequence.steps[0].finish !== undefined
+              ? 'Finish by step · ' + sequence.steps.map((s) => pct(s.finish!)).join(' + ')
+              : sequence.steps.map((s) => pct(s.method.success)).join(' × ')}{' '}
+            ≈ {pct(sequence.success)} per base
           </b>
           <div className="row">
             {sequence.steps.map((s, i) => (
@@ -72,7 +108,9 @@ export function Odds({
         <b className="push goldText">{pct(plan.success)}</b>
       </div>
       <p>
-        {plan.conditional ? (
+        {plan.choices ? (
+          'This Essence can roll multiple attributes. The model splits their chances equally among eligible outcomes.'
+        ) : plan.conditional ? (
           <>
             {plan.fixed
               ? 'The essence fixes the tier. '
@@ -96,7 +134,7 @@ export function Odds({
           'Each qualifying tier contributes its entire weight. The pool includes all eligible prefixes and suffixes.'
         )}
       </p>
-      {!plan.fixed && !plan.conditional && (
+      {!plan.fixed && !plan.choices && !plan.conditional && (
         <p>
           {plan.rolls.length} eligible tiers after existing modifiers and slot limits.{' '}
           {plan.floor > 0
@@ -125,7 +163,8 @@ export function Odds({
       )}
       {plan.placeholder && (
         <p className="goldText">
-          Exploratory calculation. At least one missing weight uses 1,000 as an assumption.
+          Exploratory calculation. Missing weights use 1,000. Multiple eligible Essence outcomes use equal
+          odds.
         </p>
       )}
       <div className="row poolTools">
@@ -171,7 +210,15 @@ export function Odds({
                         ? range.low
                         : range.low + '–' + range.high}
                   </td>
-                  <td>{plan.fixed ? 'Fixed' : r.tier.weight === 1 ? '1,000*' : r.tier.weight}</td>
+                  <td>
+                    {plan.fixed
+                      ? 'Fixed'
+                      : plan.choices
+                        ? 'Equal'
+                        : r.tier.weight <= 1
+                          ? '1,000*'
+                          : r.tier.weight}
+                  </td>
                   <td>{pct(r.chance)}</td>
                   <td className={r.hit ? 'positive' : ''}>
                     {r.hit > 0 && r.hit < 1 - 1e-10 ? pct(r.hit) : r.hit ? 'Yes' : 'No'}
@@ -182,7 +229,7 @@ export function Odds({
           </tbody>
         </table>
       </div>
-      {!plan.fixed && !plan.conditional && (
+      {!plan.fixed && !plan.choices && !plan.conditional && (
         <p>
           Qualifying weight{' '}
           <b>
@@ -222,7 +269,7 @@ export function Odds({
         )}
       </div>
       <p className="note">
-        Snapshot 2026-12-25 · PoE2DB community weights and Path of Building data. Simulations sample this
+        Snapshot 2026-12-30 · PoE2DB community weights and Path of Building data. Simulations sample this
         model and cannot verify game mechanics.
       </p>
     </Dialog>
@@ -267,13 +314,38 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>Choose final modifiers</h3>
       <p>
-        Gray rows with locks show the base’s fixed modifiers and their actual rolls. They already count toward
-        your prefix and suffix limits. Click an available modifier to see its tiers.
+        <b>Static</b> is selected by default. Every modifier you add there is required. Gray rows with locks
+        show the base’s fixed modifiers and their actual rolls. They already count toward your prefix and
+        suffix limits. Click an available explicit modifier to see its tiers.
       </p>
       <p>
         Choose <b>T3</b> on cold resistance to accept any roll in T3, T2 or T1. Checkmarks show which tiers
-        count. The gold edge marks the minimum you picked. A lock beside a tier means the base’s item level is
-        too low. Each crafting step applies its own restrictions to the weights shown here.
+        count. The gold edge marks the minimum you picked. Click that tier again to remove the modifier. A
+        lock beside a tier means the base’s item level is too low. Each crafting step applies its own
+        restrictions to the weights shown here.
+      </p>
+      <h3>Count, weight and pseudo modifiers</h3>
+      <p>
+        Click <b>+ Count</b> or <b>+ Weight</b> to create and select a separate group. Click any group title,
+        including <b>Static</b>, to choose where new modifiers go. Both <b>Explicit</b> and <b>Pseudo</b> add
+        to the highlighted group.
+      </p>
+      <p>
+        Use <b>Count</b> for alternatives. Set the count to 1, add cold and lightning resistance, and enter 40
+        for each. Either resistance at 40% or higher qualifies. A blank minimum accepts any roll.
+      </p>
+      <p>
+        Use <b>Weight</b> for a combined minimum. With weights of 1, a sum of 40 can come from 20 cold and 20
+        lightning. Missing modifiers contribute zero.
+      </p>
+      <p>
+        Edits save immediately. Switching views keeps the same group active. The item must satisfy every
+        populated group and every requirement in <b>Static</b>. Empty groups have no effect.
+      </p>
+      <p>
+        <b>Pseudo</b> lists totals separately. Total elemental resistance adds fire, cold and lightning. Total
+        maximum life includes flat life and 2 life per point of Strength. Known rolls on the base count toward
+        these totals. You can also add a pseudo modifier to a group.
       </p>
       <h3>Compare costs</h3>
       <p>
@@ -299,10 +371,13 @@ export function Help({ close }: { close: () => void }) {
         keep extra digits.
       </p>
       <p>
-        <b>Avg. attempts</b> is the average number of fresh bases for one success. Retrying on the same base
-        still counts as one attempt. <b>Avg. cost</b> is the average spend per finished item. Choose{' '}
-        <b>Expand costs</b> to see the quantities and the chance of finishing at least one item. Change the
-        number of tries to match your supply of bases. This only changes the odds for that many tries.
+        <b>Per attempt</b> includes one item base and the average cost of materials used on it. A retry on
+        that base counts as part of the same attempt. <b>Per success</b> multiplies each cost by{' '}
+        <b>Avg. attempts</b>. At 10% success per base, a 25 ex attempt costs 250 ex per success on average.
+      </p>
+      <p>
+        Choose <b>Expand costs</b> to see the quantities and the chance of finishing at least one item. Change
+        the number of tries to match your supply of bases. This only changes the odds for that many tries.
       </p>
       <p>
         Hover over an info icon for an example using your craft. Click to pin it, then click again or press
@@ -315,9 +390,9 @@ export function Help({ close }: { close: () => void }) {
         retry.
       </p>
       <p>
-        Total profit is one finished sale minus the average cost of all bases and materials used to get it.
-        Failed items contribute nothing unless you enable their resale in craft details. A positive estimate
-        can still lose currency.
+        Total profit is one finished sale minus the average cost of all bases and materials used to get it. A
+        dash means a price or exchange rate is missing. Failed items contribute nothing unless you enable
+        their resale in craft details. A positive estimate can still lose currency.
       </p>
       <p>
         <b>Refresh prices</b> checks the latest completed hour for the selected league. The chart opens all
@@ -325,11 +400,36 @@ export function Help({ close }: { close: () => void }) {
         <b>Options → Currency Exchange</b>. Trade searches open in your browser. PoCraft never reads the
         listings.
       </p>
+      <h3>Search for a sequence</h3>
+      <p>
+        <b>Deep search</b> starts from your selected item. On the right, keep the tiers you want on the
+        finished item and remove any that can be lost. <b>Compare bases</b> uses the same target to compare
+        your saved items of this type with a white base and different subsets of the desired rolls. Enter
+        their buy prices separately. Click a base to browse its routes.
+      </p>
+      <p>
+        In <b>Search settings</b>, check techniques to require them together. Increase the step limit and the
+        number of spare modifier families to explore more setups. Each sequence stops when the target is met.
+        Chaos spam can use many orbs in one step. Open a sequence for the retry rules and average material
+        use. The estimate assumes a fresh base after a failed sequence and no resale of misses.
+      </p>
       <h3>Special crafts</h3>
       <p>
-        Check Omens above the routes to target prefixes or suffixes with Regal and Exalted Orbs. Choose
-        Special crafts beside the base name or open it on a finished item to preview other actions. The
-        preview uses the specific item shown. Choosing an outcome does not guarantee it will roll.
+        Open <b>Omens</b> above the results to see every 1.0 Omen, its effect and its requirements. Choose a
+        highlighted craft, then use <b>Combine with</b> for compatible Omens. A magic base can use a Regal Orb
+        first. The <b>Exalt Omens</b> checkbox filters the additive routes only.
+      </p>
+      <p>
+        <b>Compare methods</b> looks for one tier at a time. Filter for replacement methods or methods using
+        Omens. Each row says which modifier you must lose. Alchemy rerolls a magic item from scratch. Use{' '}
+        <b>All materials</b> to find bench ingredients and special outcomes.
+      </p>
+      <p>
+        Open <b>Special crafts</b> on a result to continue from that exact example. The starting cost includes
+        the average spend on earlier steps. <b>Continue crafting</b> adds a selected outcome to the chain.
+        Keep the dialog open to retain your steps. <b>Recipes</b> prices Runeforging, three-to-one
+        conversions, instilling, augments, gems and other items. Enter temporary per-unit prices for missing
+        exchange quotes.
       </p>
       <h3>Data and limitations</h3>
       <p>
@@ -338,7 +438,7 @@ export function Help({ close }: { close: () => void }) {
         Use separate resale quotes when comparing different resulting rarities.
       </p>
       <p className="note">
-        PoCraft 0.19.0 · Offline snapshot 2026-12-25. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
+        PoCraft 0.19.0 · Offline snapshot 2026-12-30. PoE2DB / Krakenbul community weights (CC BY-NC-SA 3.0).
         Path of Building Community. Inventory art © Grinding Gear Games. Frames via Sidekick. Fontin by Jos
         Buivenga (exljbris). See DATA_SOURCES.md for credits and limitations.
       </p>

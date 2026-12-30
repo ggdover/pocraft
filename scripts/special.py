@@ -24,12 +24,14 @@ for key, label in re.findall(r'\["Metadata/Items/([\w/]+)"\] = "([^"]+)"', (cach
     names[re.sub(r'^Currency/(?=\w+$)', '', key)] = label
 for page in sorted(materials.glob('Omen_of_*.html')):
     code = re.search(r'Metadata/Items/Currency/(\w+)', page.read_text())
-    if code:
+    if code and code[1] not in ('OmenOnRegalPrefix', 'OmenOnRegalSuffix', 'OmenOnVaalRemoveDoNothingOutcome'):
         names[code[1]] = page.stem.replace('_', ' ')
 art = {}
 for path in sorted(materials.glob('*.webp')):
     code = path.stem
     if not code.startswith(('AbyssalBenchTicket', 'ConquerorsReforge', 'OmenOn', 'CurrencyRemoveMod')) and code != 'CurrencyCorrupt':
+        continue
+    if code not in names:
         continue
     assert code in names and path.read_bytes()[8:12] == b'WEBP', code
     shutil.copyfile(path, images / path.name)

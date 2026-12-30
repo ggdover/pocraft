@@ -1,7 +1,7 @@
 import currencyNames from './data/exchangeNames.json'
 import bases from './data/bases.json'
 import { bounds, type Item, type Mod } from './item'
-import { targetTier, type PriceMap, type Target } from './engine'
+import { statUnit, targetTier, type PriceMap, type Target } from './engine'
 
 export const EX = 'CurrencyAddModToRare'
 export const DIV = 'CurrencyModValues'
@@ -131,7 +131,9 @@ export function normalized(values: PriceMap, separateMagic = false) {
 export function equipmentOnly(values: PriceMap): PriceMap {
   return Object.fromEntries(
     Object.entries(values).filter(([k]) =>
-      /^(?:base|win(?:Magic)?|miss(?:Magic)?)(?:BeforeTier|Unit)?$|^(?:recover|separate)$|^sale_/.test(k),
+      /^(?:base|win(?:Magic)?|miss(?:Magic)?)(?:BeforeTier|Unit)?$|^(?:recover|separate)$|^sale_|^start_(?:Normal|Magic|Rare)_/.test(
+        k,
+      ),
     ),
   )
 }
@@ -141,13 +143,43 @@ export const latestHour = (now = Date.now()) => Math.floor(now / HOUR) * HOUR - 
 export type Digest = { hour: number; snapshots: Snapshot[]; source: 'file' | 'api' | 'scout' }
 type Market = { league: string; volume_traded: Record<string, number> }
 
+export function retiredCraft(code: string) {
+  const key = code.replace(/^Currency\//, '')
+  return (
+    key === 'Expedition/Expedition2LogbookSpecial' ||
+    key === 'ConquerorsReforgeVampireJewel' ||
+    (/^Omen/.test(key) && !Object.hasOwn(currencyNames, key)) ||
+    /^SoulCores\/RuneAccuracy(?:Lesser|Greater|Perfect)?$/.test(key)
+  )
+}
 function codeFor(id: string) {
   if (!/^Metadata\/Items\/[\w./-]+$/.test(id)) return
   const path = id.slice('Metadata/Items/'.length)
   if (!path.includes('/') || path.includes('..')) return
+  if (retiredCraft(path)) return
   // Only short known currency namespaces can overlap the plan key space.
   const code = path.slice(9)
   return path.startsWith('Currency/') && Object.hasOwn(currencyNames, code) ? code : path
+}
+// Old snapshots used a full currency path for IDs that were unknown when
+// the quote was saved. Preserve the prices, volume and source hour together.
+export function currentSnapshot(snapshot: Snapshot): Snapshot {
+  function migrate<T>(table: Record<string, T>) {
+    const mapped: Record<string, T> = {}
+    for (const [code, value] of Object.entries(table)) {
+      if (retiredCraft(code)) continue
+      const key = code.startsWith('Currency/') ? codeFor('Metadata/Items/' + code) : code
+      if (key && (key === code || !Object.hasOwn(table, key))) mapped[key] = value
+    }
+    return mapped
+  }
+  return {
+    ...snapshot,
+    prices: migrate(snapshot.prices),
+    volume: migrate(snapshot.volume),
+    via: migrate(snapshot.via),
+    ...(snapshot.names ? { names: migrate(snapshot.names) } : {}),
+  }
 }
 export function digest(
   data: { markets: Market[]; next_change_id: number },
@@ -324,7 +356,32 @@ export function goalMinimum(target: Target, min: number) {
   return targetTier(target, min)?.low ?? min
 }
 
+function statId(target: Target) {
+  return target.pseudo?.id ?? (target.tier.stat ? 'explicit.stat_' + target.tier.stat : undefined)
+}
+
+export function missingTradeId(t: Target): boolean {
+  if (t.group) return t.group.members.some((m) => missingTradeId(m.target))
+  return t.alternatives ? t.alternatives.some((tier) => !tier.stat) : !statId(t)
+}
+
+export function groupMembers({ type, members }: NonNullable<Target['group']>) {
+  return members
+    .map(({ target: t, min, weight }) =>
+      type === 'count'
+        ? t.label + (min === undefined ? '' : ' ≥ ' + min + statUnit(t))
+        : (weight ?? 1) + ' × ' + t.label,
+    )
+    .join(type === 'count' ? ', ' : ' + ')
+}
+
 export function searchGoal({ target, min, exact }: Goal) {
+  if (target.group)
+    return (
+      (target.group.type === 'count' ? 'At least ' + min + ' of ' : 'Weight ≥ ' + min + ' · ') +
+      groupMembers(target.group)
+    )
+  if (target.pseudo) return target.label + ' ≥ ' + min + statUnit(target)
   if (exact && !target.alternatives)
     return target.label + ' ≥ ' + min + (target.tier.text.includes('%') ? '%' : '')
   if (target.alternatives)
@@ -368,7 +425,17 @@ export function tradeLink(
   const groups = []
   const goals = target && min !== undefined ? [{ target, min, exact }, ...extra] : extra
   for (const g of goals) {
-    if (g.target.family === totalRes) {
+    if (g.target.group) {
+      const { type, members } = g.target.group
+      const filters = members.flatMap(({ target, min, weight }) => {
+        const id = statId(target)
+        const value = type === 'count' ? { min } : { weight: weight ?? 1 }
+        return id ? [{ id, value, disabled: false }] : []
+      })
+      if (filters.length) groups.push({ type, value: { min: g.min }, filters })
+    } else if (g.target.pseudo) {
+      stats.push({ id: g.target.pseudo.id, value: { min: g.min }, disabled: false })
+    } else if (g.target.family === totalRes) {
       stats.push({ id: 'pseudo.pseudo_total_elemental_resistance', value: { min: g.min }, disabled: false })
     } else if (g.target.alternatives) {
       const filters = g.target.alternatives.flatMap((t) =>
@@ -391,7 +458,7 @@ export function tradeLink(
       ...(rarity === 'Unique' ? { name: item.name } : {}),
       stats: [{ type: 'and', filters: stats }, ...groups],
       filters: {
-        type_filters: { filters: { rarity: { option: rarity.toLowerCase() } } },
+        ...(rarity ? { type_filters: { filters: { rarity: { option: rarity.toLowerCase() } } } } : {}),
         misc_filters: {
           filters: {
             corrupted: { option: String(item.flags.some((f) => /corrupted/i.test(f))) },
